@@ -349,6 +349,56 @@ export class Car {
     grilleBar.position.set(0, -0.02, -2.08);
     this.mesh.add(grille, grilleBar);
 
+    // Side mirrors
+    const mirrorGeo = new THREE.BoxGeometry(0.16, 0.1, 0.12);
+    const mirrorL = new THREE.Mesh(mirrorGeo, bumperMat);
+    mirrorL.position.set(-0.96, 0.28, -0.78);
+    const mirrorR = new THREE.Mesh(mirrorGeo, bumperMat);
+    mirrorR.position.set(0.96, 0.28, -0.78);
+    this.mesh.add(mirrorL, mirrorR);
+
+    // Dual exhaust pipes at rear
+    const exhaustGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.24, 8);
+    exhaustGeo.rotateX(Math.PI / 2);
+    const exL = new THREE.Mesh(exhaustGeo, chromeMat);
+    exL.position.set(-0.48, -0.26, 2.12);
+    const exR = new THREE.Mesh(exhaustGeo, chromeMat);
+    exR.position.set(0.48, -0.26, 2.12);
+    this.mesh.add(exL, exR);
+
+    // Vehicle-specific GTA III accessories (Taxi sign, Police lightbar, Banshee spoiler)
+    if (this.name === 'TAXI' || this.name === 'CABBIE') {
+      const taxiSign = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.18, 0.26),
+        new THREE.MeshBasicMaterial({ color: '#ffdf66' })
+      );
+      taxiSign.position.set(0, 0.78, 0.1);
+      this.mesh.add(taxiSign);
+    } else if (this.name === 'POLICE') {
+      const barBase = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.24), bumperMat);
+      barBase.position.set(0, 0.73, 0.1);
+      const redLight = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.12, 0.22),
+        new THREE.MeshBasicMaterial({ color: '#ff2b2b' })
+      );
+      redLight.position.set(-0.32, 0.77, 0.1);
+      const blueLight = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.12, 0.22),
+        new THREE.MeshBasicMaterial({ color: '#2b8aff' })
+      );
+      blueLight.position.set(0.32, 0.77, 0.1);
+      this.mesh.add(barBase, redLight, blueLight);
+    } else if (this.name === 'BANSHEE' || this.name === 'STALLION') {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.06, 0.28), bodyMat);
+      wing.position.set(0, 0.36, 1.88);
+      const strutGeo = new THREE.BoxGeometry(0.08, 0.16, 0.16);
+      const sL = new THREE.Mesh(strutGeo, bumperMat);
+      sL.position.set(-0.56, 0.27, 1.88);
+      const sR = new THREE.Mesh(strutGeo, bumperMat);
+      sR.position.set(0.56, 0.27, 1.88);
+      this.mesh.add(wing, sL, sR);
+    }
+
     // Front & rear license plates
     const plateGeo = new THREE.BoxGeometry(0.44, 0.14, 0.05);
     const frontPlate = new THREE.Mesh(plateGeo, plateMat);

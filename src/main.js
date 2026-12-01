@@ -155,31 +155,31 @@ const cars = [
   }),
 ];
 
-// 5 AI Patrol Cars driving along fixed right-hand lanes
+// 5 AI Patrol Cars driving along fixed right-hand lanes of the 7x7 grid
 const aiCars = [
   new AICar(scene, world, carMaterial, {
     color: '#5a636e',
-    waypoints: createRoadLoop(-20, 20, -20, 20),
+    waypoints: createRoadLoop(-23, 23, -23, 23),
     startIndex: 0,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#c49622',
-    waypoints: createRoadLoop(-60, -20, -20, 20),
+    waypoints: createRoadLoop(-69, -23, -23, 23),
     startIndex: 1,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#4e6348',
-    waypoints: createRoadLoop(20, 60, -60, 20),
+    waypoints: createRoadLoop(23, 69, -69, 23),
     startIndex: 2,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#733838',
-    waypoints: createRoadLoop(-20, 60, 20, 60),
+    waypoints: createRoadLoop(-23, 69, 23, 69),
     startIndex: 0,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#2c3d52',
-    waypoints: createRoadLoop(-60, 20, -60, -20),
+    waypoints: createRoadLoop(-69, 23, -69, -23),
     startIndex: 3,
   }),
 ];

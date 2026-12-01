@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 
-const BLOCK_SIZE = 28;
-const ROAD_WIDTH = 12;
-const STEP = BLOCK_SIZE + ROAD_WIDTH; // 40m center-to-center
-const CITY_HALF_EXTENT = 66; // 3*28 + 4*12 = 132m total (-66 to +66)
+const BLOCK_SIZE = 32;
+const ROAD_WIDTH = 14;
+const STEP = BLOCK_SIZE + ROAD_WIDTH; // 46m center-to-center
+const GRID_HALF = 3; // 7x7 blocks (-3..+3) => 322m x 322m!
+const CITY_HALF_EXTENT = GRID_HALF * STEP + BLOCK_SIZE / 2 + ROAD_WIDTH; // 168m => 336m x 336m
 const SIDEWALK_HEIGHT = 0.16;
 
-// Classic GTA III muted, gritty urban palette
 const BUILDING_PALETTE = [
   '#6e3b36', // weathered brick red
   '#525962', // concrete slate
@@ -16,9 +16,9 @@ const BUILDING_PALETTE = [
   '#3b4b59', // dark steel blue
   '#59473c', // gritty brown
   '#6d7175', // pale cement
+  '#454b54', // charcoal concrete
 ];
 
-// Deterministic PRNG so the 3x3 city layout is consistent every load
 function createRng(seed = 2001) {
   let s = seed;
   return () => {
@@ -27,10 +27,6 @@ function createRng(seed = 2001) {
   };
 }
 
-/**
- * Generates a crisp PS2/GTA-III style low-poly building facade texture
- * with brick/concrete grain and lit/unlit window grids.
- */
 function createBuildingTexture(baseColorHex, cols, rows, rng) {
   const cellW = 16;
   const cellH = 20;
@@ -39,11 +35,9 @@ function createBuildingTexture(baseColorHex, cols, rows, rng) {
   canvas.height = rows * cellH;
   const ctx = canvas.getContext('2d');
 
-  // Base wall color
   ctx.fillStyle = baseColorHex;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Subtle brick/concrete grain noise
   for (let i = 0; i < canvas.width * canvas.height * 0.14; i++) {
     const nx = Math.floor(rng() * canvas.width);
     const ny = Math.floor(rng() * canvas.height);
@@ -51,13 +45,11 @@ function createBuildingTexture(baseColorHex, cols, rows, rng) {
     ctx.fillRect(nx, ny, 2, 1);
   }
 
-  // Horizontal floor ledges
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
   for (let r = 0; r < rows; r++) {
     ctx.fillRect(0, r * cellH, canvas.width, 2);
   }
 
-  // Windows
   for (let r = 0; r < rows; r++) {
     const isGroundFloor = r === rows - 1;
     for (let c = 0; c < cols; c++) {
@@ -66,7 +58,6 @@ function createBuildingTexture(baseColorHex, cols, rows, rng) {
       const ww = cellW - 8;
       const wh = cellH - 9;
 
-      // Window frame
       ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
       ctx.fillRect(wx - 1, wy - 1, ww + 2, wh + 2);
 
@@ -88,9 +79,6 @@ function createBuildingTexture(baseColorHex, cols, rows, rng) {
   return texture;
 }
 
-/**
- * Generates a grainy wet asphalt texture that tiles across the city ground.
- */
 function createAsphaltTexture(rng) {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -98,10 +86,10 @@ function createAsphaltTexture(rng) {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#22262d';
+  ctx.fillStyle = '#20242b';
   ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < 4500; i++) {
     const x = Math.floor(rng() * size);
     const y = Math.floor(rng() * size);
     ctx.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.14)';
@@ -111,7 +99,7 @@ function createAsphaltTexture(rng) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(22, 22);
+  tex.repeat.set(42, 42);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -126,7 +114,6 @@ function createSidewalkTexture(rng) {
   ctx.fillStyle = '#535a63';
   ctx.fillRect(0, 0, size, size);
 
-  // Concrete slab grid lines
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
   ctx.lineWidth = 2;
   for (let g = 0; g <= size; g += 32) {
@@ -140,17 +127,10 @@ function createSidewalkTexture(rng) {
     ctx.stroke();
   }
 
-  for (let i = 0; i < 700; i++) {
-    const x = Math.floor(rng() * size);
-    const y = Math.floor(rng() * size);
-    ctx.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
-    ctx.fillRect(x, y, 1, 1);
-  }
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 4);
+  tex.repeat.set(5, 5);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -169,7 +149,7 @@ function createNeonSignTexture(text, colorHex) {
   ctx.strokeRect(4, 4, 248, 56);
 
   ctx.fillStyle = colorHex;
-  ctx.font = '900 32px sans-serif';
+  ctx.font = '900 30px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 128, 33);
@@ -180,29 +160,24 @@ function createNeonSignTexture(text, colorHex) {
 }
 
 export class CityBuilder {
-  /**
-   * @param {THREE.Scene} scene
-   * @param {CANNON.World} world
-   * @param {CANNON.Material} worldMaterial
-   */
   constructor(scene, world, worldMaterial) {
     this.scene = scene;
     this.world = world;
     this.worldMaterial = worldMaterial;
     this.buildingBodies = [];
-    this.rng = createRng(10222001); // GTA III release date seed
+    this.rng = createRng(10222001);
   }
 
   build() {
     this.buildGroundAndRoads();
     this.buildRoadMarkings();
     this.buildCityBlocks();
+    this.buildElevatedTrainTrack();
     this.buildStreetlightsAndNeon();
     this.buildBoundaryBarriers();
   }
 
   buildGroundAndRoads() {
-    // Visual wet asphalt base (slightly glossy to reflect streetlights & neon)
     const groundGeo = new THREE.BoxGeometry(
       CITY_HALF_EXTENT * 2,
       2,
@@ -218,7 +193,6 @@ export class CityBuilder {
     groundMesh.receiveShadow = true;
     this.scene.add(groundMesh);
 
-    // Physics ground slab (top surface at y = 0)
     const groundBody = new CANNON.Body({
       mass: 0,
       material: this.worldMaterial,
@@ -232,24 +206,25 @@ export class CityBuilder {
 
   buildRoadMarkings() {
     const markingGroup = new THREE.Group();
-    const roadCenters = [-60, -20, 20, 60];
-    const yellowMat = new THREE.MeshBasicMaterial({ color: '#b58d2b' });
-    const whiteMat = new THREE.MeshBasicMaterial({ color: '#8f969e' });
+    const roadCenters = [];
+    for (let i = -GRID_HALF; i <= GRID_HALF + 1; i++) {
+      roadCenters.push(i * STEP - STEP / 2);
+    }
 
-    const dashGeoX = new THREE.PlaneGeometry(3.0, 0.22);
-    const dashGeoZ = new THREE.PlaneGeometry(0.22, 3.0);
+    const yellowMat = new THREE.MeshBasicMaterial({ color: '#c49622' });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: '#9aa2ab' });
+    const dashGeoX = new THREE.PlaneGeometry(3.2, 0.22);
+    const dashGeoZ = new THREE.PlaneGeometry(0.22, 3.2);
 
-    // Dashed yellow centerlines along road segments between intersections
     for (const roadPos of roadCenters) {
-      for (const blockCenter of [-40, 0, 40]) {
-        for (let offset = -12; offset <= 12; offset += 6) {
-          // Horizontal road (along X)
+      for (let b = -GRID_HALF; b <= GRID_HALF; b++) {
+        const blockCenter = b * STEP;
+        for (let offset = -13; offset <= 13; offset += 6.5) {
           const dashX = new THREE.Mesh(dashGeoX, yellowMat);
           dashX.rotation.x = -Math.PI / 2;
           dashX.position.set(blockCenter + offset, 0.015, roadPos);
           markingGroup.add(dashX);
 
-          // Vertical road (along Z)
           const dashZ = new THREE.Mesh(dashGeoZ, yellowMat);
           dashZ.rotation.x = -Math.PI / 2;
           dashZ.position.set(roadPos, 0.015, blockCenter + offset);
@@ -258,36 +233,20 @@ export class CityBuilder {
       }
     }
 
-    // Crosswalk stripes at inner intersections
     const stripeGeoH = new THREE.PlaneGeometry(1.6, 0.45);
     const stripeGeoV = new THREE.PlaneGeometry(0.45, 1.6);
     for (const rx of roadCenters) {
       for (const rz of roadCenters) {
         for (let s = -4; s <= 4; s += 2) {
-          if (rx > -60) {
-            const m1 = new THREE.Mesh(stripeGeoH, whiteMat);
-            m1.rotation.x = -Math.PI / 2;
-            m1.position.set(rx - 6.8, 0.016, rz + s);
-            markingGroup.add(m1);
-          }
-          if (rx < 60) {
-            const m2 = new THREE.Mesh(stripeGeoH, whiteMat);
-            m2.rotation.x = -Math.PI / 2;
-            m2.position.set(rx + 6.8, 0.016, rz + s);
-            markingGroup.add(m2);
-          }
-          if (rz > -60) {
-            const m3 = new THREE.Mesh(stripeGeoV, whiteMat);
-            m3.rotation.x = -Math.PI / 2;
-            m3.position.set(rx + s, 0.016, rz - 6.8);
-            markingGroup.add(m3);
-          }
-          if (rz < 60) {
-            const m4 = new THREE.Mesh(stripeGeoV, whiteMat);
-            m4.rotation.x = -Math.PI / 2;
-            m4.position.set(rx + s, 0.016, rz + 6.8);
-            markingGroup.add(m4);
-          }
+          const m1 = new THREE.Mesh(stripeGeoH, whiteMat);
+          m1.rotation.x = -Math.PI / 2;
+          m1.position.set(rx - 7.5, 0.016, rz + s);
+          markingGroup.add(m1);
+
+          const m3 = new THREE.Mesh(stripeGeoV, whiteMat);
+          m3.rotation.x = -Math.PI / 2;
+          m3.position.set(rx + s, 0.016, rz - 7.5);
+          markingGroup.add(m3);
         }
       }
     }
@@ -306,12 +265,12 @@ export class CityBuilder {
       roughness: 0.95,
     });
 
-    for (let gx = -1; gx <= 1; gx++) {
-      for (let gz = -1; gz <= 1; gz++) {
+    for (let gx = -GRID_HALF; gx <= GRID_HALF; gx++) {
+      for (let gz = -GRID_HALF; gz <= GRID_HALF; gz++) {
         const cx = gx * STEP;
         const cz = gz * STEP;
 
-        // 1. Raised sidewalk slab (28 x 0.16 x 28)
+        // Raised sidewalk slab
         const swGeo = new THREE.BoxGeometry(
           BLOCK_SIZE,
           SIDEWALK_HEIGHT,
@@ -335,38 +294,68 @@ export class CityBuilder {
         swBody.position.set(cx, SIDEWALK_HEIGHT / 2, cz);
         this.world.addBody(swBody);
 
-        // 2. Multi-story boxy buildings inside the block (leaving ~3m sidewalk margin)
-        this.populateBlockBuildings(cx, cz, roofMat);
+        // Central Park block at (0, -1) => (0, -46)
+        if (gx === 0 && gz === -1) {
+          this.buildParkBlock(cx, cz);
+        } else {
+          this.populateBlockBuildings(cx, cz, roofMat, gx, gz);
+        }
       }
     }
   }
 
-  populateBlockBuildings(blockX, blockZ, roofMat) {
-    // Subdivide each 22x22 inner lot into 2x2 or 1x2 building footprints for variety
-    const splitX = this.rng() < 0.65;
-    const splitZ = this.rng() < 0.65;
+  buildParkBlock(cx, cz) {
+    const grass = new THREE.Mesh(
+      new THREE.BoxGeometry(BLOCK_SIZE - 4, 0.08, BLOCK_SIZE - 4),
+      new THREE.MeshStandardMaterial({ color: '#2d4732', roughness: 0.95 })
+    );
+    grass.position.set(cx, SIDEWALK_HEIGHT + 0.04, cz);
+    grass.receiveShadow = true;
+    this.scene.add(grass);
 
-    const xSlots = splitX ? [-5.5, 5.5] : [0];
-    const zSlots = splitZ ? [-5.5, 5.5] : [0];
-    const baseW = splitX ? 9.5 : 20.5;
-    const baseD = splitZ ? 9.5 : 20.5;
+    // Trees
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3525', roughness: 0.95 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#2a5934', roughness: 0.9 });
+    const treeOffsets = [
+      [-8, -8], [8, -8], [-8, 8], [8, 8], [0, -9], [0, 9],
+    ];
+    for (const [tx, tz] of treeOffsets) {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2.4, 6), trunkMat);
+      trunk.position.set(cx + tx, SIDEWALK_HEIGHT + 1.2, cz + tz);
+      trunk.castShadow = true;
+      const leaves = new THREE.Mesh(new THREE.ConeGeometry(2.0, 3.6, 7), leafMat);
+      leaves.position.set(cx + tx, SIDEWALK_HEIGHT + 3.6, cz + tz);
+      leaves.castShadow = true;
+      this.scene.add(trunk, leaves);
+    }
+  }
+
+  populateBlockBuildings(blockX, blockZ, roofMat, gx, gz) {
+    const splitX = this.rng() < 0.7;
+    const splitZ = this.rng() < 0.7;
+
+    const xSlots = splitX ? [-6.5, 6.5] : [0];
+    const zSlots = splitZ ? [-6.5, 6.5] : [0];
+    const baseW = splitX ? 11.0 : 24.0;
+    const baseD = splitZ ? 11.0 : 24.0;
 
     for (const ox of xSlots) {
       for (const oz of zSlots) {
-        // Reserve front-left lot on block (40, 0) for Pay 'n' Spray garage
-        if (blockX === 40 && blockZ === 0 && ox <= 0 && oz >= 0) {
+        // Reserve front-left lot on block (46, 0) for Pay 'n' Spray garage
+        if (gx === 1 && gz === 0 && ox <= 0 && oz >= 0) {
           continue;
         }
         const w = baseW - this.rng() * 1.4;
         const d = baseD - this.rng() * 1.4;
-        const stories = 2 + Math.floor(this.rng() * 5); // 2 to 6 stories
+        // Taller skyscrapers toward outer Staunton-style blocks, 3-7 stories in Portland
+        const maxStories = Math.abs(gx) >= 2 || Math.abs(gz) >= 2 ? 9 : 6;
+        const stories = 3 + Math.floor(this.rng() * maxStories);
         const h = stories * 3.6;
 
         const color =
           BUILDING_PALETTE[Math.floor(this.rng() * BUILDING_PALETTE.length)];
         const cols = Math.max(2, Math.round(w / 2.6));
-        const rows = stories;
-        const wallTex = createBuildingTexture(color, cols, rows, this.rng);
+        const wallTex = createBuildingTexture(color, cols, stories, this.rng);
 
         const wallMat = new THREE.MeshStandardMaterial({
           map: wallTex,
@@ -374,18 +363,8 @@ export class CityBuilder {
           metalness: 0.05,
         });
 
-        // BoxGeometry materials: [+X, -X, +Y (roof), -Y, +Z, -Z]
-        const materials = [
-          wallMat,
-          wallMat,
-          roofMat,
-          roofMat,
-          wallMat,
-          wallMat,
-        ];
-
-        const bGeo = new THREE.BoxGeometry(w, h, d);
-        const bMesh = new THREE.Mesh(bGeo, materials);
+        const materials = [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat];
+        const bMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), materials);
         const bx = blockX + ox;
         const bz = blockZ + oz;
         const by = SIDEWALK_HEIGHT + h / 2;
@@ -395,7 +374,17 @@ export class CityBuilder {
         bMesh.receiveShadow = true;
         this.scene.add(bMesh);
 
-        // Static physics collider so player cannot walk through walls
+        // Rooftop AC / Water Tower detail on taller buildings
+        if (stories >= 5 && this.rng() < 0.55) {
+          const ac = new THREE.Mesh(
+            new THREE.BoxGeometry(w * 0.35, 1.4, d * 0.35),
+            roofMat
+          );
+          ac.position.set(bx, SIDEWALK_HEIGHT + h + 0.7, bz);
+          ac.castShadow = true;
+          this.scene.add(ac);
+        }
+
         const bBody = new CANNON.Body({
           mass: 0,
           material: this.worldMaterial,
@@ -405,6 +394,47 @@ export class CityBuilder {
         this.world.addBody(bBody);
         this.buildingBodies.push(bBody);
       }
+    }
+  }
+
+  /**
+   * Iconic GTA III Portland Elevated L-Train Viaduct along x = -23
+   */
+  buildElevatedTrainTrack() {
+    const trackX = -23;
+    const trackY = 6.8;
+    const concreteMat = new THREE.MeshStandardMaterial({
+      color: '#4b525c',
+      roughness: 0.9,
+    });
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: '#2c323a',
+      roughness: 0.65,
+      metalness: 0.5,
+    });
+
+    const span = CITY_HALF_EXTENT * 2 - 16;
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 0.7, span),
+      steelMat
+    );
+    deck.position.set(trackX, trackY, 0);
+    deck.castShadow = true;
+    this.scene.add(deck);
+
+    for (let z = -140; z <= 140; z += 28) {
+      const pillar = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, trackY, 1.4),
+        concreteMat
+      );
+      pillar.position.set(trackX, trackY / 2, z);
+      pillar.castShadow = true;
+      this.scene.add(pillar);
+
+      const pBody = new CANNON.Body({ mass: 0, material: this.worldMaterial });
+      pBody.addShape(new CANNON.Box(new CANNON.Vec3(0.7, trackY / 2, 0.7)));
+      pBody.position.set(trackX, trackY / 2, z);
+      this.world.addBody(pBody);
     }
   }
 
@@ -419,16 +449,10 @@ export class CityBuilder {
     const armGeo = new THREE.BoxGeometry(1.4, 0.1, 0.1);
     const bulbGeo = new THREE.BoxGeometry(0.45, 0.12, 0.25);
 
-    // Streetlamps along the central intersections
     const lampCoords = [
-      [-13.5, 13.5],
-      [13.5, 13.5],
-      [-13.5, -13.5],
-      [13.5, -13.5],
-      [-26.5, 13.5],
-      [26.5, 13.5],
-      [-26.5, -13.5],
-      [26.5, -13.5],
+      [-15.5, 15.5], [15.5, 15.5], [-15.5, -15.5], [15.5, -15.5],
+      [-30.5, 15.5], [30.5, 15.5], [-30.5, -15.5], [30.5, -15.5],
+      [-15.5, 61.5], [15.5, 61.5], [-15.5, -61.5], [15.5, -61.5],
     ];
 
     lampCoords.forEach(([lx, lz], idx) => {
@@ -449,9 +473,8 @@ export class CityBuilder {
       bulb.position.set(dir * 1.15, 5.08, 0);
       group.add(bulb);
 
-      // Warm yellow streetlight pool (subset uses PointLight for performance)
       if (idx < 6) {
-        const light = new THREE.PointLight('#ffcc66', 22, 24, 1.4);
+        const light = new THREE.PointLight('#ffcc66', 22, 26, 1.4);
         light.position.set(dir * 1.15, 4.8, 0);
         group.add(light);
       }
@@ -459,12 +482,12 @@ export class CityBuilder {
       this.scene.add(group);
     });
 
-    // Neon signs mounted on buildings facing the main avenues
     const neonSpecs = [
-      { text: 'AMMU-NATION', color: '#ff3b5c', x: -5.5, y: 4.5, z: 10.6, rotY: 0 },
-      { text: 'CLUB LIBERTY', color: '#38e8ff', x: 5.5, y: 5.0, z: 10.6, rotY: 0 },
-      { text: '24/7 DINER', color: '#ffaa2b', x: -10.6, y: 4.2, z: -5.5, rotY: -Math.PI / 2 },
-      { text: 'HEAD RADIO', color: '#b55cff', x: 10.6, y: 5.4, z: -5.5, rotY: Math.PI / 2 },
+      { text: 'AMMU-NATION', color: '#ff3b5c', x: -6.5, y: 4.5, z: 12.2, rotY: 0 },
+      { text: "LUIGI'S CLUB", color: '#38e8ff', x: 6.5, y: 5.0, z: 12.2, rotY: 0 },
+      { text: '24/7 DINER', color: '#ffaa2b', x: -12.2, y: 4.2, z: -6.5, rotY: -Math.PI / 2 },
+      { text: 'HEAD RADIO', color: '#b55cff', x: 12.2, y: 5.4, z: -6.5, rotY: Math.PI / 2 },
+      { text: "8-BALL'S", color: '#ff5238', x: 39.5, y: 4.5, z: -34.2, rotY: 0 },
     ];
 
     for (const n of neonSpecs) {
@@ -501,10 +524,7 @@ export class CityBuilder {
     ];
 
     for (const wall of walls) {
-      const body = new CANNON.Body({
-        mass: 0,
-        material: this.worldMaterial,
-      });
+      const body = new CANNON.Body({ mass: 0, material: this.worldMaterial });
       body.addShape(
         new CANNON.Box(new CANNON.Vec3(wall.w / 2, wallHeight / 2, wall.d / 2))
       );

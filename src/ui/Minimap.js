@@ -1,6 +1,6 @@
-const BLOCK_CENTERS = [-40, 0, 40];
-const BLOCK_SIZE = 28;
-const CITY_EXTENT = 66;
+const BLOCK_CENTERS = [-138, -92, -46, 0, 46, 92, 138];
+const BLOCK_SIZE = 32;
+const CITY_EXTENT = 168;
 
 export class Minimap {
   /**
@@ -9,7 +9,7 @@ export class Minimap {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    this.scale = 1.65; // pixels per meter
+    this.scale = 1.25; // pixels per meter
   }
 
   /**

@@ -78,13 +78,13 @@ export class StreetServices {
     this.world = world;
     this.worldMaterial = worldMaterial;
 
-    // Pay 'n' Spray center (on block (40,0) front-left lot, facing -X road)
-    this.garagePos = new THREE.Vector3(34.5, 0.16, 5.5);
+    // Pay 'n' Spray center (on block (46,0) front-left lot, facing -X road)
+    this.garagePos = new THREE.Vector3(40.5, 0.16, 5.5);
     this.garageCooldown = 0;
 
     // Taxi Mission state
-    this.startPos = new THREE.Vector3(8, 0.05, 20);
-    this.destPos = new THREE.Vector3(20, 0.05, -20);
+    this.startPos = new THREE.Vector3(8, 0.05, 23);
+    this.destPos = new THREE.Vector3(23, 0.05, -23);
     this.missionActive = false;
     this.missionTimer = 0;
     this.pulseTime = 0;
