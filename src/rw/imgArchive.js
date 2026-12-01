@@ -18,6 +18,7 @@ export class ImgArchive {
       const res = await fetch(this.dirUrl);
       if (!res.ok) {
         this.useLooseFallback = true;
+        await this._loadManifest();
         return 0;
       }
       const buf = await res.arrayBuffer();
@@ -39,7 +40,18 @@ export class ImgArchive {
       return this.entries.size;
     } catch {
       this.useLooseFallback = true;
+      await this._loadManifest();
       return 0;
+    }
+  }
+
+  async _loadManifest() {
+    if (this.manifest) return;
+    try {
+      const mRes = await fetch('/game/models/loose_manifest.json');
+      this.manifest = mRes.ok ? await mRes.json() : {};
+    } catch {
+      this.manifest = {};
     }
   }
 
@@ -72,7 +84,8 @@ export class ImgArchive {
         }
         return res.arrayBuffer();
       }
-      const looseRes = await fetch(`/game/models/loose/${key}`);
+      const url = this.manifest?.[key] || `/game/models/loose/${key}`;
+      const looseRes = await fetch(url);
       if (!looseRes.ok) return null;
       return looseRes.arrayBuffer();
     })();
