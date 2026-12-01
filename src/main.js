@@ -257,11 +257,33 @@ function setPlayerHp(hp) {
   if (healthValEl) healthValEl.textContent = String(Math.round(playerHp));
 }
 
+function damagePlayer(amount) {
+  if (isWasted) return;
+  let rem = amount;
+  if (playerArmor > 0) {
+    const absorbed = Math.min(playerArmor, rem);
+    setPlayerArmor(playerArmor - absorbed);
+    rem -= absorbed;
+  }
+  if (rem > 0) {
+    setPlayerHp(playerHp - rem);
+    if (playerHp <= 0) {
+      triggerWasted();
+    }
+  }
+}
+
 function triggerWasted() {
   if (isWasted) return;
   isWasted = true;
-  wastedTimer = 3.2;
+  wastedTimer = 3.8;
   setPlayerHp(0);
+  if (isWasted) {
+    // Death camera handled above
+  } else if (activeVehicle) {
+    exitVehicle(true);
+  }
+  player.mesh.rotation.x = -Math.PI / 2;
   wastedOverlay.classList.remove('hidden');
   soundEngine.stopRadio();
   radioHud.classList.add('hidden');
@@ -273,9 +295,8 @@ function respawnAtHospital() {
   setPlayerHp(100);
   setWantedLevel(0);
   updateMoney(-100);
-  if (activeVehicle) {
-    exitVehicle(true);
-  }
+  selectWeapon('fist'); // GTA III confiscates weapons on WASTED
+  player.mesh.rotation.x = 0;
   player.body.position.set(HOSPITAL_POS.x, HOSPITAL_POS.y, HOSPITAL_POS.z);
   player.body.velocity.set(0, 0, 0);
   player.mesh.visible = true;
@@ -560,7 +581,9 @@ const mobileControls = new MobileControls(player, renderer.domElement, {
   },
   onToggleVehicle: () => {
     soundEngine.unlock();
-    if (activeVehicle) {
+    if (isWasted) {
+    // Death camera handled above
+  } else if (activeVehicle) {
       exitVehicle();
     } else {
       const car = findNearestCar();
@@ -573,7 +596,9 @@ const mobileControls = new MobileControls(player, renderer.domElement, {
   },
   onRadio: () => {
     soundEngine.unlock();
-    if (activeVehicle) {
+    if (isWasted) {
+    // Death camera handled above
+  } else if (activeVehicle) {
       radioHud.textContent = soundEngine.cycleRadio();
     }
   },
@@ -587,7 +612,9 @@ window.addEventListener('keydown', (e) => {
     radioHud.textContent = soundEngine.cycleRadio();
   }
   if (e.code === 'KeyF' && !e.repeat) {
-    if (activeVehicle) {
+    if (isWasted) {
+    // Death camera handled above
+  } else if (activeVehicle) {
       exitVehicle();
     } else {
       const car = findNearestCar();
@@ -707,7 +734,8 @@ let smokeEmitAccum = 0;
 function animate() {
   requestAnimationFrame(animate);
 
-  const dt = Math.min(clock.getDelta(), 0.1);
+  const rawDt = Math.min(clock.getDelta(), 0.1);
+  const dt = isWasted ? rawDt * 0.35 : rawDt; // Classic GTA III slow-motion on WASTED
   world.step(FIXED_TIME_STEP, dt, 3);
   fx.update(dt);
   smokeEmitAccum += dt;
@@ -848,8 +876,37 @@ function animate() {
     }
   }
 
+  // Drowning check (in GTA III, Claude cannot swim)
+  if (!isWasted && player.body.position.y < -2.2) {
+    triggerWasted();
+  }
+
+  // Car-vs-Player ramming damage on foot
+  if (!isWasted && !activeVehicle) {
+    const pp = player.body.position;
+    for (const c of allCars) {
+      if (c.speed > 7.0) {
+        const cp = c.body.position;
+        if (Math.hypot(pp.x - cp.x, pp.z - cp.z) < 2.2) {
+          fx.spawnBlood(new THREE.Vector3(pp.x, pp.y + 0.4, pp.z));
+          damagePlayer(Math.round(c.speed * 4.5));
+          player.body.velocity.y = 4.5;
+        }
+      }
+    }
+  }
+
   if (isWasted) {
-    wastedTimer -= dt;
+    wastedTimer -= rawDt;
+    // Classic GTA III rising & orbiting death camera
+    const pp = player.body.position;
+    const elapsed = 3.8 - wastedTimer;
+    camera.position.set(
+      pp.x + Math.sin(elapsed * 0.6) * (4.5 + elapsed * 1.4),
+      pp.y + 2.2 + elapsed * 1.5,
+      pp.z + Math.cos(elapsed * 0.6) * (4.5 + elapsed * 1.4)
+    );
+    camera.lookAt(pp.x, pp.y, pp.z);
     if (wastedTimer <= 0) {
       respawnAtHospital();
     }
@@ -897,7 +954,9 @@ function animate() {
     }
   }
 
-  if (activeVehicle) {
+  if (isWasted) {
+    // Death camera handled above
+  } else if (activeVehicle) {
     updateVehicleCamera(activeVehicle, dt);
     interactPrompt.classList.add('hidden');
     speedometerHud.textContent = `${Math.round(activeVehicle.speed * 3.6)} KM/H`;
