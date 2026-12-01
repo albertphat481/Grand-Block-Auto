@@ -10,6 +10,7 @@ import { RainSystem } from './world/RainSystem.js';
 import { ParticleFX } from './world/ParticleFX.js';
 import { Gta3MapLoader } from './world/Gta3MapLoader.js';
 import { Minimap } from './ui/Minimap.js';
+import { MobileControls } from './ui/MobileControls.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 
 const container = document.getElementById('game-container');
@@ -45,14 +46,27 @@ helpToggle.addEventListener('click', (e) => {
 const FOG_COLOR = 0x242836;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(FOG_COLOR);
-scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0095);
+scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0024);
 
 const camera = new THREE.PerspectiveCamera(
   65,
   window.innerWidth / window.innerHeight,
-  0.1,
-  260
+  0.2,
+  1400
 );
+
+// Ocean plane surrounding the 3 islands of Liberty City
+const oceanMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(4000, 4000),
+  new THREE.MeshStandardMaterial({
+    color: '#0e283b',
+    roughness: 0.2,
+    metalness: 0.6,
+  })
+);
+oceanMesh.rotation.x = -Math.PI / 2;
+oceanMesh.position.y = -4.5;
+scene.add(oceanMesh);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -246,10 +260,10 @@ const brandSubEl = document.querySelector('.brand-sub');
         return car.attachGtaModel(gta3Loader.assets, pair[0], pair[1]);
       })
     );
-    await gta3Loader.loadPortland((msg) => {
+    await gta3Loader.loadAllMaps((msg) => {
       if (brandSubEl) brandSubEl.textContent = msg;
     });
-    if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // PORTLAND (GTA III)';
+    if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // FULL MAP (GTA III)';
   } catch (err) {
     console.warn('GTA III asset stream fallback:', err);
   }
@@ -459,6 +473,36 @@ function exitVehicle(force = false) {
 }
 
 let hornPressed = false;
+const mobileControls = new MobileControls(player, renderer.domElement, {
+  onFire: () => {
+    soundEngine.unlock();
+    if (player.weapon !== 'pistol') selectWeapon('pistol');
+    firePistol();
+  },
+  onSwapWeapon: () => {
+    soundEngine.unlock();
+    selectWeapon(player.weapon === 'pistol' ? 'fist' : 'pistol');
+  },
+  onToggleVehicle: () => {
+    soundEngine.unlock();
+    if (activeVehicle) {
+      exitVehicle();
+    } else {
+      const car = findNearestCar();
+      if (car) enterVehicle(car);
+    }
+  },
+  onHorn: (active) => {
+    soundEngine.unlock();
+    hornPressed = active;
+  },
+  onRadio: () => {
+    soundEngine.unlock();
+    if (activeVehicle) {
+      radioHud.textContent = soundEngine.cycleRadio();
+    }
+  },
+});
 window.addEventListener('keydown', (e) => {
   soundEngine.unlock();
   if (e.code === 'KeyH') hornPressed = true;
@@ -731,10 +775,12 @@ function animate() {
   if (activeVehicle) {
     updateVehicleCamera(activeVehicle, dt);
     interactPrompt.classList.add('hidden');
+    mobileControls.setMode(true, false);
   } else {
     player.update(dt);
     const nearbyCar = findNearestCar();
     interactPrompt.classList.toggle('hidden', !nearbyCar);
+    mobileControls.setMode(false, Boolean(nearbyCar));
   }
 
   // Render rotating circular mini-map

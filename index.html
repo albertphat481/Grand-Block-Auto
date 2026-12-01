@@ -93,6 +93,54 @@
         <div id="banner-sub">+$500</div>
       </div>
       <div id="crosshair"></div>
+
+      <!-- Mobile Touch Controls (hidden on desktop / non-touch devices) -->
+      <div id="mobile-controls" class="hidden">
+        <!-- On-Foot Left: Virtual Joystick -->
+        <div id="mobile-foot-left" class="mobile-group">
+          <div id="touch-joystick">
+            <div id="joystick-knob"></div>
+          </div>
+        </div>
+
+        <!-- Driving Left: Steer Left / Right -->
+        <div id="mobile-drive-left" class="mobile-group hidden">
+          <button id="btn-steer-left" class="m-btn m-btn-lg" type="button" aria-label="Rẽ trái">◀</button>
+          <button id="btn-steer-right" class="m-btn m-btn-lg" type="button" aria-label="Rẽ phải">▶</button>
+        </div>
+
+        <!-- On-Foot Right: Action Buttons -->
+        <div id="mobile-foot-right" class="mobile-group">
+          <div class="m-col">
+            <button id="btn-enter-car" class="m-btn m-btn-car" type="button" title="Lên xe">🚗</button>
+            <button id="btn-weapon-swap" class="m-btn" type="button" title="Đổi vũ khí">🔫</button>
+          </div>
+          <div class="m-col">
+            <button id="btn-sprint" class="m-btn" type="button" title="Chạy nhanh">⚡</button>
+            <button id="btn-jump" class="m-btn" type="button" title="Nhảy">⤒</button>
+          </div>
+          <div class="m-col">
+            <button id="btn-aim" class="m-btn" type="button" title="Ngắm">⌖</button>
+            <button id="btn-fire" class="m-btn m-btn-lg m-btn-accent" type="button" title="Bắn">💥</button>
+          </div>
+        </div>
+
+        <!-- Driving Right: Pedals & Car Actions -->
+        <div id="mobile-drive-right" class="mobile-group hidden">
+          <div class="m-col">
+            <button id="btn-radio" class="m-btn" type="button" title="Đổi Radio">📻</button>
+            <button id="btn-horn" class="m-btn" type="button" title="Còi">📢</button>
+          </div>
+          <div class="m-col">
+            <button id="btn-exit-car" class="m-btn m-btn-car" type="button" title="Xuống xe">🚪</button>
+            <button id="btn-brake" class="m-btn m-btn-lg" type="button" title="Phanh / Lùi">❚❚</button>
+          </div>
+          <div class="m-col">
+            <button id="btn-drift" class="m-btn" type="button" title="Phanh tay / Drift">⛐</button>
+            <button id="btn-gas" class="m-btn m-btn-lg m-btn-accent" type="button" title="Ga">▲</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Title Screen Overlay -->

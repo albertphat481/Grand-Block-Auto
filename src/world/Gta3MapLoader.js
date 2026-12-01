@@ -15,6 +15,7 @@ export class Gta3MapLoader {
     this.worldMaterial = worldMaterial;
     this.assets = new AssetManager('/game');
     this.modelDb = new Map();
+    this.iplPaths = [];
     this.worldRoot = new THREE.Group();
     this.worldRoot.rotation.x = -Math.PI / 2;
     this.scene.add(this.worldRoot);
@@ -23,7 +24,7 @@ export class Gta3MapLoader {
   async init() {
     await this.assets.init();
 
-    // Load default.ide (contains vehicles, peds, generic props)
+    // Load default.ide (vehicles, peds, generic props)
     try {
       const defIde = await fetchText('/game/DATA/default.ide');
       parseIde(defIde, this.modelDb);
@@ -31,20 +32,16 @@ export class Gta3MapLoader {
       console.warn('Could not load default.ide:', e);
     }
 
-    // Load gta3.dat and Portland IDEs
+    // Load ALL IDEs and IPLs from gta3.dat (Portland, Staunton, Shoreside Vale)
     const datText = await fetchText('/game/DATA/gta3.dat');
-    const { ides } = parseGtaDat(datText);
-    const portlandIdes = ides.filter((p) => {
+    const { ides, ipls } = parseGtaDat(datText);
+    this.iplPaths = ipls.filter((p) => {
       const u = p.toUpperCase();
-      return (
-        u.includes('GENERIC') ||
-        u.includes('INDUST') ||
-        u.includes('INDROADS')
-      );
+      return !u.endsWith('CULL.IPL') && !u.endsWith('OVERVIEW.IPL');
     });
 
     await Promise.all(
-      portlandIdes.map(async (rel) => {
+      ides.map(async (rel) => {
         try {
           const text = await fetchText(`/game/${rel}`);
           parseIde(text, this.modelDb);
@@ -56,35 +53,65 @@ export class Gta3MapLoader {
   }
 
   /**
-   * Streams Portland NW district buildings & roads into the scene
-   * and builds Cannon-es colliders for buildings.
+   * Streams ALL GTA III districts (Portland, Staunton Island, Shoreside Vale)
+   * into the scene and generates building colliders.
    * @param {(msg: string) => void} [onProgress]
    */
-  async loadPortland(onProgress) {
-    onProgress?.('Đang đọc dữ liệu bản đồ Portland (INDUSTNW.IPL)...');
-    const iplText = await fetchText('/game/DATA/MAPS/INDUSTNW/INDUSTNW.IPL');
-    const allInstances = parseIpl(iplText);
+  async loadAllMaps(onProgress) {
+    onProgress?.('Đang đọc toàn bộ bản đồ Liberty City...');
 
-    const filtered = allInstances.filter((inst) => {
-      const name = inst.modelName.toLowerCase();
-      if (name.startsWith('lod')) return false;
-      return this.modelDb.has(name);
-    });
+    const allInstances = [];
+    let portlandCentroid = new THREE.Vector3();
+    let portlandCount = 0;
 
-    // Prioritize roads, land, and main buildings
-    filtered.sort((a, b) => {
+    await Promise.all(
+      this.iplPaths.map(async (rel) => {
+        try {
+          const iplText = await fetchText(`/game/${rel}`);
+          const insts = parseIpl(iplText);
+          const isPortlandNW = rel.toUpperCase().includes('INDUSTNW');
+          for (const inst of insts) {
+            const name = inst.modelName.toLowerCase();
+            if (name.startsWith('lod') || !this.modelDb.has(name)) continue;
+            allInstances.push(inst);
+            if (isPortlandNW) {
+              portlandCentroid.x += inst.pos[0];
+              portlandCentroid.y += inst.pos[2];
+              portlandCentroid.z += -inst.pos[1];
+              portlandCount++;
+            }
+          }
+        } catch (e) {
+          console.warn(`Failed IPL ${rel}:`, e);
+        }
+      })
+    );
+
+    // Prioritize land/roads first, then buildings, then props
+    allInstances.sort((a, b) => {
       const score = (n) => {
         const l = n.toLowerCase();
-        if (l.includes('land') || l.includes('road')) return 0;
-        if (l.includes('build') || l.includes('tower') || l.includes('rail')) return 1;
+        if (l.includes('land') || l.includes('road') || l.includes('bridge')) return 0;
+        if (l.includes('build') || l.includes('tower') || l.includes('rail') || l.includes('com')) return 1;
         return 2;
       };
       return score(a.modelName) - score(b.modelName);
     });
 
-    const toLoad = filtered.slice(0, 180);
+    // Center world around Portland NW so spawn & streets align at (0, 0, 0)
+    if (portlandCount > 0) {
+      portlandCentroid.divideScalar(portlandCount);
+      this.worldRoot.position.set(
+        -portlandCentroid.x,
+        -portlandCentroid.y + 0.5,
+        -portlandCentroid.z
+      );
+      this.worldRoot.updateMatrixWorld(true);
+    }
+
+    // Group by modelName so each DFF/TXD is parsed only once
     const uniqueModels = new Map();
-    for (const inst of toLoad) {
+    for (const inst of allInstances) {
       const k = inst.modelName.toLowerCase();
       if (!uniqueModels.has(k)) uniqueModels.set(k, []);
       uniqueModels.get(k).push(inst);
@@ -92,75 +119,65 @@ export class Gta3MapLoader {
 
     let done = 0;
     const total = uniqueModels.size;
-    const placedMeshes = [];
-    const centroid = new THREE.Vector3();
-    let count = 0;
+    const box = new THREE.Box3();
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
 
     for (const [key, instList] of uniqueModels) {
       const entry = this.modelDb.get(key);
       done++;
-      if (done % 10 === 0 || done === total) {
-        onProgress?.(`Đang tải Liberty City (${done}/${total}): ${entry.modelName}`);
+      if (done % 12 === 0 || done === total) {
+        const pct = Math.round((done / total) * 100);
+        onProgress?.(`LIBERTY CITY ${pct}% (${done}/${total})`);
+        // Yield to keep UI & rendering responsive while streaming full map
+        await new Promise((r) => setTimeout(r, 0));
       }
 
       const template = await this.assets.buildModel(entry.modelName, entry.txdName, {
         subdivision: 0,
         useNormalMaps: false,
         isVehicle: false,
-        castShadow: true,
+        castShadow: false,
         receiveShadow: true,
       });
       if (!template) continue;
+
+      const isGround =
+        key.includes('road') ||
+        key.includes('land') ||
+        key.includes('ground') ||
+        key.includes('sea') ||
+        key.includes('water');
 
       for (const inst of instList) {
         const clone = template.clone();
         clone.position.set(inst.pos[0], inst.pos[1], inst.pos[2]);
         clone.scale.set(inst.scale[0], inst.scale[1], inst.scale[2]);
         clone.quaternion.set(inst.quat[0], inst.quat[1], inst.quat[2], inst.quat[3]);
-        clone.userData.gtaName = entry.modelName.toLowerCase();
         this.worldRoot.add(clone);
-        placedMeshes.push(clone);
 
-        centroid.x += inst.pos[0];
-        centroid.y += inst.pos[2];
-        centroid.z += -inst.pos[1];
-        count++;
-      }
-    }
+        if (!isGround) {
+          box.setFromObject(clone);
+          box.getSize(size);
+          box.getCenter(center);
 
-    if (count > 0) {
-      centroid.divideScalar(count);
-      // Center Portland around (0, 0, 0) so game spawn/roads align cleanly
-      this.worldRoot.position.set(-centroid.x, -centroid.y + 0.5, -centroid.z);
-      this.worldRoot.updateMatrixWorld(true);
-
-      // Generate static Cannon-es box colliders for real GTA III buildings
-      const box = new THREE.Box3();
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-
-      for (const mesh of placedMeshes) {
-        const name = mesh.userData.gtaName || '';
-        if (name.includes('road') || name.includes('land') || name.includes('ground')) {
-          continue;
+          if (
+            size.y >= 2.2 &&
+            size.x <= 75 &&
+            size.z <= 75 &&
+            Math.hypot(center.x, center.z - 20) >= 16
+          ) {
+            const bBody = new CANNON.Body({
+              mass: 0,
+              material: this.worldMaterial,
+            });
+            bBody.addShape(
+              new CANNON.Box(new CANNON.Vec3(size.x / 2, size.y / 2, size.z / 2))
+            );
+            bBody.position.set(center.x, center.y, center.z);
+            this.world.addBody(bBody);
+          }
         }
-        box.setFromObject(mesh);
-        box.getSize(size);
-        box.getCenter(center);
-
-        // Skip huge terrain/sky wrappers or tiny props, and keep spawn intersection clear
-        if (size.y < 2.2 || size.x > 75 || size.z > 75) continue;
-        if (Math.hypot(center.x, center.z - 20) < 16) continue;
-
-        const bBody = new CANNON.Body({
-          mass: 0,
-          material: this.worldMaterial,
-        });
-        bBody.addShape(
-          new CANNON.Box(new CANNON.Vec3(size.x / 2, size.y / 2, size.z / 2))
-        );
-        bBody.position.set(center.x, center.y, center.z);
-        this.world.addBody(bBody);
       }
     }
   }

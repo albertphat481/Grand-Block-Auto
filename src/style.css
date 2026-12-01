@@ -435,3 +435,103 @@ body {
 .overlay-keys b {
   color: #f5c344;
 }
+
+/* Mobile Touch Controls (strictly hidden on desktop / non-touch devices) */
+#mobile-controls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  touch-action: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #mobile-controls {
+    display: none !important;
+  }
+}
+
+.mobile-group {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  touch-action: none;
+}
+
+#mobile-foot-left,
+#mobile-drive-left {
+  left: 24px;
+  bottom: 206px;
+}
+
+#mobile-foot-right,
+#mobile-drive-right {
+  right: 24px;
+  bottom: 74px;
+}
+
+.m-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+
+#touch-joystick {
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: rgba(15, 18, 24, 0.55);
+  border: 3px solid rgba(217, 175, 102, 0.72);
+  position: relative;
+  touch-action: none;
+}
+
+#joystick-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(235, 204, 145, 0.85);
+  border: 2px solid #000;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.m-btn {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(20, 24, 30, 0.68);
+  border: 2.5px solid rgba(226, 198, 142, 0.8);
+  color: #f4e6c8;
+  font-size: 20px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.m-btn-lg {
+  width: 66px;
+  height: 66px;
+  font-size: 24px;
+}
+
+.m-btn-accent {
+  border-color: #f5c344;
+  background: rgba(36, 30, 18, 0.78);
+}
+
+.m-btn.active {
+  transform: scale(0.92);
+  background: rgba(217, 155, 38, 0.65);
+  border-color: #ffffff;
+}
