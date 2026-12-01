@@ -371,6 +371,8 @@ body {
 
 .wasted-sub {
   margin-top: 8px;
+  padding: 0 24px;
+  text-align: center;
   font-size: 15px;
   font-weight: 700;
   color: #f0f3f7;

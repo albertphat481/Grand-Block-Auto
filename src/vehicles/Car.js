@@ -30,6 +30,7 @@ export class Car {
     this.health = 100;
     this.maxHealth = 100;
     this.exploded = false;
+    this.lastCollideDmgTime = 0;
     this.onSparks = null;
     this.onExplode = null;
     this.gtaWrapper = null;
@@ -75,9 +76,15 @@ export class Car {
     this.body.position.set(position.x, position.y, position.z);
     this.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yaw);
     this.body.addEventListener('collide', (e) => {
+      if (this.exploded) return;
+      const now = performance.now();
+      if (now - this.lastCollideDmgTime < 400) return;
+      // Only take crash damage if the car is actually moving fast
+      if (this.speed < 4.5) return;
       const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
-      if (impact > 5.0 && !this.exploded) {
-        const dmg = Math.round((impact - 4.5) * 3.5);
+      if (impact > 6.5) {
+        this.lastCollideDmgTime = now;
+        const dmg = Math.min(25, Math.round((impact - 5.5) * 3.0));
         const cp = e.contact.bi === this.body ? e.contact.ri : e.contact.rj;
         const hitPos = new THREE.Vector3(
           this.body.position.x + cp.x,

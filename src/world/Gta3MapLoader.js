@@ -116,11 +116,23 @@ export class Gta3MapLoader {
 
     // Group by modelName so each DFF/TXD is parsed only once
     const uniqueModels = new Map();
+    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+    const maxUniqueModels = isMobile ? 220 : 520;
     for (const inst of allInstances) {
       const k = inst.modelName.toLowerCase();
-      if (!uniqueModels.has(k)) uniqueModels.set(k, []);
+      if (!uniqueModels.has(k)) {
+        if (uniqueModels.size >= maxUniqueModels) continue;
+        uniqueModels.set(k, []);
+      }
       uniqueModels.get(k).push(inst);
     }
+
+    // Protected clear zones (spawn, parked cars, hospital, Pay 'n' Spray)
+    const protectedZones = [
+      new THREE.Box3(new THREE.Vector3(-22, -5, 4), new THREE.Vector3(22, 30, 34)),
+      new THREE.Box3(new THREE.Vector3(-56, -5, -33), new THREE.Vector3(-36, 30, -13)),
+      new THREE.Box3(new THREE.Vector3(30, -5, -6), new THREE.Vector3(52, 30, 18)),
+    ];
 
     let done = 0;
     const total = uniqueModels.size;
@@ -131,16 +143,15 @@ export class Gta3MapLoader {
     for (const [key, instList] of uniqueModels) {
       const entry = this.modelDb.get(key);
       done++;
-      if (done % 12 === 0 || done === total) {
+      if (done % 10 === 0 || done === total) {
         const pct = Math.round((done / total) * 100);
         onProgress?.(`LIBERTY CITY ${pct}% (${done}/${total})`, done);
-        // Yield to keep UI & rendering responsive while streaming full map
         await new Promise((r) => setTimeout(r, 0));
       }
 
       const template = await this.assets.buildModel(entry.modelName, entry.txdName, {
         subdivision: 0,
-        useNormalMaps: true,
+        useNormalMaps: false, // Keep fast & low RAM on mobile/iPhone
         isVehicle: false,
         castShadow: false,
         receiveShadow: true,
@@ -166,11 +177,12 @@ export class Gta3MapLoader {
           box.getSize(size);
           box.getCenter(center);
 
+          const overlapsProtected = protectedZones.some((z) => z.intersectsBox(box));
           if (
+            !overlapsProtected &&
             size.y >= 2.2 &&
-            size.x <= 75 &&
-            size.z <= 75 &&
-            Math.hypot(center.x, center.z - 20) >= 16
+            size.x <= 65 &&
+            size.z <= 65
           ) {
             const bBody = new CANNON.Body({
               mass: 0,

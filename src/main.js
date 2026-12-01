@@ -282,6 +282,7 @@ let shakeTimer = 0;
 let playerHp = 100;
 let isWasted = false;
 let wastedTimer = 0;
+let spawnGraceTimer = 3.0;
 const HOSPITAL_POS = new THREE.Vector3(-46, 1.2, -23);
 
 function setPlayerHp(hp) {
@@ -307,13 +308,11 @@ function damagePlayer(amount) {
 }
 
 function triggerWasted() {
-  if (isWasted) return;
+  if (isWasted || spawnGraceTimer > 0) return;
   isWasted = true;
   wastedTimer = 3.8;
   setPlayerHp(0);
-  if (isWasted) {
-    // Death camera handled above
-  } else if (activeVehicle) {
+  if (activeVehicle) {
     exitVehicle(true);
   }
   player.mesh.rotation.x = -Math.PI / 2;
@@ -324,6 +323,7 @@ function triggerWasted() {
 
 function respawnAtHospital() {
   isWasted = false;
+  spawnGraceTimer = 3.0;
   wastedOverlay.classList.add('hidden');
   setPlayerHp(100);
   setWantedLevel(0);
@@ -626,9 +626,8 @@ const mobileControls = new MobileControls(player, renderer.domElement, {
   },
   onToggleVehicle: () => {
     soundEngine.unlock();
-    if (isWasted) {
-    // Death camera handled above
-  } else if (activeVehicle) {
+    if (isWasted) return;
+    if (activeVehicle) {
       exitVehicle();
     } else {
       const car = findNearestCar();
@@ -641,9 +640,7 @@ const mobileControls = new MobileControls(player, renderer.domElement, {
   },
   onRadio: () => {
     soundEngine.unlock();
-    if (isWasted) {
-    // Death camera handled above
-  } else if (activeVehicle) {
+    if (activeVehicle) {
       radioHud.textContent = soundEngine.cycleRadio();
     }
   },
@@ -656,10 +653,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !e.repeat && activeVehicle) {
     radioHud.textContent = soundEngine.cycleRadio();
   }
-  if (e.code === 'KeyF' && !e.repeat) {
-    if (isWasted) {
-    // Death camera handled above
-  } else if (activeVehicle) {
+  if (e.code === 'KeyF' && !e.repeat && !isWasted) {
+    if (activeVehicle) {
       exitVehicle();
     } else {
       const car = findNearestCar();
@@ -922,9 +917,20 @@ function animate() {
     }
   }
 
-  // Drowning check (in GTA III, Claude cannot swim)
-  if (!isWasted && player.body.position.y < -2.2) {
-    triggerWasted();
+  if (spawnGraceTimer > 0) {
+    spawnGraceTimer -= rawDt;
+  }
+
+  // Keep player above ground inside the city; drown only in outer ocean
+  if (!isWasted && !activeVehicle) {
+    const pp = player.body.position;
+    const inCity = Math.abs(pp.x) <= 166 && Math.abs(pp.z) <= 166;
+    if (inCity && pp.y < -0.4) {
+      pp.y = 1.2;
+      player.body.velocity.y = 0;
+    } else if (!inCity && pp.y < -3.0) {
+      triggerWasted();
+    }
   }
 
   // Car-vs-Player ramming damage on foot
