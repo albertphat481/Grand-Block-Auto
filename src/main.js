@@ -1,0 +1,787 @@
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+import { CityBuilder } from './world/CityBuilder.js';
+import { PlayerController } from './player/PlayerController.js';
+import { Car } from './vehicles/Car.js';
+import { AICar, createRoadLoop } from './vehicles/AICar.js';
+import { NPC } from './world/NPC.js';
+import { StreetServices } from './world/StreetServices.js';
+import { RainSystem } from './world/RainSystem.js';
+import { ParticleFX } from './world/ParticleFX.js';
+import { Gta3MapLoader } from './world/Gta3MapLoader.js';
+import { Minimap } from './ui/Minimap.js';
+import { SoundEngine } from './audio/SoundEngine.js';
+
+const container = document.getElementById('game-container');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('start-btn');
+const interactPrompt = document.getElementById('interact-prompt');
+const hudClock = document.getElementById('hud-clock');
+const hudMoney = document.getElementById('hud-money');
+const radioHud = document.getElementById('radio-hud');
+const vehicleNameHud = document.getElementById('vehicle-name-hud');
+const missionHud = document.getElementById('mission-hud');
+const missionText = document.getElementById('mission-text');
+const missionTimerEl = document.getElementById('mission-timer');
+const centerBanner = document.getElementById('center-banner');
+const bannerTitle = document.getElementById('banner-title');
+const bannerSub = document.getElementById('banner-sub');
+const iconFist = document.getElementById('icon-fist');
+const iconPistol = document.getElementById('icon-pistol');
+const crosshair = document.getElementById('crosshair');
+const helpToggle = document.getElementById('help-toggle');
+const helpPopover = document.getElementById('help-popover');
+const wantedStarEls = Array.from(document.querySelectorAll('#wanted-stars .star'));
+const minimap = new Minimap(document.getElementById('minimap-canvas'));
+const soundEngine = new SoundEngine();
+
+helpToggle.addEventListener('click', (e) => {
+  e.stopPropagation();
+  helpPopover.classList.toggle('hidden');
+  helpToggle.blur();
+});
+
+// 1. Scene & Twilight/Dusk GTA III Atmosphere
+const FOG_COLOR = 0x242836;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(FOG_COLOR);
+scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0095);
+
+const camera = new THREE.PerspectiveCamera(
+  65,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  260
+);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+// 2. Lighting (brighter twilight sky + warm sunset orange-purple fill)
+const hemiLight = new THREE.HemisphereLight(0x9bb2d4, 0x2f2836, 1.15);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xffb87a, 1.45);
+dirLight.position.set(48, 65, 38);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.width = 2048;
+dirLight.shadow.mapSize.height = 2048;
+dirLight.shadow.camera.near = 10;
+dirLight.shadow.camera.far = 190;
+const shadowExtent = 75;
+dirLight.shadow.camera.left = -shadowExtent;
+dirLight.shadow.camera.right = shadowExtent;
+dirLight.shadow.camera.top = shadowExtent;
+dirLight.shadow.camera.bottom = -shadowExtent;
+dirLight.shadow.bias = -0.0005;
+scene.add(dirLight);
+
+// 3. Physics World (Cannon-es)
+const world = new CANNON.World({
+  gravity: new CANNON.Vec3(0, -20, 0),
+});
+world.broadphase = new CANNON.SAPBroadphase(world);
+
+const worldMaterial = new CANNON.Material('world');
+const playerMaterial = new CANNON.Material('player');
+const carMaterial = new CANNON.Material('car');
+
+// Frictionless contact between player/cars and world prevents snagging on walls/curbs
+world.addContactMaterial(
+  new CANNON.ContactMaterial(playerMaterial, worldMaterial, {
+    friction: 0.0,
+    restitution: 0.0,
+  })
+);
+world.addContactMaterial(
+  new CANNON.ContactMaterial(carMaterial, worldMaterial, {
+    friction: 0.0,
+    restitution: 0.05,
+  })
+);
+
+// 4. Build 3x3 City, Street Services, Player & 3 Parked Cars
+const city = new CityBuilder(scene, world, worldMaterial);
+city.build();
+
+const streetServices = new StreetServices(scene, world, worldMaterial);
+const rainSystem = new RainSystem(scene);
+const fx = new ParticleFX(scene);
+
+const player = new PlayerController(
+  scene,
+  world,
+  playerMaterial,
+  camera,
+  renderer.domElement
+);
+
+const cars = [
+  new Car(scene, world, carMaterial, {
+    color: '#8f2424', // Classic GTA III crimson Kuruma parked at curb near spawn
+    position: new THREE.Vector3(-6, 0.65, 15.3),
+    yaw: Math.PI / 2,
+    name: 'KURUMA',
+  }),
+  new Car(scene, world, carMaterial, {
+    color: '#c49622', // Liberty taxi parked at northeast curb
+    position: new THREE.Vector3(15.3, 0.65, -16),
+    yaw: 0,
+    name: 'TAXI',
+  }),
+  new Car(scene, world, carMaterial, {
+    color: '#26466b', // Midnight blue Banshee parked at northwest curb
+    position: new THREE.Vector3(-17.2, 0.65, -24.8),
+    yaw: -Math.PI / 2,
+    name: 'BANSHEE',
+  }),
+];
+
+// 5 AI Patrol Cars driving along fixed right-hand lanes
+const aiCars = [
+  new AICar(scene, world, carMaterial, {
+    color: '#5a636e',
+    waypoints: createRoadLoop(-20, 20, -20, 20),
+    startIndex: 0,
+  }),
+  new AICar(scene, world, carMaterial, {
+    color: '#c49622',
+    waypoints: createRoadLoop(-60, -20, -20, 20),
+    startIndex: 1,
+  }),
+  new AICar(scene, world, carMaterial, {
+    color: '#4e6348',
+    waypoints: createRoadLoop(20, 60, -60, 20),
+    startIndex: 2,
+  }),
+  new AICar(scene, world, carMaterial, {
+    color: '#733838',
+    waypoints: createRoadLoop(-20, 60, 20, 60),
+    startIndex: 0,
+  }),
+  new AICar(scene, world, carMaterial, {
+    color: '#2c3d52',
+    waypoints: createRoadLoop(-60, 20, -60, -20),
+    startIndex: 3,
+  }),
+];
+const aiNames = ['SENTINEL', 'CABBIE', 'MANANA', 'STALLION', 'POLICE'];
+aiCars.forEach((ai, i) => {
+  ai.car.name = aiNames[i % aiNames.length];
+});
+
+// Sidewalk NPC pedestrians
+const npcs = [
+  new NPC(scene, { blockX: 0, blockZ: 0, shirtColor: '#8c3b3b', startCorner: 2 }),
+  new NPC(scene, { blockX: 0, blockZ: 0, shirtColor: '#3b6d8c', startCorner: 0 }),
+  new NPC(scene, { blockX: -40, blockZ: 0, shirtColor: '#6d7a3b', startCorner: 1 }),
+  new NPC(scene, { blockX: 40, blockZ: 0, shirtColor: '#8c6e3b', startCorner: 3 }),
+  new NPC(scene, { blockX: 0, blockZ: -40, shirtColor: '#5c4b73', startCorner: 2 }),
+  new NPC(scene, { blockX: 0, blockZ: 40, shirtColor: '#486b5e', startCorner: 0 }),
+];
+
+// Cash pickups dropped by knocked-down NPCs
+const cashPickups = [];
+const cashGeo = new THREE.BoxGeometry(0.46, 0.16, 0.26);
+const cashMat = new THREE.MeshStandardMaterial({
+  color: '#5ea850',
+  emissive: '#2c6622',
+  emissiveIntensity: 0.7,
+});
+
+function spawnCashPickup(x, z) {
+  const mesh = new THREE.Mesh(cashGeo, cashMat);
+  mesh.position.set(x, 0.34, z);
+  mesh.castShadow = true;
+  scene.add(mesh);
+  cashPickups.push(mesh);
+}
+
+let shakeTimer = 0;
+
+function registerCarCallbacks(car) {
+  car.onSparks = (pos) => fx.spawnSparks(pos);
+  car.onExplode = (explodedCar) => {
+    fx.spawnExplosion(explodedCar.mesh.position.clone().add(new THREE.Vector3(0, 0.5, 0)));
+    soundEngine.playExplosion();
+    shakeTimer = 0.65;
+
+    if (activeVehicle === explodedCar) {
+      exitVehicle(true);
+      player.body.velocity.set(
+        (Math.random() - 0.5) * 6,
+        7.5,
+        (Math.random() - 0.5) * 6
+      );
+    }
+  };
+}
+
+for (const c of cars) registerCarCallbacks(c);
+for (const ai of aiCars) registerCarCallbacks(ai.car);
+
+// Stream real GTA III Portland map & DFF/TXD vehicles from /game/
+const gta3Loader = new Gta3MapLoader(scene, world, worldMaterial);
+const brandSubEl = document.querySelector('.brand-sub');
+(async () => {
+  try {
+    await gta3Loader.init();
+    const vehicleModelMap = {
+      KURUMA: ['kuruma', 'kuruma'],
+      TAXI: ['taxi', 'taxi'],
+      BANSHEE: ['banshee', 'banshee'],
+      SENTINEL: ['sentinel', 'sentinel'],
+      CABBIE: ['cabbie', 'cabbie'],
+      MANANA: ['manana', 'manana'],
+      STALLION: ['stallion', 'stallion'],
+      POLICE: ['police', 'police'],
+    };
+    await Promise.all(
+      [...cars, ...aiCars.map((a) => a.car)].map((car) => {
+        const pair = vehicleModelMap[car.name] || ['kuruma', 'kuruma'];
+        return car.attachGtaModel(gta3Loader.assets, pair[0], pair[1]);
+      })
+    );
+    await gta3Loader.loadPortland((msg) => {
+      if (brandSubEl) brandSubEl.textContent = msg;
+    });
+    if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // PORTLAND (GTA III)';
+  } catch (err) {
+    console.warn('GTA III asset stream fallback:', err);
+  }
+})();
+
+let wantedLevel = 0;
+function setWantedLevel(level) {
+  wantedLevel = Math.max(0, Math.min(5, level));
+  wantedStarEls.forEach((el, idx) => {
+    el.classList.toggle('active', idx < wantedLevel);
+  });
+}
+
+function addWantedStar() {
+  setWantedLevel(wantedLevel + 1);
+}
+
+let money = 0;
+function updateMoney(delta) {
+  money = Math.max(0, money + delta);
+  hudMoney.textContent = `$${String(money).padStart(6, '0')}`;
+}
+
+let bannerTimer = 0;
+function showBanner(title, sub, duration = 3.5) {
+  bannerTitle.textContent = title;
+  bannerSub.textContent = sub;
+  centerBanner.classList.remove('hidden');
+  bannerTimer = duration;
+}
+
+function selectWeapon(weapon) {
+  player.setWeapon(weapon);
+  iconFist.classList.toggle('hidden', weapon !== 'fist');
+  iconPistol.classList.toggle('hidden', weapon !== 'pistol');
+}
+
+// Combat effects (muzzle flash & bullet tracers)
+const activeEffects = [];
+const raycaster = new THREE.Raycaster();
+const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: '#ffcf54' });
+const tracerMat = new THREE.LineBasicMaterial({ color: '#ffe484' });
+
+function firePistol() {
+  if (activeVehicle || player.weapon !== 'pistol') return;
+
+  soundEngine.playGunshot();
+
+  // Compute muzzle origin
+  const muzzlePos = player.getMuzzleWorldPosition(new THREE.Vector3());
+
+  // Raycast from camera center crosshair
+  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  const hits = raycaster.intersectObjects(scene.children, true);
+
+  let hitPoint = raycaster.ray.origin
+    .clone()
+    .add(raycaster.ray.direction.clone().multiplyScalar(65));
+
+  for (const hit of hits) {
+    // Ignore player's own mesh or temporary tracer/flash effects
+    let isSelf = false;
+    let cur = hit.object;
+    while (cur) {
+      if (cur === player.mesh || cur.userData.isEffect) {
+        isSelf = true;
+        break;
+      }
+      cur = cur.parent;
+    }
+    if (isSelf) continue;
+
+    hitPoint = hit.point;
+
+    // Check if hit an NPC
+    if (hit.object.userData.npc) {
+      const npc = hit.object.userData.npc;
+      fx.spawnBlood(hit.point);
+      const killed = npc.takeDamage(40);
+      if (killed) {
+        spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
+        addWantedStar();
+      }
+    } else {
+      // Check if hit any car (AI or parked)
+      let rootObj = hit.object;
+      while (rootObj.parent && rootObj.parent !== scene) {
+        rootObj = rootObj.parent;
+      }
+      const hitAi = aiCars.find((ai) => ai.car.mesh === rootObj);
+      const hitParked = cars.find((c) => c.mesh === rootObj);
+      const targetCar = hitAi ? hitAi.car : hitParked;
+      if (targetCar) {
+        targetCar.takeDamage(18, hit.point);
+        if (hitAi) addWantedStar();
+      }
+    }
+    break;
+  }
+
+  // Muzzle flash sphere + light
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 6, 6),
+    muzzleFlashMat
+  );
+  flash.position.copy(muzzlePos);
+  flash.userData.isEffect = true;
+  scene.add(flash);
+  activeEffects.push({ obj: flash, ttl: 0.07 });
+
+  // Bullet tracer line
+  const tracerGeo = new THREE.BufferGeometry().setFromPoints([
+    muzzlePos,
+    hitPoint,
+  ]);
+  const tracer = new THREE.Line(tracerGeo, tracerMat);
+  tracer.userData.isEffect = true;
+  scene.add(tracer);
+  activeEffects.push({ obj: tracer, ttl: 0.1 });
+}
+
+let activeVehicle = null;
+const ENTER_RADIUS = 3.0;
+const EXIT_MAX_SPEED = 4.0;
+
+function findNearestCar() {
+  let nearest = null;
+  let minDist = Infinity;
+  const p = player.body.position;
+  const all = [...cars, ...aiCars.map((a) => a.car)];
+  for (const car of all) {
+    if (car.exploded) continue;
+    const c = car.body.position;
+    const dist = Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z);
+    if (dist <= ENTER_RADIUS && dist < minDist) {
+      minDist = dist;
+      nearest = car;
+    }
+  }
+  return nearest;
+}
+
+let vehicleNameTimer = 0;
+
+function enterVehicle(car) {
+  // If hijacking an AI patrol car, convert it to a player-drivable car
+  const aiIdx = aiCars.findIndex((a) => a.car === car);
+  if (aiIdx !== -1) {
+    aiCars.splice(aiIdx, 1);
+    cars.push(car);
+  }
+  activeVehicle = car;
+  player.mesh.visible = false;
+  world.removeBody(player.body);
+  interactPrompt.classList.add('hidden');
+  radioHud.textContent = soundEngine.getRadioStationName();
+  radioHud.classList.remove('hidden');
+  vehicleNameHud.textContent = car.name || 'KURUMA';
+  vehicleNameHud.classList.remove('hidden');
+  vehicleNameTimer = 2.8;
+  soundEngine.startRadio();
+}
+
+function exitVehicle(force = false) {
+  if (!activeVehicle) return;
+  if (!force && activeVehicle.speed >= EXIT_MAX_SPEED) return;
+
+  const car = activeVehicle;
+  const leftVec = new CANNON.Vec3(-1, 0, 0);
+  car.body.quaternion.vmult(leftVec, leftVec);
+
+  // Try left door first, fall back to right door if blocked by a building
+  const candidates = [2.1, -2.1];
+  let exitX = car.body.position.x + leftVec.x * 2.1;
+  let exitZ = car.body.position.z + leftVec.z * 2.1;
+
+  for (const side of candidates) {
+    const tx = car.body.position.x + leftVec.x * side;
+    const tz = car.body.position.z + leftVec.z * side;
+    const rayResult = new CANNON.RaycastResult();
+    world.raycastClosest(
+      new CANNON.Vec3(car.body.position.x, car.body.position.y + 0.3, car.body.position.z),
+      new CANNON.Vec3(tx, car.body.position.y + 0.3, tz),
+      { skipBackfaces: true },
+      rayResult
+    );
+    if (!rayResult.hasHit || rayResult.body === car.body) {
+      exitX = tx;
+      exitZ = tz;
+      break;
+    }
+  }
+
+  player.body.position.set(exitX, car.body.position.y + 0.65, exitZ);
+  player.body.velocity.set(0, 0, 0);
+  world.addBody(player.body);
+  player.mesh.visible = true;
+  player.mesh.position.set(
+    player.body.position.x,
+    player.body.position.y,
+    player.body.position.z
+  );
+
+  activeVehicle = null;
+  radioHud.classList.add('hidden');
+  soundEngine.stopRadio();
+}
+
+let hornPressed = false;
+window.addEventListener('keydown', (e) => {
+  soundEngine.unlock();
+  if (e.code === 'KeyH') hornPressed = true;
+  if (e.code === 'Digit1') selectWeapon('fist');
+  if (e.code === 'Digit2') selectWeapon('pistol');
+  if (e.code === 'KeyR' && !e.repeat && activeVehicle) {
+    radioHud.textContent = soundEngine.cycleRadio();
+  }
+  if (e.code === 'KeyF' && !e.repeat) {
+    if (activeVehicle) {
+      exitVehicle();
+    } else {
+      const car = findNearestCar();
+      if (car) enterVehicle(car);
+    }
+  }
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'KeyH') hornPressed = false;
+});
+
+window.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('mousedown', (e) => {
+  soundEngine.unlock();
+  if (!overlay.classList.contains('hidden')) return;
+  if (e.button === 2 && !activeVehicle && player.weapon === 'pistol') {
+    player.isAiming = true;
+  } else if (e.button === 0 && !activeVehicle && player.weapon === 'pistol') {
+    firePistol();
+  }
+});
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 2) {
+    player.isAiming = false;
+  }
+});
+
+function updateVehicleCamera(car, dt) {
+  // Auto-align camera behind the car when driving and mouse isn't actively moving
+  if (
+    car.speed > 1.0 &&
+    performance.now() - player.lastMouseMoveTime > 900
+  ) {
+    const fwd = new CANNON.Vec3(0, 0, -1);
+    car.body.quaternion.vmult(fwd, fwd);
+    const carYaw = Math.atan2(-fwd.x, -fwd.z);
+    let diff = carYaw - player.cameraYaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    player.cameraYaw += diff * Math.min(1, dt * 3.8);
+  }
+
+  const targetX = car.body.position.x;
+  const targetY = car.body.position.y + 1.4;
+  const targetZ = car.body.position.z;
+
+  const dist = 7.2;
+  const horizDist = dist * Math.cos(player.cameraPitch);
+  const vertDist = dist * Math.sin(player.cameraPitch);
+
+  const desiredX = targetX + Math.sin(player.cameraYaw) * horizDist;
+  const desiredY = Math.max(0.6, targetY + vertDist);
+  const desiredZ = targetZ + Math.cos(player.cameraYaw) * horizDist;
+
+  const from = new CANNON.Vec3(targetX, targetY, targetZ);
+  const to = new CANNON.Vec3(desiredX, desiredY, desiredZ);
+  const result = new CANNON.RaycastResult();
+  world.raycastClosest(from, to, { skipBackfaces: true }, result);
+
+  if (result.hasHit && result.body !== car.body) {
+    const safeDist = Math.max(1.4, result.distance - 0.35);
+    const t = safeDist / from.distanceTo(to);
+    camera.position.set(
+      targetX + (desiredX - targetX) * t,
+      Math.max(0.6, targetY + (desiredY - targetY) * t),
+      targetZ + (desiredZ - targetZ) * t
+    );
+  } else {
+    camera.position.set(desiredX, desiredY, desiredZ);
+  }
+
+  camera.lookAt(targetX, targetY - 0.2, targetZ);
+}
+
+// 5. Pointer Lock UI
+async function requestLock() {
+  soundEngine.unlock();
+  startBtn.blur();
+  overlay.classList.add('hidden');
+  try {
+    const maybePromise = renderer.domElement.requestPointerLock?.();
+    if (maybePromise && typeof maybePromise.catch === 'function') {
+      await maybePromise;
+    }
+  } catch {
+    // Pointer lock may be unavailable in embedded webviews; drag-to-look remains active
+  }
+}
+
+startBtn.addEventListener('click', requestLock);
+renderer.domElement.addEventListener('click', () => {
+  if (document.pointerLockElement !== renderer.domElement) {
+    requestLock();
+  }
+});
+
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === renderer.domElement;
+  if (locked) {
+    overlay.classList.add('hidden');
+  }
+});
+
+// 6. Resize Handler
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// 7. Game Loop
+const clock = new THREE.Clock();
+const FIXED_TIME_STEP = 1 / 60;
+let gameMinutes = 21 * 60 + 30; // Start at 21:30
+let smokeEmitAccum = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const dt = Math.min(clock.getDelta(), 0.1);
+  world.step(FIXED_TIME_STEP, dt, 3);
+  fx.update(dt);
+  smokeEmitAccum += dt;
+  const emitSmokeNow = smokeEmitAccum >= 0.08;
+  if (emitSmokeNow) smokeEmitAccum = 0;
+
+  // Update in-game clock (1 game minute per real second)
+  gameMinutes = (gameMinutes + dt) % (24 * 60);
+  const hh = String(Math.floor(gameMinutes / 60)).padStart(2, '0');
+  const mm = String(Math.floor(gameMinutes % 60)).padStart(2, '0');
+  hudClock.textContent = `${hh}:${mm}`;
+
+  for (const car of cars) {
+    const carInput =
+      car === activeVehicle
+        ? {
+            forward: player.keys.forward,
+            backward: player.keys.backward,
+            left: player.keys.left,
+            right: player.keys.right,
+            handbrake: player.keys.jump,
+          }
+        : null;
+    car.update(dt, carInput);
+  }
+
+  for (const ai of aiCars) {
+    ai.update(dt);
+  }
+
+  for (let i = npcs.length - 1; i >= 0; i--) {
+    const npc = npcs[i];
+    npc.update(dt);
+    if (npc.removed) {
+      npcs.splice(i, 1);
+    }
+  }
+
+  // Car smoke/fire & high-speed car-vs-NPC ramming
+  const allCars = [...cars, ...aiCars.map((a) => a.car)];
+  for (const c of allCars) {
+    if (!c.exploded && emitSmokeNow) {
+      if (c.health < 40) fx.spawnSmoke(c.getHoodWorldPosition());
+      if (c.health < 20) fx.spawnFire(c.getHoodWorldPosition());
+    }
+    if (c.speed > 5.0) {
+      const cp = c.body.position;
+      for (const npc of npcs) {
+        if (npc.isDead) continue;
+        const np = npc.mesh.position;
+        if (Math.hypot(cp.x - np.x, cp.z - np.z) < 2.1) {
+          fx.spawnBlood(new THREE.Vector3(np.x, 0.9, np.z));
+          const killed = npc.takeDamage(100);
+          if (killed) {
+            spawnCashPickup(np.x, np.z);
+            addWantedStar();
+          }
+        }
+      }
+    }
+  }
+
+  // Cash pickup collection (on foot)
+  for (let i = cashPickups.length - 1; i >= 0; i--) {
+    const cash = cashPickups[i];
+    cash.rotation.y += dt * 2.5;
+    if (!activeVehicle) {
+      const pp = player.body.position;
+      if (Math.hypot(pp.x - cash.position.x, pp.z - cash.position.z) < 2.0) {
+        scene.remove(cash);
+        cashPickups.splice(i, 1);
+        updateMoney(50);
+        soundEngine.playPickup();
+      }
+    }
+  }
+
+  streetServices.update(dt, activeVehicle, {
+    onMissionStart: () => {
+      missionText.textContent = 'Đưa khách đến điểm màu vàng trong 40 giây';
+      missionHud.classList.remove('hidden');
+    },
+    onMissionPass: () => {
+      missionHud.classList.add('hidden');
+      updateMoney(500);
+      soundEngine.playMissionPassed();
+      showBanner('MISSION PASSED!', '+$500', 3.5);
+    },
+    onMissionFail: () => {
+      missionHud.classList.add('hidden');
+      showBanner('MISSION FAILED!', 'HẾT THỜI GIAN', 2.5);
+    },
+    onRespray: () => {
+      setWantedLevel(0);
+      updateMoney(-200);
+      showBanner("PAY 'N' SPRAY!", 'XE ĐÃ SỬA & SƠN MỚI (-$200)', 3.0);
+    },
+  });
+
+  if (streetServices.missionActive) {
+    missionTimerEl.textContent = `${Math.max(0, Math.ceil(streetServices.missionTimer))}s`;
+  }
+
+  if (bannerTimer > 0) {
+    bannerTimer -= dt;
+    if (bannerTimer <= 0) {
+      centerBanner.classList.add('hidden');
+    }
+  }
+
+  if (vehicleNameTimer > 0) {
+    vehicleNameTimer -= dt;
+    if (vehicleNameTimer <= 0) {
+      vehicleNameHud.classList.add('hidden');
+    }
+  }
+
+  for (let i = activeEffects.length - 1; i >= 0; i--) {
+    activeEffects[i].ttl -= dt;
+    if (activeEffects[i].ttl <= 0) {
+      scene.remove(activeEffects[i].obj);
+      activeEffects[i].obj.geometry?.dispose();
+      activeEffects.splice(i, 1);
+    }
+  }
+
+  crosshair.classList.toggle(
+    'aiming',
+    !activeVehicle && player.weapon === 'pistol' && player.isAiming
+  );
+
+  // Synthesized audio (engine, H horn, police siren on wanted)
+  soundEngine.updateEngine(
+    Boolean(activeVehicle),
+    activeVehicle ? activeVehicle.speed : 0
+  );
+  soundEngine.setHorn(Boolean(activeVehicle) && hornPressed);
+  soundEngine.updateSiren(wantedLevel >= 1, clock.elapsedTime);
+
+  if (activeVehicle) {
+    updateVehicleCamera(activeVehicle, dt);
+    interactPrompt.classList.add('hidden');
+  } else {
+    player.update(dt);
+    const nearbyCar = findNearestCar();
+    interactPrompt.classList.toggle('hidden', !nearbyCar);
+  }
+
+  // Render rotating circular mini-map
+  const focusPos = activeVehicle
+    ? activeVehicle.body.position
+    : player.body.position;
+  rainSystem.update(dt, focusPos.x, focusPos.z);
+  const blips = [
+    ...cars.map((c) => ({
+      x: c.body.position.x,
+      z: c.body.position.z,
+      color: c === activeVehicle ? '#f0b949' : '#d9534f',
+    })),
+    ...aiCars.map((ai) => ({
+      x: ai.car.body.position.x,
+      z: ai.car.body.position.z,
+      color: '#5aa9e6',
+    })),
+    {
+      x: streetServices.garagePos.x,
+      z: streetServices.garagePos.z,
+      color: '#34c77b', // Pay 'n' Spray
+    },
+    streetServices.missionActive
+      ? {
+          x: streetServices.destPos.x,
+          z: streetServices.destPos.z,
+          color: '#f0b949', // Yellow destination
+        }
+      : {
+          x: streetServices.startPos.x,
+          z: streetServices.startPos.z,
+          color: '#3b8cff', // Blue mission start
+        },
+  ];
+  minimap.render(focusPos.x, focusPos.z, player.cameraYaw, blips);
+
+  // Explosion screen shake
+  if (shakeTimer > 0) {
+    shakeTimer -= dt;
+    const mag = 0.35 * (shakeTimer / 0.65);
+    camera.position.x += (Math.random() - 0.5) * mag;
+    camera.position.y += (Math.random() - 0.5) * mag;
+    camera.position.z += (Math.random() - 0.5) * mag;
+  }
+
+  renderer.render(scene, camera);
+}
+
+animate();
