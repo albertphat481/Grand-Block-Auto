@@ -135,7 +135,7 @@ export class Gta3MapLoader {
 
       const template = await this.assets.buildModel(entry.modelName, entry.txdName, {
         subdivision: 0,
-        useNormalMaps: false,
+        useNormalMaps: true,
         isVehicle: false,
         castShadow: false,
         receiveShadow: true,

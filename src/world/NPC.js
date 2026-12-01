@@ -104,6 +104,47 @@ export class NPC {
     this.scene.add(this.mesh);
   }
 
+  async attachGtaModel(assets, modelName) {
+    try {
+      const model = await assets.buildModel(modelName, modelName, {
+        subdivision: 1,
+        curvature: 0.4,
+        useNormalMaps: true,
+        isVehicle: false,
+        castShadow: true,
+        receiveShadow: true,
+      });
+      if (!model) return;
+
+      model.rotation.x = -Math.PI / 2;
+      const box = new THREE.Box3().setFromObject(model);
+      const center = box.getCenter(new THREE.Vector3());
+      model.position.x -= center.x;
+      model.position.z -= center.z;
+      model.position.y -= box.min.y;
+
+      model.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.userData.npc = this;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+
+      const wrapper = new THREE.Group();
+      wrapper.rotation.y = Math.PI;
+      wrapper.add(model);
+
+      for (const c of this.mesh.children) {
+        c.visible = false;
+      }
+      this.gtaModel = wrapper;
+      this.mesh.add(wrapper);
+    } catch (e) {
+      console.warn(`Could not load GTA III NPC ${modelName}:`, e);
+    }
+  }
+
   /**
    * Applies damage to the NPC. Returns true if this hit killed the NPC.
    * @param {number} amount

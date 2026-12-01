@@ -106,11 +106,12 @@ export class Car {
       this.taillightMat.emissiveIntensity = 0;
       if (this.gtaWrapper) {
         this.gtaWrapper.traverse((obj) => {
-          if (obj.isMesh && obj.material) {
-            obj.material.color.set('#181818');
-          }
+          if (!obj.isMesh || !obj.material) return;
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) m.color?.set('#181818');
         });
       }
+      if (this.headlightBeam) this.headlightBeam.intensity = 0;
       this.onExplode?.(this);
     }
   }
@@ -141,11 +142,14 @@ export class Car {
     if (this.gtaWrapper) {
       this.gtaWrapper.scale.z = 1;
       this.gtaWrapper.traverse((obj) => {
-        if (obj.isMesh && obj.material && !obj.userData.isBodyPaint) {
-          obj.material.color.set('#ffffff');
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m.userData?.isCarPaint) m.color?.set('#ffffff');
         }
       });
     }
+    if (this.headlightBeam) this.headlightBeam.intensity = 14;
     this.glassMat.color.set('#26384a');
     this.glassMat.roughness = 0.12;
     this.glassMat.metalness = 0.78;
@@ -171,8 +175,12 @@ export class Car {
     }
     if (this.gtaWrapper) {
       this.gtaWrapper.traverse((obj) => {
-        if (obj.isMesh && obj.material && obj.userData.isBodyPaint) {
-          obj.material.color.set(newColorHex);
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m.userData?.isCarPaint) {
+            m.color.set(newColorHex);
+          }
         }
       });
     }
@@ -187,10 +195,11 @@ export class Car {
   async attachGtaModel(assets, modelName, txdName) {
     try {
       const model = await assets.buildModel(modelName, txdName, {
-        subdivision: 1, // Add more polygons for smoother GTA III cars
+        subdivision: 1, // Subdivide for higher polygon count & smooth curves
+        curvature: 0.45,
         useNormalMaps: true,
         isVehicle: true,
-        paintColor: this.color,
+        vehicleColor: new THREE.Color(this.color).getHex(),
         castShadow: true,
         receiveShadow: true,
       });
@@ -203,14 +212,10 @@ export class Car {
       model.position.z -= center.z;
       model.position.y -= box.min.y + 0.55;
 
-      // Mark primary body-colored meshes so Pay 'n' Spray / explosion can recolor them
       model.traverse((obj) => {
         if (obj.isMesh && obj.material) {
           obj.castShadow = true;
           obj.receiveShadow = true;
-          if (!obj.material.map) {
-            obj.userData.isBodyPaint = true;
-          }
         }
       });
 
@@ -570,6 +575,14 @@ export class Car {
     this.frontRightWheel.spinGroup.rotation.x = this.wheelSpin;
     this.rearLeftWheel.spinGroup.rotation.x = this.wheelSpin;
     this.rearRightWheel.spinGroup.rotation.x = this.wheelSpin;
+
+    // RAGE / GTA IV-style heavy suspension body roll & pitch
+    if (this.gtaWrapper) {
+      const targetPitch = accelInput > 0 ? 0.035 : accelInput < 0 ? -0.045 : 0;
+      const targetRoll = -steerInput * Math.min(1, absSpeed / 12) * 0.065;
+      this.gtaWrapper.rotation.x += (targetPitch - this.gtaWrapper.rotation.x) * Math.min(1, dt * 8);
+      this.gtaWrapper.rotation.z += (targetRoll - this.gtaWrapper.rotation.z) * Math.min(1, dt * 8);
+    }
 
     this.syncMesh();
   }

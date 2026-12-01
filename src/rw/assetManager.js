@@ -294,7 +294,9 @@ export class AssetManager {
         matParams.clearcoat = 1.0;
         matParams.envMapIntensity = 2.4;
       }
-      return new THREE.MeshPhysicalMaterial(matParams);
+      const mat = new THREE.MeshPhysicalMaterial(matParams);
+      mat.userData.isCarPaint = isCarPaint;
+      return mat;
     }
 
     const matParams = {

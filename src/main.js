@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { CityBuilder } from './world/CityBuilder.js';
 import { PlayerController } from './player/PlayerController.js';
 import { Car } from './vehicles/Car.js';
@@ -72,7 +77,7 @@ oceanMesh.rotation.x = -Math.PI / 2;
 oceanMesh.position.y = -4.5;
 scene.add(oceanMesh);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -80,6 +85,33 @@ renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
+
+// RAGE / GTA IV-inspired Post-Processing (Bloom + ACES Output) & Dynamic IBL Sky Reflections
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.22,
+  0.42,
+  0.86
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+const envSky = new Sky();
+envSky.scale.setScalar(100);
+const skyUniforms = envSky.material.uniforms;
+skyUniforms['turbidity'].value = 8;
+skyUniforms['rayleigh'].value = 2.2;
+skyUniforms['mieCoefficient'].value = 0.005;
+skyUniforms['mieDirectionalG'].value = 0.8;
+const sunVec = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(78), THREE.MathUtils.degToRad(140));
+skyUniforms['sunPosition'].value.copy(sunVec);
+envScene.add(envSky);
+scene.environment = pmrem.fromScene(envScene).texture;
+pmrem.dispose();
 
 // 2. Lighting (brighter twilight sky + warm sunset orange-purple fill)
 const hemiLight = new THREE.HemisphereLight(0x9bb2d4, 0x2f2836, 1.15);
@@ -350,16 +382,28 @@ const brandSubEl = document.querySelector('.brand-sub');
       STALLION: ['stallion', 'stallion'],
       POLICE: ['police', 'police'],
     };
-    await Promise.all(
-      [...cars, ...aiCars.map((a) => a.car)].map((car) => {
+    await Promise.all([
+      player.attachGtaModel(gta3Loader.assets),
+      ...npcs.map((npc, i) => {
+        const pedModels = ['male01', 'female01', 'gang01', 'gang02', 'b_man1', 'cop'];
+        return npc.attachGtaModel(gta3Loader.assets, pedModels[i % pedModels.length]);
+      }),
+      ...[...cars, ...aiCars.map((a) => a.car)].map((car) => {
         const pair = vehicleModelMap[car.name] || ['kuruma', 'kuruma'];
         return car.attachGtaModel(gta3Loader.assets, pair[0], pair[1]);
-      })
-    );
+      }),
+    ]);
+
+    // Hide fake procedural city once real Liberty City map starts streaming
+    let hidFallback = false;
     await gta3Loader.loadAllMaps((msg) => {
+      if (!hidFallback) {
+        hidFallback = true;
+        city.hideFallbackCity();
+      }
       if (brandSubEl) brandSubEl.textContent = msg;
     });
-    if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // FULL MAP (GTA III)';
+    if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // RAGE EDITION';
   } catch (err) {
     console.warn('GTA III asset stream fallback:', err);
   }
@@ -723,6 +767,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // 7. Game Loop
@@ -1019,7 +1064,7 @@ function animate() {
     camera.position.z += (Math.random() - 0.5) * mag;
   }
 
-  renderer.render(scene, camera);
+  composer.render();
 }
 
 animate();

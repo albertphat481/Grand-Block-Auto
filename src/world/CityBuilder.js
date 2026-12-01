@@ -165,7 +165,26 @@ export class CityBuilder {
     this.world = world;
     this.worldMaterial = worldMaterial;
     this.buildingBodies = [];
+    this.sidewalkBodies = [];
+    this.visualGroup = new THREE.Group();
+    this.scene.add(this.visualGroup);
     this.rng = createRng(10222001);
+  }
+
+  /**
+   * Hides the procedural fallback city and removes its building colliders
+   * once the authentic GTA III Liberty City map has loaded.
+   */
+  hideFallbackCity() {
+    this.visualGroup.visible = false;
+    for (const b of this.buildingBodies) {
+      this.world.removeBody(b);
+    }
+    this.buildingBodies.length = 0;
+    for (const s of this.sidewalkBodies) {
+      this.world.removeBody(s);
+    }
+    this.sidewalkBodies.length = 0;
   }
 
   build() {
@@ -191,7 +210,7 @@ export class CityBuilder {
     const groundMesh = new THREE.Mesh(groundGeo, groundMat);
     groundMesh.position.set(0, -1, 0);
     groundMesh.receiveShadow = true;
-    this.scene.add(groundMesh);
+    this.visualGroup.add(groundMesh);
 
     const groundBody = new CANNON.Body({
       mass: 0,
@@ -251,7 +270,7 @@ export class CityBuilder {
       }
     }
 
-    this.scene.add(markingGroup);
+    this.visualGroup.add(markingGroup);
   }
 
   buildCityBlocks() {
@@ -280,7 +299,7 @@ export class CityBuilder {
         swMesh.position.set(cx, SIDEWALK_HEIGHT / 2, cz);
         swMesh.receiveShadow = true;
         swMesh.castShadow = true;
-        this.scene.add(swMesh);
+        this.visualGroup.add(swMesh);
 
         const swBody = new CANNON.Body({
           mass: 0,
@@ -293,6 +312,7 @@ export class CityBuilder {
         );
         swBody.position.set(cx, SIDEWALK_HEIGHT / 2, cz);
         this.world.addBody(swBody);
+        this.sidewalkBodies.push(swBody);
 
         // Central Park block at (0, -1) => (0, -46)
         if (gx === 0 && gz === -1) {
@@ -311,7 +331,7 @@ export class CityBuilder {
     );
     grass.position.set(cx, SIDEWALK_HEIGHT + 0.04, cz);
     grass.receiveShadow = true;
-    this.scene.add(grass);
+    this.visualGroup.add(grass);
 
     // Trees
     const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3525', roughness: 0.95 });
@@ -326,7 +346,7 @@ export class CityBuilder {
       const leaves = new THREE.Mesh(new THREE.ConeGeometry(2.0, 3.6, 7), leafMat);
       leaves.position.set(cx + tx, SIDEWALK_HEIGHT + 3.6, cz + tz);
       leaves.castShadow = true;
-      this.scene.add(trunk, leaves);
+      this.visualGroup.add(trunk, leaves);
     }
   }
 
@@ -372,7 +392,7 @@ export class CityBuilder {
         bMesh.position.set(bx, by, bz);
         bMesh.castShadow = true;
         bMesh.receiveShadow = true;
-        this.scene.add(bMesh);
+        this.visualGroup.add(bMesh);
 
         // Rooftop AC / Water Tower detail on taller buildings
         if (stories >= 5 && this.rng() < 0.55) {
@@ -382,7 +402,7 @@ export class CityBuilder {
           );
           ac.position.set(bx, SIDEWALK_HEIGHT + h + 0.7, bz);
           ac.castShadow = true;
-          this.scene.add(ac);
+          this.visualGroup.add(ac);
         }
 
         const bBody = new CANNON.Body({
@@ -420,7 +440,7 @@ export class CityBuilder {
     );
     deck.position.set(trackX, trackY, 0);
     deck.castShadow = true;
-    this.scene.add(deck);
+    this.visualGroup.add(deck);
 
     for (let z = -140; z <= 140; z += 28) {
       const pillar = new THREE.Mesh(
@@ -429,12 +449,13 @@ export class CityBuilder {
       );
       pillar.position.set(trackX, trackY / 2, z);
       pillar.castShadow = true;
-      this.scene.add(pillar);
+      this.visualGroup.add(pillar);
 
       const pBody = new CANNON.Body({ mass: 0, material: this.worldMaterial });
       pBody.addShape(new CANNON.Box(new CANNON.Vec3(0.7, trackY / 2, 0.7)));
       pBody.position.set(trackX, trackY / 2, z);
       this.world.addBody(pBody);
+      this.buildingBodies.push(pBody);
     }
   }
 
@@ -479,7 +500,7 @@ export class CityBuilder {
         group.add(light);
       }
 
-      this.scene.add(group);
+      this.visualGroup.add(group);
     });
 
     const neonSpecs = [
@@ -500,7 +521,7 @@ export class CityBuilder {
       );
       sign.position.set(n.x, n.y, n.z);
       sign.rotation.y = n.rotY;
-      this.scene.add(sign);
+      this.visualGroup.add(sign);
 
       const glow = new THREE.PointLight(n.color, 12, 14, 1.5);
       glow.position.set(
@@ -508,7 +529,7 @@ export class CityBuilder {
         n.y,
         n.z + Math.cos(n.rotY) * 1.0
       );
-      this.scene.add(glow);
+      this.visualGroup.add(glow);
     }
   }
 

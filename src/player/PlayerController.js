@@ -300,6 +300,52 @@ export class PlayerController {
     }
   }
 
+  /**
+   * Swaps the blocky placeholder with the authentic GTA III Claude Speed .dff/.txd model.
+   */
+  async attachGtaModel(assets) {
+    try {
+      const model = await assets.buildModel('player', 'player', {
+        subdivision: 1,
+        curvature: 0.4,
+        useNormalMaps: true,
+        isVehicle: false,
+        castShadow: true,
+        receiveShadow: true,
+      });
+      if (!model) return;
+
+      model.rotation.x = -Math.PI / 2;
+      const box = new THREE.Box3().setFromObject(model);
+      const center = box.getCenter(new THREE.Vector3());
+      model.position.x -= center.x;
+      model.position.z -= center.z;
+      model.position.y -= box.min.y;
+
+      const wrapper = new THREE.Group();
+      wrapper.rotation.y = Math.PI;
+      wrapper.add(model);
+
+      // Hide blocky placeholder limbs while keeping visualRoot & pistolGroup functional
+      for (const child of this.visualRoot.children) {
+        if (child !== this.rightArmPivot) {
+          child.visible = false;
+        }
+      }
+      // Hide blocky right arm sleeve/hand but keep pistolGroup visible when equipped
+      for (const child of this.rightArmPivot.children) {
+        if (child !== this.pistolGroup) {
+          child.visible = false;
+        }
+      }
+
+      this.gtaModel = wrapper;
+      this.visualRoot.add(wrapper);
+    } catch (e) {
+      console.warn('Could not load GTA III player model:', e);
+    }
+  }
+
   getMuzzleWorldPosition(targetVec) {
     this.mesh.updateMatrixWorld(true);
     return this.muzzlePoint.getWorldPosition(targetVec);
