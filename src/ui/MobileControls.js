@@ -175,6 +175,7 @@ export class MobileControls {
       }
     );
     this.bindTap('btn-fire', () => this.callbacks.onFire?.());
+    this.bindTap('btn-drive-fire', () => this.callbacks.onFire?.());
     this.bindTap('btn-weapon-swap', () => this.callbacks.onSwapWeapon?.());
     this.bindTap('btn-enter-car', () => this.callbacks.onToggleVehicle?.());
 
