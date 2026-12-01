@@ -215,7 +215,7 @@ export class Car {
       });
 
       const wrapper = new THREE.Group();
-      wrapper.rotation.y = Math.PI; // Align GTA +Y forward to -Z forward
+      // model.rotation.x = -Math.PI/2 already maps GTA +Y (front) to -Z (front)
       wrapper.add(model);
 
       // Hide placeholder meshes and show real GTA III vehicle
@@ -422,7 +422,7 @@ export class Car {
     rearBumper.position.set(0, -0.24, 2.06);
     this.mesh.add(rearBumper);
 
-    // Headlights (-Z is front)
+    // Headlights (-Z is front) & Taillights (+Z is rear) on this.mesh so they stay visible on GTA III models too
     const hlGeo = new THREE.BoxGeometry(0.36, 0.16, 0.08);
     const hlLeft = new THREE.Mesh(hlGeo, headlightMat);
     hlLeft.position.set(-0.62, 0.02, -2.08);
@@ -430,7 +430,6 @@ export class Car {
     hlRight.position.set(0.62, 0.02, -2.08);
     this.mesh.add(hlLeft, hlRight);
 
-    // Taillights (+Z is rear)
     const tlGeo = new THREE.BoxGeometry(0.38, 0.15, 0.08);
     const tlLeft = new THREE.Mesh(tlGeo, taillightMat);
     tlLeft.position.set(-0.62, 0.04, 2.08);
@@ -459,8 +458,10 @@ export class Car {
       return { steerPivot, spinGroup };
     };
 
-    // Move procedural body parts into proceduralGroup
-    const childrenToMove = this.mesh.children.filter((c) => c !== this.proceduralGroup);
+    // Move procedural body parts into proceduralGroup (keep lights on this.mesh)
+    const childrenToMove = this.mesh.children.filter(
+      (c) => c !== this.proceduralGroup && c !== hlLeft && c !== hlRight && c !== tlLeft && c !== tlRight
+    );
     for (const c of childrenToMove) {
       this.proceduralGroup.add(c);
     }

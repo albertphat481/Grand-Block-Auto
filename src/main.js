@@ -27,6 +27,9 @@ const missionTimerEl = document.getElementById('mission-timer');
 const centerBanner = document.getElementById('center-banner');
 const bannerTitle = document.getElementById('banner-title');
 const bannerSub = document.getElementById('banner-sub');
+const wastedOverlay = document.getElementById('wasted-overlay');
+const healthFillEl = document.querySelector('.health-fill');
+const healthValEl = document.querySelector('.gta-bar-wrap[title="Máu"] .bar-val');
 const iconFist = document.getElementById('icon-fist');
 const iconPistol = document.getElementById('icon-pistol');
 const crosshair = document.getElementById('crosshair');
@@ -216,21 +219,66 @@ function spawnCashPickup(x, z) {
 }
 
 let shakeTimer = 0;
+let playerHp = 100;
+let isWasted = false;
+let wastedTimer = 0;
+const HOSPITAL_POS = new THREE.Vector3(-46, 1.2, -23);
+
+function setPlayerHp(hp) {
+  playerHp = Math.max(0, Math.min(100, hp));
+  if (healthFillEl) healthFillEl.style.width = `${playerHp}%`;
+  if (healthValEl) healthValEl.textContent = String(Math.round(playerHp));
+}
+
+function triggerWasted() {
+  if (isWasted) return;
+  isWasted = true;
+  wastedTimer = 3.2;
+  setPlayerHp(0);
+  wastedOverlay.classList.remove('hidden');
+  soundEngine.stopRadio();
+  radioHud.classList.add('hidden');
+}
+
+function respawnAtHospital() {
+  isWasted = false;
+  wastedOverlay.classList.add('hidden');
+  setPlayerHp(100);
+  setWantedLevel(0);
+  updateMoney(-100);
+  if (activeVehicle) {
+    exitVehicle(true);
+  }
+  player.body.position.set(HOSPITAL_POS.x, HOSPITAL_POS.y, HOSPITAL_POS.z);
+  player.body.velocity.set(0, 0, 0);
+  player.mesh.visible = true;
+  player.mesh.position.copy(HOSPITAL_POS);
+}
 
 function registerCarCallbacks(car) {
   car.onSparks = (pos) => fx.spawnSparks(pos);
   car.onExplode = (explodedCar) => {
-    fx.spawnExplosion(explodedCar.mesh.position.clone().add(new THREE.Vector3(0, 0.5, 0)));
+    const expPos = explodedCar.mesh.position.clone().add(new THREE.Vector3(0, 0.5, 0));
+    fx.spawnExplosion(expPos);
     soundEngine.playExplosion();
     shakeTimer = 0.65;
 
-    if (activeVehicle === explodedCar) {
+    const wasInside = activeVehicle === explodedCar;
+    const distToPlayer = Math.hypot(
+      player.body.position.x - expPos.x,
+      player.body.position.z - expPos.z
+    );
+
+    if (wasInside) {
       exitVehicle(true);
       player.body.velocity.set(
         (Math.random() - 0.5) * 6,
         7.5,
         (Math.random() - 0.5) * 6
       );
+      triggerWasted();
+    } else if (distToPlayer < 6.5) {
+      triggerWasted();
     }
   };
 }
@@ -750,6 +798,13 @@ function animate() {
     }
   }
 
+  if (isWasted) {
+    wastedTimer -= dt;
+    if (wastedTimer <= 0) {
+      respawnAtHospital();
+    }
+  }
+
   for (let i = activeEffects.length - 1; i >= 0; i--) {
     activeEffects[i].ttl -= dt;
     if (activeEffects[i].ttl <= 0) {
@@ -803,6 +858,11 @@ function animate() {
       x: streetServices.garagePos.x,
       z: streetServices.garagePos.z,
       color: '#34c77b', // Pay 'n' Spray
+    },
+    {
+      x: HOSPITAL_POS.x,
+      z: HOSPITAL_POS.z,
+      color: '#ff4d4d', // Sweeney General Hospital
     },
     streetServices.missionActive
       ? {
