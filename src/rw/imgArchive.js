@@ -14,25 +14,33 @@ export class ImgArchive {
   }
 
   async init() {
-    const res = await fetch(this.dirUrl);
-    if (!res.ok) throw new Error(`Failed to load DIR: ${this.dirUrl} (${res.status})`);
-    const buf = await res.arrayBuffer();
-    const reader = new BinaryReader(buf);
-    const count = Math.floor(buf.byteLength / 32);
+    try {
+      const res = await fetch(this.dirUrl);
+      if (!res.ok) {
+        this.useLooseFallback = true;
+        return 0;
+      }
+      const buf = await res.arrayBuffer();
+      const reader = new BinaryReader(buf);
+      const count = Math.floor(buf.byteLength / 32);
 
-    for (let i = 0; i < count; i++) {
-      const offsetSectors = reader.readUint32();
-      const sizeSectors = reader.readUint32();
-      const name = reader.readString(24).trim();
-      if (!name) continue;
-      const key = name.toLowerCase();
-      this.entries.set(key, {
-        name,
-        offset: offsetSectors * SECTOR_SIZE,
-        size: sizeSectors * SECTOR_SIZE,
-      });
+      for (let i = 0; i < count; i++) {
+        const offsetSectors = reader.readUint32();
+        const sizeSectors = reader.readUint32();
+        const name = reader.readString(24).trim();
+        if (!name) continue;
+        const key = name.toLowerCase();
+        this.entries.set(key, {
+          name,
+          offset: offsetSectors * SECTOR_SIZE,
+          size: sizeSectors * SECTOR_SIZE,
+        });
+      }
+      return this.entries.size;
+    } catch {
+      this.useLooseFallback = true;
+      return 0;
     }
-    return this.entries.size;
   }
 
   has(filename) {
@@ -53,17 +61,20 @@ export class ImgArchive {
     if (this.cache.has(key)) return this.cache.get(key);
 
     const entry = this.entries.get(key);
-    if (!entry) return null;
-
     const promise = (async () => {
-      const end = entry.offset + entry.size - 1;
-      const res = await fetch(this.imgUrl, {
-        headers: { Range: `bytes=${entry.offset}-${end}` },
-      });
-      if (!res.ok && res.status !== 206) {
-        throw new Error(`Range fetch failed for ${entry.name}: ${res.status}`);
+      if (entry && !this.useLooseFallback) {
+        const end = entry.offset + entry.size - 1;
+        const res = await fetch(this.imgUrl, {
+          headers: { Range: `bytes=${entry.offset}-${end}` },
+        });
+        if (!res.ok && res.status !== 206) {
+          throw new Error(`Range fetch failed for ${entry.name}: ${res.status}`);
+        }
+        return res.arrayBuffer();
       }
-      return res.arrayBuffer();
+      const looseRes = await fetch(`/game/models/loose/${key}`);
+      if (!looseRes.ok) return null;
+      return looseRes.arrayBuffer();
     })();
 
     this.cache.set(key, promise);
