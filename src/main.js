@@ -21,6 +21,7 @@ const hudClock = document.getElementById('hud-clock');
 const hudMoney = document.getElementById('hud-money');
 const radioHud = document.getElementById('radio-hud');
 const vehicleNameHud = document.getElementById('vehicle-name-hud');
+const speedometerHud = document.getElementById('speedometer-hud');
 const missionHud = document.getElementById('mission-hud');
 const missionText = document.getElementById('mission-text');
 const missionTimerEl = document.getElementById('mission-timer');
@@ -209,6 +210,30 @@ const cashMat = new THREE.MeshStandardMaterial({
   emissive: '#2c6622',
   emissiveIntensity: 0.7,
 });
+
+const armorFillEl = document.querySelector('.armor-fill');
+const armorValEl = document.querySelector('.gta-bar-wrap[title="Giáp"] .bar-val');
+let playerArmor = 100;
+
+function setPlayerArmor(armor) {
+  playerArmor = Math.max(0, Math.min(100, armor));
+  if (armorFillEl) armorFillEl.style.width = `${playerArmor}%`;
+  if (armorValEl) armorValEl.textContent = String(Math.round(playerArmor));
+}
+
+// Rotating Health (+) & Armor pickups at Hospital & Ammu-Nation
+const statPickups = [];
+function createStatPickup(type, x, z, colorHex) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.55, 0.2),
+    new THREE.MeshBasicMaterial({ color: colorHex })
+  );
+  mesh.position.set(x, 0.65, z);
+  scene.add(mesh);
+  statPickups.push({ type, mesh, cooldown: 0 });
+}
+createStatPickup('health', -46, -18, '#e04f3d'); // Hospital Health
+createStatPickup('armor', -6.5, 13.5, '#3d8ae0'); // Ammu-Nation Armor
 
 function spawnCashPickup(x, z) {
   const mesh = new THREE.Mesh(cashGeo, cashMat);
@@ -708,7 +733,30 @@ function animate() {
   }
 
   for (const ai of aiCars) {
-    ai.update(dt);
+    if (wantedLevel >= 1 && ai.car.name === 'POLICE' && !ai.car.exploded && !isWasted) {
+      // Police cruiser actively chases the player when Wanted >= 1
+      const targetPos = activeVehicle ? activeVehicle.body.position : player.body.position;
+      const cp = ai.car.body.position;
+      const dx = targetPos.x - cp.x;
+      const dz = targetPos.z - cp.z;
+      const dist = Math.hypot(dx, dz);
+      const fwd = new CANNON.Vec3(0, 0, -1);
+      ai.car.body.quaternion.vmult(fwd, fwd);
+      const curYaw = Math.atan2(-fwd.x, -fwd.z);
+      const desYaw = Math.atan2(-dx, -dz);
+      let diff = desYaw - curYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      ai.car.update(dt, {
+        forward: dist > 4.5 && ai.car.speed < 18,
+        backward: false,
+        left: diff > 0.1,
+        right: diff < -0.1,
+        handbrake: dist <= 4.5,
+      });
+    } else {
+      ai.update(dt);
+    }
   }
 
   for (let i = npcs.length - 1; i >= 0; i--) {
@@ -827,14 +875,37 @@ function animate() {
   soundEngine.setHorn(Boolean(activeVehicle) && hornPressed);
   soundEngine.updateSiren(wantedLevel >= 1, clock.elapsedTime);
 
+  // Stat pickups (Health / Armor)
+  for (const sp of statPickups) {
+    sp.mesh.rotation.y += dt * 2.2;
+    if (sp.cooldown > 0) {
+      sp.cooldown -= dt;
+      sp.mesh.visible = sp.cooldown <= 0;
+      continue;
+    }
+    if (!activeVehicle) {
+      const pp = player.body.position;
+      if (Math.hypot(pp.x - sp.mesh.position.x, pp.z - sp.mesh.position.z) < 2.0) {
+        if (sp.type === 'health') setPlayerHp(100);
+        else setPlayerArmor(100);
+        soundEngine.playPickup();
+        sp.cooldown = 15;
+        sp.mesh.visible = false;
+      }
+    }
+  }
+
   if (activeVehicle) {
     updateVehicleCamera(activeVehicle, dt);
     interactPrompt.classList.add('hidden');
+    speedometerHud.textContent = `${Math.round(activeVehicle.speed * 3.6)} KM/H`;
+    speedometerHud.classList.remove('hidden');
     mobileControls.setMode(true, false);
   } else {
     player.update(dt);
     const nearbyCar = findNearestCar();
     interactPrompt.classList.toggle('hidden', !nearbyCar);
+    speedometerHud.classList.add('hidden');
     mobileControls.setMode(false, Boolean(nearbyCar));
   }
 

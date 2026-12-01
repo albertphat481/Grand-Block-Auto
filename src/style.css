@@ -290,6 +290,17 @@ body {
   text-shadow: 2px 2px 0 #000;
 }
 
+#speedometer-hud {
+  position: absolute;
+  bottom: 24px;
+  right: 72px;
+  font-family: 'Anton', sans-serif;
+  font-size: 22px;
+  letter-spacing: 1px;
+  color: #f5c344;
+  text-shadow: 2px 2px 0 #000;
+}
+
 #mission-hud {
   position: absolute;
   top: 54px;
