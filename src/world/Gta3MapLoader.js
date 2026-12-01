@@ -87,17 +87,6 @@ export class Gta3MapLoader {
       })
     );
 
-    // Prioritize land/roads first, then buildings, then props
-    allInstances.sort((a, b) => {
-      const score = (n) => {
-        const l = n.toLowerCase();
-        if (l.includes('land') || l.includes('road') || l.includes('bridge')) return 0;
-        if (l.includes('build') || l.includes('tower') || l.includes('rail') || l.includes('com')) return 1;
-        return 2;
-      };
-      return score(a.modelName) - score(b.modelName);
-    });
-
     // Center world around Portland NW so spawn & streets align at (0, 0, 0)
     if (portlandCount > 0) {
       portlandCentroid.divideScalar(portlandCount);
@@ -108,6 +97,15 @@ export class Gta3MapLoader {
       );
       this.worldRoot.updateMatrixWorld(true);
     }
+
+    // Sort instances by distance from Portland spawn so nearby streets & buildings appear FIRST!
+    const px = portlandCentroid.x;
+    const pz = portlandCentroid.z;
+    allInstances.sort((a, b) => {
+      const da = Math.hypot(a.pos[0] - px, -a.pos[1] - pz);
+      const db = Math.hypot(b.pos[0] - px, -b.pos[1] - pz);
+      return da - db;
+    });
 
     // Group by modelName so each DFF/TXD is parsed only once
     const uniqueModels = new Map();
@@ -128,7 +126,7 @@ export class Gta3MapLoader {
       done++;
       if (done % 12 === 0 || done === total) {
         const pct = Math.round((done / total) * 100);
-        onProgress?.(`LIBERTY CITY ${pct}% (${done}/${total})`);
+        onProgress?.(`LIBERTY CITY ${pct}% (${done}/${total})`, done);
         // Yield to keep UI & rendering responsive while streaming full map
         await new Promise((r) => setTimeout(r, 0));
       }

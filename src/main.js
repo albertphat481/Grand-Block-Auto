@@ -68,9 +68,10 @@ const camera = new THREE.PerspectiveCamera(
 const oceanMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(4000, 4000),
   new THREE.MeshStandardMaterial({
-    color: '#0e283b',
-    roughness: 0.2,
-    metalness: 0.6,
+    color: '#0b1e2e',
+    roughness: 0.8,
+    metalness: 0.15,
+    envMapIntensity: 0.25,
   })
 );
 oceanMesh.rotation.x = -Math.PI / 2;
@@ -91,9 +92,9 @@ const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.22,
-  0.42,
-  0.86
+  0.12,
+  0.35,
+  0.94
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
@@ -394,10 +395,10 @@ const brandSubEl = document.querySelector('.brand-sub');
       }),
     ]);
 
-    // Hide fake procedural city once real Liberty City map starts streaming
+    // Hide fake procedural city only after the first ~36 nearby Portland models are rendered
     let hidFallback = false;
-    await gta3Loader.loadAllMaps((msg) => {
-      if (!hidFallback) {
+    await gta3Loader.loadAllMaps((msg, loadedCount) => {
+      if (!hidFallback && loadedCount >= 36) {
         hidFallback = true;
         city.hideFallbackCity();
       }
