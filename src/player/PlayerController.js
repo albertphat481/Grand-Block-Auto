@@ -428,7 +428,7 @@ export class PlayerController {
     );
     this.mesh.rotation.y = this.characterYaw;
 
-    // Limb animation
+    // Limb & GTA III Claude walk/run animation
     const horizSpeed = Math.hypot(this.body.velocity.x, this.body.velocity.z);
     if (!this.isGrounded) {
       this.stateLabel = 'AIRBORNE';
@@ -436,20 +436,39 @@ export class PlayerController {
       this.rightLegPivot.rotation.x = -0.25;
       this.leftArmPivot.rotation.x = -0.4;
       this.rightArmPivot.rotation.x = 0.4;
+      if (this.gtaModel) {
+        this.gtaModel.position.y = 0.08;
+        this.gtaModel.rotation.x = 0.12;
+        this.gtaModel.rotation.z = 0;
+      }
     } else if (horizSpeed > 0.4) {
       this.stateLabel = this.keys.sprint ? 'SPRINT' : 'WALK';
-      this.walkCycle += dt * horizSpeed * 1.45;
+      this.walkCycle += dt * horizSpeed * (this.keys.sprint ? 1.75 : 1.5);
       const swing = Math.sin(this.walkCycle) * 0.65;
       this.leftLegPivot.rotation.x = swing;
       this.rightLegPivot.rotation.x = -swing;
       this.leftArmPivot.rotation.x = -swing * 0.8;
       this.rightArmPivot.rotation.x = swing * 0.8;
+      if (this.gtaModel) {
+        const bounceAmp = this.keys.sprint ? 0.11 : 0.065;
+        const lean = this.keys.sprint ? 0.14 : 0.06;
+        this.gtaModel.position.y = Math.abs(Math.sin(this.walkCycle)) * bounceAmp;
+        this.gtaModel.rotation.x = lean;
+        this.gtaModel.rotation.z = Math.sin(this.walkCycle) * (this.keys.sprint ? 0.085 : 0.05);
+        this.gtaModel.rotation.y = Math.PI + Math.cos(this.walkCycle) * 0.08;
+      }
     } else {
       this.stateLabel = 'IDLE';
       this.leftLegPivot.rotation.x *= 0.8;
       this.rightLegPivot.rotation.x *= 0.8;
       this.leftArmPivot.rotation.x *= 0.8;
       this.rightArmPivot.rotation.x *= 0.8;
+      if (this.gtaModel) {
+        this.gtaModel.position.y *= 0.8;
+        this.gtaModel.rotation.x *= 0.8;
+        this.gtaModel.rotation.z *= 0.8;
+        this.gtaModel.rotation.y += (Math.PI - this.gtaModel.rotation.y) * 0.2;
+      }
     }
 
     // Raise right arm forward when aiming pistol

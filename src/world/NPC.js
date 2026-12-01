@@ -208,5 +208,13 @@ export class NPC {
     this.rightLeg.rotation.x = -swing;
     this.leftArm.rotation.x = -swing * 0.7;
     this.rightArm.rotation.x = swing * 0.7;
+
+    if (this.gtaModel) {
+      const running = this.hitTimer > 0;
+      this.gtaModel.position.y = Math.abs(Math.sin(this.walkCycle)) * (running ? 0.1 : 0.055);
+      this.gtaModel.rotation.x = running ? 0.14 : 0.05;
+      this.gtaModel.rotation.z = Math.sin(this.walkCycle) * (running ? 0.08 : 0.045);
+      this.gtaModel.rotation.y = Math.PI + Math.cos(this.walkCycle) * 0.07;
+    }
   }
 }

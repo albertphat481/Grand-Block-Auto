@@ -63,6 +63,8 @@ export class Gta3MapLoader {
     const allInstances = [];
     let portlandCentroid = new THREE.Vector3();
     let portlandCount = 0;
+    let roadYSum = 0;
+    let roadCount = 0;
 
     await Promise.all(
       this.iplPaths.map(async (rel) => {
@@ -79,6 +81,10 @@ export class Gta3MapLoader {
               portlandCentroid.y += inst.pos[2];
               portlandCentroid.z += -inst.pos[1];
               portlandCount++;
+              if (name.includes('road')) {
+                roadYSum += inst.pos[2];
+                roadCount++;
+              }
             }
           }
         } catch (e) {
@@ -87,12 +93,13 @@ export class Gta3MapLoader {
       })
     );
 
-    // Center world around Portland NW so spawn & streets align at (0, 0, 0)
+    // Center world around Portland NW roads so real GTA III asphalt sits flush at y = 0
     if (portlandCount > 0) {
       portlandCentroid.divideScalar(portlandCount);
+      const targetRoadY = roadCount > 0 ? roadYSum / roadCount : portlandCentroid.y;
       this.worldRoot.position.set(
         -portlandCentroid.x,
-        -portlandCentroid.y + 0.5,
+        -targetRoadY,
         -portlandCentroid.z
       );
       this.worldRoot.updateMatrixWorld(true);

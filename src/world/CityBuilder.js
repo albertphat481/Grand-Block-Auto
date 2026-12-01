@@ -208,9 +208,10 @@ export class CityBuilder {
       metalness: 0.18,
     });
     const groundMesh = new THREE.Mesh(groundGeo, groundMat);
-    groundMesh.position.set(0, -1, 0);
+    groundMesh.position.set(0, -1.04, 0);
     groundMesh.receiveShadow = true;
-    this.visualGroup.add(groundMesh);
+    // Keep wet asphalt road underlay on scene so there's never a blue void under streets
+    this.scene.add(groundMesh);
 
     const groundBody = new CANNON.Body({
       mass: 0,
