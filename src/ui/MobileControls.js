@@ -16,9 +16,10 @@ export class MobileControls {
     this.driveRight = document.getElementById('mobile-drive-right');
     this.btnEnterCar = document.getElementById('btn-enter-car');
 
-    this.isTouchDevice =
-      ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
-      !window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const hasTouch =
+      'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+    this.isTouchDevice = isCoarse || (hasTouch && window.innerWidth <= 1024);
 
     if (!this.isTouchDevice) {
       return;

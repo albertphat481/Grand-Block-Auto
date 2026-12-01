@@ -445,9 +445,95 @@ body {
   touch-action: none;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (min-width: 1025px) {
   #mobile-controls {
     display: none !important;
+  }
+}
+
+@media (max-width: 600px) {
+  #hud-top-left {
+    top: 14px;
+    left: 14px;
+  }
+  .brand-title {
+    font-size: 16px;
+  }
+  .brand-sub {
+    font-size: 9px;
+  }
+  #hud-top-right {
+    top: 14px;
+    right: 14px;
+    gap: 4px;
+  }
+  #hud-clock {
+    font-size: 22px;
+  }
+  #weapon-box {
+    width: 44px;
+    height: 44px;
+  }
+  #weapon-box svg {
+    width: 32px;
+    height: 32px;
+  }
+  #hud-money {
+    font-size: 24px;
+  }
+  .bar-track {
+    width: 82px;
+    height: 9px;
+  }
+  #wanted-stars {
+    font-size: 18px;
+  }
+  #minimap-container {
+    bottom: 14px;
+    left: 14px;
+    width: 124px;
+    height: 124px;
+    border-width: 3px;
+  }
+  #minimap-canvas {
+    width: 118px;
+    height: 118px;
+  }
+  #hud-bottom-right {
+    bottom: 14px;
+    right: 14px;
+  }
+  #mobile-foot-left,
+  #mobile-drive-left {
+    left: 14px;
+    bottom: 148px;
+  }
+  #mobile-foot-right,
+  #mobile-drive-right {
+    right: 14px;
+    bottom: 62px;
+    gap: 8px;
+  }
+  .m-col {
+    gap: 8px;
+  }
+  #touch-joystick {
+    width: 96px;
+    height: 96px;
+  }
+  #joystick-knob {
+    width: 40px;
+    height: 40px;
+  }
+  .m-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
+  }
+  .m-btn-lg {
+    width: 54px;
+    height: 54px;
+    font-size: 20px;
   }
 }
 
