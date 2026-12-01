@@ -187,7 +187,7 @@ export class Car {
   async attachGtaModel(assets, modelName, txdName) {
     try {
       const model = await assets.buildModel(modelName, txdName, {
-        subdivision: 0,
+        subdivision: 1, // Add more polygons for smoother GTA III cars
         useNormalMaps: true,
         isVehicle: true,
         paintColor: this.color,
@@ -422,13 +422,20 @@ export class Car {
     rearBumper.position.set(0, -0.24, 2.06);
     this.mesh.add(rearBumper);
 
-    // Headlights (-Z is front) & Taillights (+Z is rear) on this.mesh so they stay visible on GTA III models too
+    // Headlights (-Z is front) & Taillights (+Z is rear) + real SpotLight beam
     const hlGeo = new THREE.BoxGeometry(0.36, 0.16, 0.08);
     const hlLeft = new THREE.Mesh(hlGeo, headlightMat);
     hlLeft.position.set(-0.62, 0.02, -2.08);
     const hlRight = new THREE.Mesh(hlGeo, headlightMat);
     hlRight.position.set(0.62, 0.02, -2.08);
     this.mesh.add(hlLeft, hlRight);
+
+    this.headlightBeam = new THREE.SpotLight('#fff0c2', 14, 24, Math.PI / 5, 0.55, 1.4);
+    this.headlightBeam.position.set(0, 0.12, -2.05);
+    this.headlightTarget = new THREE.Object3D();
+    this.headlightTarget.position.set(0, -0.45, -11);
+    this.mesh.add(this.headlightBeam, this.headlightTarget);
+    this.headlightBeam.target = this.headlightTarget;
 
     const tlGeo = new THREE.BoxGeometry(0.38, 0.15, 0.08);
     const tlLeft = new THREE.Mesh(tlGeo, taillightMat);
@@ -437,10 +444,10 @@ export class Car {
     tlRight.position.set(0.62, 0.04, 2.08);
     this.mesh.add(tlLeft, tlRight);
 
-    // 4 Wheels (radius 0.34, width 0.24)
-    const tireGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12);
+    // 4 High-Poly Wheels (24 segments, radius 0.34, width 0.24) kept on this.mesh
+    const tireGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 24);
     tireGeo.rotateZ(Math.PI / 2);
-    const hubGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.26, 8);
+    const hubGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.26, 16);
     hubGeo.rotateZ(Math.PI / 2);
 
     const makeWheel = (x, z) => {
@@ -454,13 +461,20 @@ export class Car {
       spinGroup.add(tire, hub);
 
       steerPivot.add(spinGroup);
-      this.proceduralGroup.add(steerPivot);
+      this.mesh.add(steerPivot);
       return { steerPivot, spinGroup };
     };
 
-    // Move procedural body parts into proceduralGroup (keep lights on this.mesh)
+    // Move procedural body parts into proceduralGroup (keep lights & wheels on this.mesh)
     const childrenToMove = this.mesh.children.filter(
-      (c) => c !== this.proceduralGroup && c !== hlLeft && c !== hlRight && c !== tlLeft && c !== tlRight
+      (c) =>
+        c !== this.proceduralGroup &&
+        c !== hlLeft &&
+        c !== hlRight &&
+        c !== tlLeft &&
+        c !== tlRight &&
+        c !== this.headlightBeam &&
+        c !== this.headlightTarget
     );
     for (const c of childrenToMove) {
       this.proceduralGroup.add(c);
