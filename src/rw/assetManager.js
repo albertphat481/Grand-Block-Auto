@@ -54,15 +54,27 @@ export class AssetManager {
     tex.anisotropy = this.maxAnisotropy;
     tex.needsUpdate = true;
 
-    const normalMap = generateNormalMap(texData.rgba, texData.width, texData.height, 1.4);
-    normalMap.flipY = true;
-    normalMap.anisotropy = this.maxAnisotropy;
-
-    return {
+    let normalMap = null;
+    const bundle = {
       map: tex,
-      normalMap,
       hasAlpha: texData.hasAlpha,
     };
+    Object.defineProperty(bundle, 'normalMap', {
+      get: () => {
+        if (!normalMap) {
+          normalMap = generateNormalMap(
+            texData.rgba,
+            texData.width,
+            texData.height,
+            1.4
+          );
+          normalMap.flipY = true;
+          normalMap.anisotropy = this.maxAnisotropy;
+        }
+        return normalMap;
+      },
+    });
+    return bundle;
   }
 
   async getTxd(txdName) {

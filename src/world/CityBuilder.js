@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 
-const BLOCK_SIZE = 32;
-const ROAD_WIDTH = 14;
-const STEP = BLOCK_SIZE + ROAD_WIDTH; // 46m center-to-center
-const GRID_HALF = 3; // 7x7 blocks (-3..+3) => 322m x 322m!
-const CITY_HALF_EXTENT = GRID_HALF * STEP + BLOCK_SIZE / 2 + ROAD_WIDTH; // 168m => 336m x 336m
+export const CITY_BLOCK_SIZE = 32;
+export const CITY_ROAD_WIDTH = 18;
+export const CITY_GRID_STEP = CITY_BLOCK_SIZE + CITY_ROAD_WIDTH;
+const BLOCK_SIZE = CITY_BLOCK_SIZE;
+const ROAD_WIDTH = CITY_ROAD_WIDTH;
+const STEP = CITY_GRID_STEP;
+const GRID_HALF = 4;
+const CITY_HALF_EXTENT = GRID_HALF * STEP + BLOCK_SIZE / 2 + ROAD_WIDTH;
 const SIDEWALK_HEIGHT = 0.16;
+const PARK_BLOCKS = new Set(['0,-1', '-3,3', '3,3', '-3,-3', '3,-3']);
 
 const BUILDING_PALETTE = [
   '#6e3b36', // weathered brick red
@@ -169,6 +173,14 @@ export class CityBuilder {
     this.visualGroup = new THREE.Group();
     this.scene.add(this.visualGroup);
     this.rng = createRng(10222001);
+    this.roofAcGeometry = new THREE.BoxGeometry(1, 1.4, 1);
+    this.roofTankGeometry = new THREE.CylinderGeometry(0.75, 0.9, 1.5, 8);
+    this.roofTankMaterial = new THREE.MeshStandardMaterial({
+      color: '#59616a',
+      roughness: 0.7,
+      metalness: 0.35,
+    });
+    this.fallbackDisposed = false;
   }
 
   /**
@@ -176,7 +188,9 @@ export class CityBuilder {
    * once the authentic GTA III Liberty City map has loaded.
    */
   hideFallbackCity() {
-    this.visualGroup.visible = false;
+    if (this.fallbackDisposed) return;
+    this.fallbackDisposed = true;
+    this.scene.remove(this.visualGroup);
     for (const b of this.buildingBodies) {
       this.world.removeBody(b);
     }
@@ -185,6 +199,29 @@ export class CityBuilder {
       this.world.removeBody(s);
     }
     this.sidewalkBodies.length = 0;
+
+    const geometries = new Set();
+    const materials = new Set();
+    const textures = new Set();
+    this.visualGroup.traverse((object) => {
+      if (!object.isMesh) return;
+      if (object.geometry) geometries.add(object.geometry);
+      for (const material of Array.isArray(object.material)
+        ? object.material
+        : [object.material]) {
+        if (!material) continue;
+        materials.add(material);
+        for (const key of ['map', 'normalMap', 'emissiveMap', 'alphaMap']) {
+          if (material[key]?.isTexture) textures.add(material[key]);
+        }
+      }
+    });
+    for (const texture of textures) texture.dispose();
+    for (const material of materials) material.dispose();
+    for (const geometry of geometries) geometry.dispose();
+    this.roofAcGeometry.dispose();
+    this.roofTankGeometry.dispose();
+    this.roofTankMaterial.dispose();
   }
 
   build() {
@@ -211,7 +248,7 @@ export class CityBuilder {
     groundMesh.position.set(0, -1.04, 0);
     groundMesh.receiveShadow = true;
     // Keep wet asphalt road underlay on scene so there's never a blue void under streets
-    this.scene.add(groundMesh);
+    this.visualGroup.add(groundMesh);
 
     const groundBody = new CANNON.Body({
       mass: 0,
@@ -222,6 +259,7 @@ export class CityBuilder {
     );
     groundBody.position.set(0, -1, 0);
     this.world.addBody(groundBody);
+    this.buildingBodies.push(groundBody);
   }
 
   buildRoadMarkings() {
@@ -315,8 +353,7 @@ export class CityBuilder {
         this.world.addBody(swBody);
         this.sidewalkBodies.push(swBody);
 
-        // Central Park block at (0, -1) => (0, -46)
-        if (gx === 0 && gz === -1) {
+        if (PARK_BLOCKS.has(`${gx},${gz}`)) {
           this.buildParkBlock(cx, cz);
         } else {
           this.populateBlockBuildings(cx, cz, roofMat, gx, gz);
@@ -334,20 +371,52 @@ export class CityBuilder {
     grass.receiveShadow = true;
     this.visualGroup.add(grass);
 
-    // Trees
+    const pathMat = new THREE.MeshStandardMaterial({
+      color: '#a69b84',
+      roughness: 0.95,
+    });
+    const eastWestPath = new THREE.Mesh(
+      new THREE.BoxGeometry(BLOCK_SIZE - 6, 0.06, 2.2),
+      pathMat
+    );
+    eastWestPath.position.set(cx, SIDEWALK_HEIGHT + 0.07, cz);
+    const northSouthPath = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 0.06, BLOCK_SIZE - 6),
+      pathMat
+    );
+    northSouthPath.position.set(cx, SIDEWALK_HEIGHT + 0.07, cz);
+    this.visualGroup.add(eastWestPath, northSouthPath);
+
     const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3525', roughness: 0.95 });
     const leafMat = new THREE.MeshStandardMaterial({ color: '#2a5934', roughness: 0.9 });
+    const benchMat = new THREE.MeshStandardMaterial({ color: '#725237', roughness: 0.86 });
+    const benchLegMat = new THREE.MeshStandardMaterial({
+      color: '#30363d',
+      roughness: 0.72,
+      metalness: 0.35,
+    });
     const treeOffsets = [
-      [-8, -8], [8, -8], [-8, 8], [8, 8], [0, -9], [0, 9],
+      [-10, -10], [10, -10], [-10, 10], [10, 10], [-10, 0], [10, 0],
     ];
     for (const [tx, tz] of treeOffsets) {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2.4, 6), trunkMat);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2.8, 6), trunkMat);
       trunk.position.set(cx + tx, SIDEWALK_HEIGHT + 1.2, cz + tz);
       trunk.castShadow = true;
-      const leaves = new THREE.Mesh(new THREE.ConeGeometry(2.0, 3.6, 7), leafMat);
-      leaves.position.set(cx + tx, SIDEWALK_HEIGHT + 3.6, cz + tz);
+      const leaves = new THREE.Mesh(new THREE.ConeGeometry(2.3, 4.2, 7), leafMat);
+      leaves.position.set(cx + tx, SIDEWALK_HEIGHT + 3.8, cz + tz);
       leaves.castShadow = true;
       this.visualGroup.add(trunk, leaves);
+    }
+
+    for (const side of [-1, 1]) {
+      const benchX = cx + side * 7;
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(3, 0.18, 0.55), benchMat);
+      seat.position.set(benchX, SIDEWALK_HEIGHT + 0.65, cz);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(3, 0.8, 0.16), benchMat);
+      back.position.set(benchX, SIDEWALK_HEIGHT + 1.02, cz - 0.24);
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.62, 0.16), benchLegMat);
+      legs.position.set(benchX, SIDEWALK_HEIGHT + 0.31, cz);
+      this.visualGroup.add(seat, back, legs);
     }
   }
 
@@ -368,9 +437,11 @@ export class CityBuilder {
         }
         const w = baseW - this.rng() * 1.4;
         const d = baseD - this.rng() * 1.4;
-        // Taller skyscrapers toward outer Staunton-style blocks, 3-7 stories in Portland
-        const maxStories = Math.abs(gx) >= 2 || Math.abs(gz) >= 2 ? 9 : 6;
-        const stories = 3 + Math.floor(this.rng() * maxStories);
+        const districtDistance = Math.max(Math.abs(gx), Math.abs(gz));
+        const minStories = districtDistance <= 1 ? 7 : districtDistance <= 2 ? 5 : 2;
+        const maxStories = districtDistance <= 1 ? 14 : districtDistance <= 2 ? 10 : 6;
+        const stories =
+          minStories + Math.floor(this.rng() * (maxStories - minStories + 1));
         const h = stories * 3.6;
 
         const color =
@@ -397,13 +468,22 @@ export class CityBuilder {
 
         // Rooftop AC / Water Tower detail on taller buildings
         if (stories >= 5 && this.rng() < 0.55) {
-          const ac = new THREE.Mesh(
-            new THREE.BoxGeometry(w * 0.35, 1.4, d * 0.35),
-            roofMat
-          );
+          const ac = new THREE.Mesh(this.roofAcGeometry, roofMat);
+          ac.scale.set(w * 0.35, 1, d * 0.35);
           ac.position.set(bx, SIDEWALK_HEIGHT + h + 0.7, bz);
           ac.castShadow = true;
           this.visualGroup.add(ac);
+        }
+
+        if (stories >= 7 && this.rng() < 0.38) {
+          const tank = new THREE.Mesh(this.roofTankGeometry, this.roofTankMaterial);
+          tank.position.set(
+            bx + (this.rng() - 0.5) * w * 0.4,
+            SIDEWALK_HEIGHT + h + 1.0,
+            bz + (this.rng() - 0.5) * d * 0.4
+          );
+          tank.castShadow = true;
+          this.visualGroup.add(tank);
         }
 
         const bBody = new CANNON.Body({
@@ -443,7 +523,7 @@ export class CityBuilder {
     deck.castShadow = true;
     this.visualGroup.add(deck);
 
-    for (let z = -140; z <= 140; z += 28) {
+    for (let z = -CITY_HALF_EXTENT + 28; z <= CITY_HALF_EXTENT - 28; z += 28) {
       const pillar = new THREE.Mesh(
         new THREE.BoxGeometry(1.4, trackY, 1.4),
         concreteMat
@@ -471,45 +551,72 @@ export class CityBuilder {
     const armGeo = new THREE.BoxGeometry(1.4, 0.1, 0.1);
     const bulbGeo = new THREE.BoxGeometry(0.45, 0.12, 0.25);
 
-    const lampCoords = [
-      [-15.5, 15.5], [15.5, 15.5], [-15.5, -15.5], [15.5, -15.5],
-      [-30.5, 15.5], [30.5, 15.5], [-30.5, -15.5], [30.5, -15.5],
-      [-15.5, 61.5], [15.5, 61.5], [-15.5, -61.5], [15.5, -61.5],
-    ];
+    const lampCoords = [];
+    for (let gx = -GRID_HALF; gx <= GRID_HALF; gx++) {
+      for (let gz = -GRID_HALF; gz <= GRID_HALF; gz++) {
+        const side = (gx + gz) % 2 === 0 ? 1 : -1;
+        lampCoords.push([
+          gx * STEP + side * (BLOCK_SIZE / 2 - 0.5),
+          gz * STEP + BLOCK_SIZE / 2 - 0.5,
+        ]);
+      }
+    }
+
+    const poles = new THREE.InstancedMesh(poleGeo, poleMat, lampCoords.length);
+    const arms = new THREE.InstancedMesh(armGeo, poleMat, lampCoords.length);
+    const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, lampCoords.length);
+    const matrix = new THREE.Matrix4();
+    const rotation = new THREE.Quaternion();
+    const unitScale = new THREE.Vector3(1, 1, 1);
+    let accentLights = 0;
 
     lampCoords.forEach(([lx, lz], idx) => {
-      const group = new THREE.Group();
-      group.position.set(lx, SIDEWALK_HEIGHT, lz);
-
-      const pole = new THREE.Mesh(poleGeo, poleMat);
-      pole.position.y = 2.6;
-      pole.castShadow = true;
-      group.add(pole);
-
       const dir = lx < 0 ? 1 : -1;
-      const arm = new THREE.Mesh(armGeo, poleMat);
-      arm.position.set(dir * 0.65, 5.15, 0);
-      group.add(arm);
+      matrix.compose(
+        new THREE.Vector3(lx, SIDEWALK_HEIGHT + 2.6, lz),
+        rotation,
+        unitScale
+      );
+      poles.setMatrixAt(idx, matrix);
+      matrix.compose(
+        new THREE.Vector3(lx + dir * 0.65, SIDEWALK_HEIGHT + 5.15, lz),
+        rotation,
+        unitScale
+      );
+      arms.setMatrixAt(idx, matrix);
+      matrix.compose(
+        new THREE.Vector3(lx + dir * 1.15, SIDEWALK_HEIGHT + 5.08, lz),
+        rotation,
+        unitScale
+      );
+      bulbs.setMatrixAt(idx, matrix);
 
-      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-      bulb.position.set(dir * 1.15, 5.08, 0);
-      group.add(bulb);
-
-      if (idx < 6) {
+      if (Math.hypot(lx, lz) < STEP * 1.6 && accentLights < 8) {
         const light = new THREE.PointLight('#ffcc66', 22, 26, 1.4);
-        light.position.set(dir * 1.15, 4.8, 0);
-        group.add(light);
+        light.position.set(lx + dir * 1.15, SIDEWALK_HEIGHT + 4.8, lz);
+        this.visualGroup.add(light);
+        accentLights++;
       }
-
-      this.visualGroup.add(group);
     });
+    poles.instanceMatrix.needsUpdate = true;
+    arms.instanceMatrix.needsUpdate = true;
+    bulbs.instanceMatrix.needsUpdate = true;
+    poles.castShadow = true;
+    this.visualGroup.add(poles, arms, bulbs);
 
     const neonSpecs = [
       { text: 'AMMU-NATION', color: '#ff3b5c', x: -6.5, y: 4.5, z: 12.2, rotY: 0 },
       { text: "LUIGI'S CLUB", color: '#38e8ff', x: 6.5, y: 5.0, z: 12.2, rotY: 0 },
       { text: '24/7 DINER', color: '#ffaa2b', x: -12.2, y: 4.2, z: -6.5, rotY: -Math.PI / 2 },
       { text: 'HEAD RADIO', color: '#b55cff', x: 12.2, y: 5.4, z: -6.5, rotY: Math.PI / 2 },
-      { text: "8-BALL'S", color: '#ff5238', x: 39.5, y: 4.5, z: -34.2, rotY: 0 },
+      {
+        text: "8-BALL'S",
+        color: '#ff5238',
+        x: STEP - 6.5,
+        y: 4.5,
+        z: -STEP + 11.8,
+        rotY: 0,
+      },
     ];
 
     for (const n of neonSpecs) {
@@ -552,6 +659,7 @@ export class CityBuilder {
       );
       body.position.set(wall.x, wallHeight / 2, wall.z);
       this.world.addBody(body);
+      this.buildingBodies.push(body);
     }
   }
 }

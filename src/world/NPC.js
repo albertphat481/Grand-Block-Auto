@@ -152,8 +152,8 @@ export class NPC {
       model.traverse((obj) => {
         if (obj.isMesh) {
           obj.userData.npc = this;
-          obj.castShadow = true;
-          obj.receiveShadow = true;
+          obj.castShadow = false;
+          obj.receiveShadow = false;
         }
       });
 
@@ -166,9 +166,19 @@ export class NPC {
       }
       this.gtaModel = wrapper;
       this.mesh.add(wrapper);
+      return true;
     } catch (e) {
       console.warn(`Could not load GTA III NPC ${modelName}:`, e);
+      return false;
     }
+  }
+
+  setModelReleaseCallback(callback) {
+    if (this.removed) {
+      callback();
+      return;
+    }
+    this.releaseModel = callback;
   }
 
   /**
@@ -330,6 +340,8 @@ export class NPC {
     this.scene.remove(this.mesh);
     for (const geometry of this.placeholderGeometries) geometry.dispose();
     for (const material of this.placeholderMaterials) material.dispose();
+    this.releaseModel?.();
+    this.releaseModel = null;
     this.removed = true;
   }
 }

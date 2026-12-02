@@ -458,6 +458,16 @@ body {
   transform: translateY(-2px);
 }
 
+#start-btn:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+#start-btn:disabled:hover {
+  background: #e5a93c;
+  transform: none;
+}
+
 #start-btn:active {
   transform: translateY(0);
 }

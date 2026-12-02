@@ -14,6 +14,14 @@ export class ImgArchive {
   }
 
   async init() {
+    if (import.meta.env?.PROD) {
+      await this._loadManifest();
+      if (Object.keys(this.manifest).length > 0) {
+        this.useLooseFallback = true;
+        return Object.keys(this.manifest).length;
+      }
+    }
+
     try {
       const res = await fetch(this.dirUrl);
       if (!res.ok) {
@@ -60,16 +68,20 @@ export class ImgArchive {
   }
 
   has(filename) {
-    return this.entries.has(filename.toLowerCase());
+    const key = filename.toLowerCase();
+    return this.entries.has(key) || Boolean(this.manifest?.[key]);
   }
 
   listByExtension(ext) {
     const suffix = ext.toLowerCase();
-    const out = [];
+    const names = new Set();
     for (const [key, entry] of this.entries) {
-      if (key.endsWith(suffix)) out.push(entry.name);
+      if (key.endsWith(suffix)) names.add(entry.name);
     }
-    return out.sort();
+    for (const key of Object.keys(this.manifest || {})) {
+      if (key.endsWith(suffix)) names.add(key);
+    }
+    return [...names].sort();
   }
 
   async getFile(filename) {

@@ -5,7 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { CityBuilder } from './world/CityBuilder.js';
+import { CityBuilder, CITY_GRID_STEP } from './world/CityBuilder.js';
 import { PlayerController } from './player/PlayerController.js';
 import { Car } from './vehicles/Car.js';
 import { AICar, createRoadLoop } from './vehicles/AICar.js';
@@ -14,14 +14,31 @@ import { StreetServices } from './world/StreetServices.js';
 import { MissionDirector } from './world/MissionDirector.js';
 import { RainSystem } from './world/RainSystem.js';
 import { ParticleFX } from './world/ParticleFX.js';
-import { Gta3MapLoader } from './world/Gta3MapLoader.js';
+import { Gta3MapLoader, MAP_WORLD_SCALE } from './world/Gta3MapLoader.js';
 import { Minimap } from './ui/Minimap.js';
 import { MobileControls } from './ui/MobileControls.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 
+function mapWorldPosition(x, y, z) {
+  return new THREE.Vector3(
+    x * MAP_WORLD_SCALE,
+    y,
+    20 + (z - 20) * MAP_WORLD_SCALE
+  );
+}
+
+function mapWorldRoute(points) {
+  return points.map((point) => {
+    const position = mapWorldPosition(point.x, 0, point.y);
+    return new THREE.Vector2(position.x, position.z);
+  });
+}
+
 const container = document.getElementById('game-container');
 const overlay = document.getElementById('overlay');
 const startBtn = document.getElementById('start-btn');
+const startStatus = document.getElementById('start-status');
+let gameReady = false;
 const interactPrompt = document.getElementById('interact-prompt');
 const hudClock = document.getElementById('hud-clock');
 const hudMoney = document.getElementById('hud-money');
@@ -169,7 +186,12 @@ world.addContactMaterial(
 const city = new CityBuilder(scene, world, worldMaterial);
 city.build();
 
-const streetServices = new StreetServices(scene, world, worldMaterial);
+const streetServices = new StreetServices(
+  scene,
+  world,
+  worldMaterial,
+  MAP_WORLD_SCALE
+);
 const rainSystem = new RainSystem(scene);
 const fx = new ParticleFX(scene);
 
@@ -186,19 +208,19 @@ const player = new PlayerController(
 const cars = [
   new Car(scene, world, carMaterial, {
     color: '#8f2424', // Classic GTA III crimson Kuruma parked at curb near spawn
-    position: new THREE.Vector3(-6, 0.65, 15.3),
+    position: mapWorldPosition(-6, 0.65, 15.3),
     yaw: Math.PI / 2,
     name: 'KURUMA',
   }),
   new Car(scene, world, carMaterial, {
     color: '#c49622', // Liberty taxi parked at northeast curb
-    position: new THREE.Vector3(15.3, 0.65, -16),
+    position: mapWorldPosition(15.3, 0.65, -16),
     yaw: 0,
     name: 'TAXI',
   }),
   new Car(scene, world, carMaterial, {
     color: '#26466b', // Midnight blue Banshee parked at northwest curb
-    position: new THREE.Vector3(-17.2, 0.65, -24.8),
+    position: mapWorldPosition(-17.2, 0.65, -24.8),
     yaw: -Math.PI / 2,
     name: 'BANSHEE',
   }),
@@ -208,27 +230,62 @@ const cars = [
 const aiCars = [
   new AICar(scene, world, carMaterial, {
     color: '#5a636e',
-    waypoints: createRoadLoop(-23, 23, -23, 23),
+    waypoints: mapWorldRoute(
+      createRoadLoop(
+        -CITY_GRID_STEP / 2,
+        CITY_GRID_STEP / 2,
+        -CITY_GRID_STEP / 2,
+        CITY_GRID_STEP / 2
+      )
+    ),
     startIndex: 0,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#c49622',
-    waypoints: createRoadLoop(-69, -23, -23, 23),
+    waypoints: mapWorldRoute(
+      createRoadLoop(
+        -CITY_GRID_STEP * 1.5,
+        -CITY_GRID_STEP / 2,
+        -CITY_GRID_STEP / 2,
+        CITY_GRID_STEP / 2
+      )
+    ),
     startIndex: 1,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#4e6348',
-    waypoints: createRoadLoop(23, 69, -69, 23),
+    waypoints: mapWorldRoute(
+      createRoadLoop(
+        CITY_GRID_STEP / 2,
+        CITY_GRID_STEP * 1.5,
+        -CITY_GRID_STEP * 1.5,
+        CITY_GRID_STEP / 2
+      )
+    ),
     startIndex: 2,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#733838',
-    waypoints: createRoadLoop(-23, 69, 23, 69),
+    waypoints: mapWorldRoute(
+      createRoadLoop(
+        -CITY_GRID_STEP / 2,
+        CITY_GRID_STEP * 1.5,
+        CITY_GRID_STEP / 2,
+        CITY_GRID_STEP * 1.5
+      )
+    ),
     startIndex: 0,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#2c3d52',
-    waypoints: createRoadLoop(-69, 23, -69, -23),
+    waypoints: mapWorldRoute(
+      createRoadLoop(
+        -CITY_GRID_STEP * 1.5,
+        CITY_GRID_STEP / 2,
+        -CITY_GRID_STEP * 1.5,
+        -CITY_GRID_STEP / 2
+      )
+    ),
     startIndex: 3,
   }),
 ];
@@ -272,7 +329,7 @@ function createStatPickup(type, x, z, colorHex) {
     new THREE.BoxGeometry(0.55, 0.55, 0.2),
     new THREE.MeshBasicMaterial({ color: colorHex })
   );
-  mesh.position.set(x, 0.65, z);
+  mesh.position.copy(mapWorldPosition(x, 0.65, z));
   scene.add(mesh);
   statPickups.push({ type, mesh, cooldown: 0 });
 }
@@ -293,7 +350,7 @@ let isWasted = false;
 let wastedTimer = 0;
 let spawnGraceTimer = 3.0;
 let playerRammingContacts = new Set();
-let HOSPITAL_POS = new THREE.Vector3(-46, 1.2, -23);
+let HOSPITAL_POS = mapWorldPosition(-46, 1.2, -23);
 
 function setPlayerHp(hp) {
   playerHp = Math.max(0, Math.min(100, hp));
@@ -378,10 +435,16 @@ for (const c of cars) registerCarCallbacks(c);
 for (const ai of aiCars) registerCarCallbacks(ai.car);
 
 // Stream real GTA III Portland map & DFF/TXD vehicles from /game/
-const gta3Loader = new Gta3MapLoader(scene, world, worldMaterial);
+const gta3Loader = new Gta3MapLoader(
+  scene,
+  world,
+  worldMaterial,
+  MAP_WORLD_SCALE
+);
 const brandSubEl = document.querySelector('.brand-sub');
 const reportMapProgress = (message) => {
   if (brandSubEl) brandSubEl.textContent = message;
+  if (startStatus) startStatus.textContent = message;
 };
 (async () => {
   try {
@@ -554,9 +617,18 @@ const reportMapProgress = (message) => {
       repeatable: false,
     });
     city.hideFallbackCity();
+    gameReady = true;
+    startBtn.disabled = false;
+    startBtn.textContent = 'BẮT ĐẦU CHƠI';
+    if (startStatus) startStatus.textContent = 'BẢN ĐỒ LIBERTY CITY ĐÃ SẴN SÀNG';
     if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // GTA III EDITION';
   } catch (err) {
-    console.warn('GTA III asset stream fallback:', err);
+    console.error('GTA III map failed to load; gameplay start is disabled:', err);
+    if (startStatus) {
+      startStatus.textContent = 'KHÔNG TẢI ĐƯỢC BẢN ĐỒ. HÃY TẢI LẠI TRANG.';
+    }
+    if (brandSubEl) brandSubEl.textContent = 'LỖI TẢI BẢN ĐỒ GTA III';
+    startBtn.textContent = 'BẢN ĐỒ CHƯA SẴN SÀNG';
   }
 })();
 
@@ -586,25 +658,68 @@ function getPedestrianModelTemplate(entry) {
     return cached;
   }
 
-  const template = gta3Loader.assets
+  const record = {
+    refCount: 0,
+    evicted: false,
+    disposed: false,
+    template: null,
+    promise: null,
+  };
+  record.promise = gta3Loader.assets
     .buildModel(entry.modelName, entry.txdName, {
       subdivision: 0,
       useNormalMaps: false,
       isVehicle: false,
-      castShadow: true,
-      receiveShadow: true,
+      castShadow: false,
+      receiveShadow: false,
+    })
+    .then((template) => {
+      record.template = template;
+      if (record.evicted && record.refCount === 0) {
+        disposePedestrianTemplate(record);
+      }
+      return template;
     })
     .catch((error) => {
-      if (pedestrianModelTemplates.get(key) === template) {
+      if (pedestrianModelTemplates.get(key) === record) {
         pedestrianModelTemplates.delete(key);
       }
       throw error;
     });
-  pedestrianModelTemplates.set(key, template);
+  pedestrianModelTemplates.set(key, record);
   while (pedestrianModelTemplates.size > 24) {
-    pedestrianModelTemplates.delete(pedestrianModelTemplates.keys().next().value);
+    const oldestKey = pedestrianModelTemplates.keys().next().value;
+    const oldest = pedestrianModelTemplates.get(oldestKey);
+    pedestrianModelTemplates.delete(oldestKey);
+    oldest.evicted = true;
+    if (oldest.refCount === 0) disposePedestrianTemplate(oldest);
   }
-  return template;
+  return record;
+}
+
+function disposePedestrianTemplate(record) {
+  if (!record.template || record.disposed) return;
+  const geometries = new Set();
+  const materials = new Set();
+  record.template.traverse((object) => {
+    if (!object.isMesh) return;
+    if (object.geometry) geometries.add(object.geometry);
+    for (const material of Array.isArray(object.material)
+      ? object.material
+      : [object.material]) {
+      if (material) materials.add(material);
+    }
+  });
+  for (const geometry of geometries) geometry.dispose();
+  for (const material of materials) material.dispose();
+  record.disposed = true;
+}
+
+function releasePedestrianTemplate(record) {
+  record.refCount = Math.max(0, record.refCount - 1);
+  if (record.evicted && record.refCount === 0) {
+    disposePedestrianTemplate(record);
+  }
 }
 
 function maintainCityPedestrians(dt, focusPosition) {
@@ -672,14 +787,37 @@ function maintainCityPedestrians(dt, focusPosition) {
       });
       npcs.push(npc);
 
-      getPedestrianModelTemplate(entry)
-        .then((template) => {
-          if (template) return npc.attachGtaModel(gta3Loader.assets, entry.modelName, template);
+      const templateRecord = getPedestrianModelTemplate(entry);
+      templateRecord.refCount++;
+      let templateReleased = false;
+      const releaseTemplate = () => {
+        if (templateReleased) return;
+        templateReleased = true;
+        releasePedestrianTemplate(templateRecord);
+      };
+      templateRecord.promise
+        .then(async (template) => {
+          if (template && !npc.removed) {
+            const attached = await npc.attachGtaModel(
+              gta3Loader.assets,
+              entry.modelName,
+              template
+            );
+            if (attached) {
+              npc.setModelReleaseCallback(releaseTemplate);
+              return;
+            }
+            releaseTemplate();
+            npc.remove();
+            return;
+          }
           console.warn(`GTA III pedestrian model is unavailable: ${entry.modelName}`);
+          releaseTemplate();
           npc.remove();
         })
         .catch((error) => {
           console.warn(`Could not load GTA III pedestrian model ${entry.modelName}:`, error);
+          releaseTemplate();
           npc.remove();
         });
     } finally {
@@ -1014,6 +1152,7 @@ function updateVehicleCamera(car, dt) {
 
 // 5. Pointer Lock UI
 async function requestLock() {
+  if (!gameReady) return;
   soundEngine.unlock();
   startBtn.blur();
   overlay.classList.add('hidden');
