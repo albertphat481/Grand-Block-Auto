@@ -1,7 +1,50 @@
 /**
- * Synthesized Web Audio API sound engine (no external audio files).
- * Provides vehicle engine rumble modulated by speed and a dual-tone horn (H key).
+ * Web Audio engine for vehicle effects and streamed GTA III pedestrian voice samples.
  */
+const GTA3_VOICE_RANGES = {
+  chat: {
+    male: [
+      [792, 816], [1005, 1008], [1069, 1074], [1089, 1094], [1141, 1146],
+      [1171, 1176], [1201, 1209], [1311, 1316], [1343, 1348], [1404, 1408],
+      [1426, 1430], [1537, 1543], [1568, 1572], [1619, 1624], [1654, 1659],
+      [1688, 1695], [1719, 1726], [1792, 1797], [1815, 1818], [1871, 1877],
+      [1971, 1978], [2003, 2008], [2037, 2042], [2068, 2071], [2175, 2179],
+      [2202, 2206], [2358, 2362], [2391, 2396], [2421, 2426], [2451, 2458],
+      [2484, 2490], [2514, 2520], [2544, 2550], [2574, 2578], [2598, 2602],
+      [2620, 2626], [2880, 2888], [2971, 2975], [3001, 3005],
+    ],
+    female: [
+      [689, 698], [1033, 1038], [1051, 1056], [1111, 1118], [1244, 1256],
+      [1281, 1287], [1375, 1381], [1449, 1454], [1467, 1474], [1500, 1504],
+      [1592, 1595], [1751, 1757], [1834, 1838], [1852, 1856], [1902, 1908],
+      [1936, 1942], [2230, 2236], [2256, 2261], [2788, 2793], [2815, 2821],
+      [2915, 2922], [2947, 2950],
+    ],
+    any: [
+      [603, 607], [735, 751], [938, 946], [975, 983], [2092, 2098],
+      [2120, 2126], [2148, 2154], [2682, 2685], [2710, 2713], [2738, 2741],
+      [2763, 2766],
+    ],
+  },
+  panic: {
+    male: [
+      [834, 840], [1023, 1025], [1191, 1192], [1230, 1234], [1325, 1327],
+      [1357, 1359], [1419, 1420], [1439, 1442], [1581, 1582], [1807, 1809],
+      [1826, 1828], [1892, 1894], [2081, 2084], [2372, 2374], [2407, 2409],
+      [2437, 2439], [2640, 2642], [2874, 2879],
+    ],
+    female: [
+      [1123, 1126], [1269, 1272], [1293, 1296], [1387, 1390], [1481, 1482],
+      [1511, 1515], [1604, 1607], [1764, 1768], [1844, 1846], [1862, 1864],
+      [1915, 1918], [1949, 1952], [2267, 2269], [2303, 2310], [2967, 2968],
+    ],
+  },
+  death: {
+    male: [[2843, 2850]],
+    female: [[2273, 2282]],
+  },
+};
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -19,10 +62,14 @@ export class SoundEngine {
 
     this.radioStations = [
       { name: 'HEAD RADIO', url: '/audio/head_radio.wav' },
-      { name: 'LIPS 106', url: '/audio/lips_106.wav' },
+      { name: 'DOUBLE CLEF FM', url: '/game/audio/CLASS.wav' },
+      { name: 'K-JAH', url: '/game/audio/KJAH.wav' },
       { name: 'RISE FM', url: '/audio/rise_fm.wav' },
+      { name: 'LIPS 106', url: '/audio/lips_106.wav' },
+      { name: 'GAME FM', url: '/game/audio/GAME.wav' },
       { name: 'MSX FM', url: '/audio/msx_fm.wav' },
       { name: 'FLASHBACK FM', url: '/audio/flashback_fm.wav' },
+      { name: 'CHATTERBOX FM', url: '/game/audio/CHAT.wav' },
       { name: 'RADIO OFF', url: null },
     ];
     this.radioIndex = 0;
@@ -34,6 +81,12 @@ export class SoundEngine {
     this.sirenOsc = null;
     this.sirenGain = null;
     this.sirenActive = false;
+
+    this.pedVoiceTablePromise = null;
+    this.pedVoiceBuffers = new Map();
+    this.activePedVoiceSources = new Set();
+    this.lastPedVoiceTime = -Infinity;
+    this.pedVoiceWarningShown = false;
   }
 
   unlock() {
@@ -218,7 +271,9 @@ export class SoundEngine {
     this.radioAudio = new Audio(station.url);
     this.radioAudio.loop = true;
     this.radioAudio.volume = 0.42;
-    this.radioAudio.play().catch(() => {});
+    this.radioAudio.play().catch((error) => {
+      console.warn(`Could not play ${station.name}:`, error);
+    });
   }
 
   stopRadio() {
@@ -228,6 +283,156 @@ export class SoundEngine {
       this.radioAudio.currentTime = 0;
       this.radioAudio = null;
     }
+  }
+
+  playPedVoice(type, position, listenerPosition, gender = 'male') {
+    this.unlock();
+    if (!this.ctx || !listenerPosition || this.activePedVoiceSources.size >= 4) return;
+
+    const distance = Math.hypot(
+      position.x - listenerPosition.x,
+      position.z - listenerPosition.z
+    );
+    if (distance > 30 || this.ctx.currentTime - this.lastPedVoiceTime < 0.45) return;
+
+    const voiceType = type === 'panic' || type === 'death' ? type : 'chat';
+    const voiceGroup = GTA3_VOICE_RANGES[voiceType];
+    const ranges = [
+      ...(voiceGroup[gender] || voiceGroup.male),
+      ...(voiceType === 'chat' ? voiceGroup.any : []),
+    ];
+    const sampleIndex = this._pickVoiceSample(ranges);
+    this.lastPedVoiceTime = this.ctx.currentTime;
+
+    this._getPedVoiceBuffer(sampleIndex)
+      .then((buffer) => {
+        if (!buffer || !this.ctx || this.activePedVoiceSources.size >= 4) return;
+
+        const source = this.ctx.createBufferSource();
+        const panner = this.ctx.createPanner();
+        const gain = this.ctx.createGain();
+        source.buffer = buffer;
+        panner.panningModel = 'HRTF';
+        panner.distanceModel = 'inverse';
+        panner.refDistance = 2.5;
+        panner.maxDistance = 34;
+        panner.rolloffFactor = 1.2;
+        gain.gain.value = voiceType === 'chat' ? 0.52 : 0.72;
+        this._setAudioPosition(panner, position);
+        this._setAudioListenerPosition(listenerPosition);
+        source.connect(panner);
+        panner.connect(gain);
+        gain.connect(this.ctx.destination);
+        this.activePedVoiceSources.add(source);
+        source.onended = () => {
+          this.activePedVoiceSources.delete(source);
+          source.disconnect();
+          panner.disconnect();
+          gain.disconnect();
+        };
+        source.start();
+      })
+      .catch((error) => {
+        if (this.pedVoiceWarningShown) return;
+        this.pedVoiceWarningShown = true;
+        console.warn('Could not load GTA III pedestrian voice samples:', error);
+      });
+  }
+
+  _pickVoiceSample(ranges) {
+    const total = ranges.reduce((sum, [start, end]) => sum + end - start + 1, 0);
+    let selected = Math.floor(Math.random() * total);
+    for (const [start, end] of ranges) {
+      const count = end - start + 1;
+      if (selected < count) return start + selected;
+      selected -= count;
+    }
+    return ranges[0][0];
+  }
+
+  async _getPedVoiceBuffer(sampleIndex) {
+    if (this.pedVoiceBuffers.has(sampleIndex)) {
+      const cached = this.pedVoiceBuffers.get(sampleIndex);
+      this.pedVoiceBuffers.delete(sampleIndex);
+      this.pedVoiceBuffers.set(sampleIndex, cached);
+      return cached;
+    }
+
+    const promise = (async () => {
+      if (!this.pedVoiceTablePromise) {
+        this.pedVoiceTablePromise = fetch('/game/audio/sfx.SDT').then(async (response) => {
+          if (!response.ok) {
+            throw new Error(`Failed to load GTA III voice table (${response.status})`);
+          }
+          const table = await response.arrayBuffer();
+          if (table.byteLength % 20 !== 0) {
+            throw new Error('Invalid GTA III voice table length');
+          }
+          return table;
+        });
+      }
+
+      const table = await this.pedVoiceTablePromise;
+      const tableView = new DataView(table);
+      const recordOffset = sampleIndex * 20;
+      if (recordOffset + 20 > table.byteLength) {
+        throw new Error(`GTA III voice sample index out of range: ${sampleIndex}`);
+      }
+      const offset = tableView.getInt32(recordOffset, true);
+      const size = tableView.getInt32(recordOffset + 4, true);
+      const sampleRate = tableView.getInt32(recordOffset + 8, true);
+      if (offset < 0 || size <= 0 || size % 2 !== 0 || sampleRate < 4000) {
+        throw new Error(`Invalid GTA III voice sample metadata at index ${sampleIndex}`);
+      }
+
+      const response = await fetch('/game/audio/sfx.RAW', {
+        headers: { Range: `bytes=${offset}-${offset + size - 1}` },
+      });
+      if (response.status !== 206) {
+        throw new Error(`Voice sample range request returned ${response.status}`);
+      }
+      const pcm = await response.arrayBuffer();
+      if (pcm.byteLength !== size) {
+        throw new Error(`Incomplete GTA III voice sample at index ${sampleIndex}`);
+      }
+
+      const audioBuffer = this.ctx.createBuffer(1, size / 2, sampleRate);
+      const channel = audioBuffer.getChannelData(0);
+      const pcmView = new DataView(pcm);
+      for (let i = 0; i < channel.length; i++) {
+        channel[i] = pcmView.getInt16(i * 2, true) / 32768;
+      }
+      return audioBuffer;
+    })();
+
+    this.pedVoiceBuffers.set(sampleIndex, promise);
+    while (this.pedVoiceBuffers.size > 64) {
+      const oldest = this.pedVoiceBuffers.keys().next().value;
+      if (this.activePedVoiceSources.size === 0) this.pedVoiceBuffers.delete(oldest);
+      else break;
+    }
+    return promise;
+  }
+
+  _setAudioPosition(panner, position) {
+    if (panner.positionX) {
+      panner.positionX.value = position.x;
+      panner.positionY.value = position.y || 0;
+      panner.positionZ.value = position.z;
+      return;
+    }
+    panner.setPosition(position.x, position.y || 0, position.z);
+  }
+
+  _setAudioListenerPosition(position) {
+    const listener = this.ctx.listener;
+    if (listener.positionX) {
+      listener.positionX.value = position.x;
+      listener.positionY.value = position.y;
+      listener.positionZ.value = position.z;
+      return;
+    }
+    listener.setPosition(position.x, position.y, position.z);
   }
 
   /**

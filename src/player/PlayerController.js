@@ -39,6 +39,7 @@ export class PlayerController {
     this.lastMouseMoveTime = 0;
 
     this.isGrounded = false;
+    this.jumpQueued = false;
     this.walkCycle = 0;
     this.stateLabel = 'IDLE';
     this.weapon = 'fist'; // 'fist' | 'pistol'
@@ -62,6 +63,10 @@ export class PlayerController {
     // Lowest point at local y = -0.90, highest at local y = +0.80 (1.70m tall)
     const radius = 0.35;
     this.body.addShape(new CANNON.Sphere(radius), new CANNON.Vec3(0, -0.55, 0));
+    this.body.addShape(
+      new CANNON.Cylinder(radius, radius, 1.0, 8),
+      new CANNON.Vec3(0, -0.05, 0)
+    );
     this.body.addShape(new CANNON.Sphere(radius), new CANNON.Vec3(0, 0.45, 0));
 
     // Spawn on the central avenue looking toward the middle city block
@@ -240,6 +245,7 @@ export class PlayerController {
           break;
         case 'Space':
           e.preventDefault();
+          if (!e.repeat) this.jumpQueued = true;
           this.keys.jump = true;
           break;
       }
@@ -274,6 +280,18 @@ export class PlayerController {
     });
 
     let isDragging = false;
+    const clearInput = () => {
+      for (const key of Object.keys(this.keys)) {
+        this.keys[key] = false;
+      }
+      this.jumpQueued = false;
+      isDragging = false;
+    };
+    window.addEventListener('blur', clearInput);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearInput();
+    });
+
     window.addEventListener('mousedown', (e) => {
       if (e.button === 0) isDragging = true;
     });
@@ -306,9 +324,8 @@ export class PlayerController {
   async attachGtaModel(assets) {
     try {
       const model = await assets.buildModel('player', 'player', {
-        subdivision: 1,
-        curvature: 0.4,
-        useNormalMaps: true,
+        subdivision: 0,
+        useNormalMaps: false,
         isVehicle: false,
         castShadow: true,
         receiveShadow: true,
@@ -391,8 +408,6 @@ export class PlayerController {
     if (len > 0.001) {
       moveX /= len;
       moveZ /= len;
-      this.body.velocity.x = moveX * speed;
-      this.body.velocity.z = moveZ * speed;
 
       // Smoothly rotate character toward movement direction (or camera aim direction)
       const targetYaw = this.isAiming
@@ -402,10 +417,18 @@ export class PlayerController {
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.characterYaw += diff * Math.min(1, dt * 12);
-    } else {
-      // Stop horizontal sliding quickly when keys are released
-      this.body.velocity.x *= 0.72;
-      this.body.velocity.z *= 0.72;
+    }
+
+    const targetVelocityX = len > 0.001 ? moveX * speed : 0;
+    const targetVelocityZ = len > 0.001 ? moveZ * speed : 0;
+    const response = len > 0.001
+      ? (this.isGrounded ? 18 : 5)
+      : (this.isGrounded ? 14 : 2);
+    const velocityBlend = 1 - Math.exp(-response * dt);
+    this.body.velocity.x += (targetVelocityX - this.body.velocity.x) * velocityBlend;
+    this.body.velocity.z += (targetVelocityZ - this.body.velocity.z) * velocityBlend;
+
+    if (len <= 0.001) {
       if (this.isAiming) {
         let diff = this.cameraYaw + Math.PI - this.characterYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
@@ -415,10 +438,11 @@ export class PlayerController {
     }
 
     // Jump
-    if (this.keys.jump && this.isGrounded) {
+    if (this.jumpQueued && this.isGrounded) {
       this.body.velocity.y = JUMP_SPEED;
       this.isGrounded = false;
     }
+    this.jumpQueued = false;
 
     // Sync mesh position with physics body
     this.mesh.position.set(

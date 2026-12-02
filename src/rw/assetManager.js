@@ -45,17 +45,17 @@ export class AssetManager {
       THREE.RGBAFormat
     );
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.flipY = true;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = this.maxAnisotropy;
-    tex.flipY = false;
     tex.needsUpdate = true;
 
     const normalMap = generateNormalMap(texData.rgba, texData.width, texData.height, 1.4);
-    normalMap.flipY = false;
+    normalMap.flipY = true;
     normalMap.anisotropy = this.maxAnisotropy;
 
     return {
@@ -141,6 +141,7 @@ export class AssetManager {
       curvature = 0.6,
       useNormalMaps = true,
       isVehicle = false,
+      isMap = false,
       castShadow = true,
       receiveShadow = true,
       vehicleColor = null,
@@ -279,7 +280,7 @@ export class AssetManager {
         matParams.map = texBundle.map;
         if (opts.useNormalMaps && !isCarPaint) {
           matParams.normalMap = texBundle.normalMap;
-          matParams.normalScale = new THREE.Vector2(0.55, 0.55);
+          matParams.normalScale = new THREE.Vector2(0.65, 0.65);
         }
         if (texBundle.hasAlpha) {
           matParams.alphaTest = 0.45;

@@ -11,6 +11,7 @@ import { Car } from './vehicles/Car.js';
 import { AICar, createRoadLoop } from './vehicles/AICar.js';
 import { NPC } from './world/NPC.js';
 import { StreetServices } from './world/StreetServices.js';
+import { MissionDirector } from './world/MissionDirector.js';
 import { RainSystem } from './world/RainSystem.js';
 import { ParticleFX } from './world/ParticleFX.js';
 import { Gta3MapLoader } from './world/Gta3MapLoader.js';
@@ -52,10 +53,10 @@ helpToggle.addEventListener('click', (e) => {
 });
 
 // 1. Scene & Twilight/Dusk GTA III Atmosphere
-const FOG_COLOR = 0x242836;
+const FOG_COLOR = 0x5d7188;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(FOG_COLOR);
-scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0024);
+scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0019);
 
 const camera = new THREE.PerspectiveCamera(
   65,
@@ -68,7 +69,7 @@ const camera = new THREE.PerspectiveCamera(
 const oceanMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(4000, 4000),
   new THREE.MeshStandardMaterial({
-    color: '#0b1e2e',
+    color: '#18384f',
     roughness: 0.8,
     metalness: 0.15,
     envMapIntensity: 0.25,
@@ -78,23 +79,27 @@ oceanMesh.rotation.x = -Math.PI / 2;
 oceanMesh.position.y = -4.5;
 scene.add(oceanMesh);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: 'high-performance',
+});
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
 
-// RAGE / GTA IV-inspired Post-Processing (Bloom + ACES Output) & Dynamic IBL Sky Reflections
+// Post-Processing: moderate bloom and filmic display transforms.
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.12,
-  0.35,
-  0.94
+  0.055,
+  0.42,
+  0.88
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
@@ -115,7 +120,7 @@ scene.environment = pmrem.fromScene(envScene).texture;
 pmrem.dispose();
 
 // 2. Lighting (brighter twilight sky + warm sunset orange-purple fill)
-const hemiLight = new THREE.HemisphereLight(0x9bb2d4, 0x2f2836, 1.15);
+const hemiLight = new THREE.HemisphereLight(0xbad1ec, 0x343b48, 1.35);
 scene.add(hemiLight);
 
 const dirLight = new THREE.DirectionalLight(0xffb87a, 1.45);
@@ -125,13 +130,16 @@ dirLight.shadow.mapSize.width = 2048;
 dirLight.shadow.mapSize.height = 2048;
 dirLight.shadow.camera.near = 10;
 dirLight.shadow.camera.far = 190;
-const shadowExtent = 75;
+const shadowExtent = 95;
 dirLight.shadow.camera.left = -shadowExtent;
 dirLight.shadow.camera.right = shadowExtent;
 dirLight.shadow.camera.top = shadowExtent;
 dirLight.shadow.camera.bottom = -shadowExtent;
-dirLight.shadow.bias = -0.0005;
+dirLight.shadow.bias = -0.0008;
+dirLight.shadow.normalBias = 0.035;
+dirLight.target.position.set(0, 0, 0);
 scene.add(dirLight);
+scene.add(dirLight.target);
 
 // 3. Physics World (Cannon-es)
 const world = new CANNON.World({
@@ -164,6 +172,8 @@ city.build();
 const streetServices = new StreetServices(scene, world, worldMaterial);
 const rainSystem = new RainSystem(scene);
 const fx = new ParticleFX(scene);
+
+let missionDirector = null;
 
 const player = new PlayerController(
   scene,
@@ -227,15 +237,14 @@ aiCars.forEach((ai, i) => {
   ai.car.name = aiNames[i % aiNames.length];
 });
 
-// Sidewalk NPC pedestrians
-const npcs = [
-  new NPC(scene, { blockX: 0, blockZ: 0, shirtColor: '#8c3b3b', startCorner: 2 }),
-  new NPC(scene, { blockX: 0, blockZ: 0, shirtColor: '#3b6d8c', startCorner: 0 }),
-  new NPC(scene, { blockX: -40, blockZ: 0, shirtColor: '#6d7a3b', startCorner: 1 }),
-  new NPC(scene, { blockX: 40, blockZ: 0, shirtColor: '#8c6e3b', startCorner: 3 }),
-  new NPC(scene, { blockX: 0, blockZ: -40, shirtColor: '#5c4b73', startCorner: 2 }),
-  new NPC(scene, { blockX: 0, blockZ: 40, shirtColor: '#486b5e', startCorner: 0 }),
-];
+// GTA III pedestrians are streamed around the player from the original ped IDEs.
+const npcs = [];
+const pedestrianModelTemplates = new Map();
+let pedestrianEntries = [];
+let pedestrianModelOrder = [];
+let nextPedestrianModel = 0;
+let pedestrianSpawnCooldown = 0;
+let pedestrianSpawnInProgress = false;
 
 // Cash pickups dropped by knocked-down NPCs
 const cashPickups = [];
@@ -283,7 +292,8 @@ let playerHp = 100;
 let isWasted = false;
 let wastedTimer = 0;
 let spawnGraceTimer = 3.0;
-const HOSPITAL_POS = new THREE.Vector3(-46, 1.2, -23);
+let playerRammingContacts = new Set();
+let HOSPITAL_POS = new THREE.Vector3(-46, 1.2, -23);
 
 function setPlayerHp(hp) {
   playerHp = Math.max(0, Math.min(100, hp));
@@ -370,45 +380,315 @@ for (const ai of aiCars) registerCarCallbacks(ai.car);
 // Stream real GTA III Portland map & DFF/TXD vehicles from /game/
 const gta3Loader = new Gta3MapLoader(scene, world, worldMaterial);
 const brandSubEl = document.querySelector('.brand-sub');
+const reportMapProgress = (message) => {
+  if (brandSubEl) brandSubEl.textContent = message;
+};
 (async () => {
   try {
     await gta3Loader.init();
     const vehicleModelMap = {
-      KURUMA: ['kuruma', 'kuruma'],
-      TAXI: ['taxi', 'taxi'],
-      BANSHEE: ['banshee', 'banshee'],
-      SENTINEL: ['sentinel', 'sentinel'],
-      CABBIE: ['cabbie', 'cabbie'],
-      MANANA: ['manana', 'manana'],
-      STALLION: ['stallion', 'stallion'],
-      POLICE: ['police', 'police'],
+      KURUMA: 'kuruma',
+      TAXI: 'taxi',
+      BANSHEE: 'banshee',
     };
+    const vehicleEntries = [...gta3Loader.modelDb.values()].filter(
+      (entry) =>
+        entry.kind === 'car' &&
+        gta3Loader.assets.gta3Img.has(`${entry.modelName}.dff`)
+    );
+    pedestrianEntries = gta3Loader.pedModels.filter(
+      (entry) =>
+        entry.modelName.toLowerCase() !== 'null' &&
+        gta3Loader.assets.gta3Img.has(`${entry.modelName}.dff`)
+    );
+    pedestrianModelOrder = [...pedestrianEntries];
+    shufflePedestrianModels();
+    const policeEntry = vehicleEntries.find(
+      (entry) => entry.modelName.toLowerCase() === 'police'
+    );
+    const aiVehicleEntries = aiCars.map((ai, index) => {
+      if (ai.car.name === 'POLICE' && policeEntry) return policeEntry;
+      const entry = vehicleEntries[(index * 13) % vehicleEntries.length];
+      if (entry) ai.car.name = entry.modelName.toUpperCase();
+      return entry;
+    });
+
     await Promise.all([
       player.attachGtaModel(gta3Loader.assets),
-      ...npcs.map((npc, i) => {
-        const pedModels = ['male01', 'female01', 'gang01', 'gang02', 'b_man1', 'cop'];
-        return npc.attachGtaModel(gta3Loader.assets, pedModels[i % pedModels.length]);
+      ...cars.map((car) => {
+        const preferred = vehicleModelMap[car.name] || 'kuruma';
+        const entry = gta3Loader.modelDb.get(preferred);
+        return car.attachGtaModel(
+          gta3Loader.assets,
+          entry?.modelName || preferred,
+          entry?.txdName || preferred
+        );
       }),
-      ...[...cars, ...aiCars.map((a) => a.car)].map((car) => {
-        const pair = vehicleModelMap[car.name] || ['kuruma', 'kuruma'];
-        return car.attachGtaModel(gta3Loader.assets, pair[0], pair[1]);
+      ...aiCars.map((ai, index) => {
+        const entry = aiVehicleEntries[index];
+        const fallback = ai.car.name.toLowerCase();
+        return ai.car.attachGtaModel(
+          gta3Loader.assets,
+          entry?.modelName || fallback,
+          entry?.txdName || fallback
+        );
       }),
     ]);
 
-    // Hide fake procedural city only after the first ~36 nearby Portland models are rendered
-    let hidFallback = false;
-    await gta3Loader.loadAllMaps((msg, loadedCount) => {
-      if (!hidFallback && loadedCount >= 36) {
-        hidFallback = true;
-        city.hideFallbackCity();
+    await gta3Loader.loadAllMaps(reportMapProgress);
+    const hospital = gta3Loader.allInstances.find(
+      (inst) => inst.modelName.toLowerCase() === 'com_hospital'
+    );
+    if (hospital) {
+      const hospitalRoad = gta3Loader.allInstances
+        .filter((inst) => inst.modelName.toLowerCase().includes('road'))
+        .reduce((nearest, road) => {
+          if (!nearest) return road;
+          const distance = Math.hypot(
+            road.pos[0] - hospital.pos[0],
+            road.pos[1] - hospital.pos[1]
+          );
+          const nearestDistance = Math.hypot(
+            nearest.pos[0] - hospital.pos[0],
+            nearest.pos[1] - hospital.pos[1]
+          );
+          return distance < nearestDistance ? road : nearest;
+        }, null);
+      if (hospitalRoad) {
+        HOSPITAL_POS = new THREE.Vector3(
+          hospitalRoad.worldX,
+          hospitalRoad.pos[2] + gta3Loader.worldRoot.position.y + 1.2,
+          hospitalRoad.worldZ
+        );
       }
-      if (brandSubEl) brandSubEl.textContent = msg;
+    }
+
+    missionDirector = new MissionDirector(
+      scene,
+      camera,
+      player,
+      gta3Loader.worldRoot,
+      npcs,
+      setWantedLevel,
+      updateMoney,
+      () => {
+        setPlayerHp(100);
+        setPlayerArmor(100);
+      },
+      () => {
+        showBanner('GAME SAVED', 'SAFEHOUSE SẴN SÀNG', 3.2);
+      }
+    );
+
+    const baseSafehouse = HOSPITAL_POS.clone();
+    baseSafehouse.y += 1.2;
+    missionDirector.addSafehouse(baseSafehouse, 'Sweeney Safehouse');
+
+    const missionRoads = gta3Loader.allInstances
+      .filter((inst) => inst.modelName.toLowerCase().includes('road'))
+      .sort((a, b) => {
+        const da = Math.hypot(a.worldX, a.worldZ - 20);
+        const db = Math.hypot(b.worldX, b.worldZ - 20);
+        return da - db;
+      });
+
+    const missionOnePosition = missionRoads.length
+      ? new THREE.Vector3(missionRoads[0].worldX, baseSafehouse.y, missionRoads[0].worldZ)
+      : new THREE.Vector3(baseSafehouse.x + 18, baseSafehouse.y, baseSafehouse.z - 12);
+    missionDirector.addMissionGiver(missionOnePosition, {
+      id: 'luigi-date-night',
+      giverName: 'LUIGI GOTERELL',
+      title: 'Date Night',
+      reward: 1000,
+      completeLine: 'Được. Mang anh ta đến đúng chỗ. Claude còn sống và có thêm việc.',
+      lines: [
+        { speaker: 'Luigi', text: 'Claude, tớ cần cậu đưa một người khách tới Luigi’s Club.', duration: 4.2, angle: 0.4, distance: 6 },
+        { speaker: 'Luigi', text: 'Không đi lan man. Nhiệm vụ bắt đầu khi cậu vào xe và tới vòng vàng.', duration: 4.2, angle: 1.1, distance: 7 },
+      ],
+      phases: [
+        { type: 'drive', label: 'LÊN XE', position: missionOnePosition.clone().add(new THREE.Vector3(8, 0, 8)), radius: 3.4, timeLimit: 50, color: '#f2c14e', lines: [] },
+        { type: 'drive', label: 'ĐƯA KHÁCH', position: new THREE.Vector3(baseSafehouse.x - 22, baseSafehouse.y, baseSafehouse.z + 18), radius: 3.8, timeLimit: 55, color: '#55b9ff', lines: [
+          { speaker: 'Luigi', text: 'Nhanh lên. Luigi không thích chờ.', duration: 3.8, angle: 2.2, distance: 8 },
+        ] },
+      ],
+      repeatable: false,
     });
-    if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // RAGE EDITION';
+
+    const joeyPosition = missionOnePosition.clone().add(new THREE.Vector3(14, 0, 10));
+    missionDirector.addMissionGiver(joeyPosition, {
+      id: 'joey-motor-parts',
+      giverName: 'JOEY LEONE',
+      title: 'Motor Parts',
+      reward: 1500,
+      completeLine: 'Xe đã tới. Mang số tiền về cho Joey và chờ tin kế tiếp.',
+      lines: [
+        { speaker: 'Joey', text: 'Claude, tôi cần một xe nguyên vẹn, không bị rách nát.', duration: 4.4, angle: 0.7, distance: 6.5 },
+        { speaker: 'Joey', text: 'Lái xe đến bến kiểm tra ở phía bắc rồi báo đã an toàn.', duration: 4.4, angle: 1.5, distance: 7 },
+      ],
+      phases: [
+        { type: 'drive', label: 'LÁI XE NGUYÊN VẸN', position: joeyPosition.clone().add(new THREE.Vector3(-2, 0, 22)), radius: 4.2, timeLimit: 65, color: '#f2c14e', lines: [] },
+        { type: 'drive', label: 'GIAO XE', position: joeyPosition.clone().add(new THREE.Vector3(18, 0, 32)), radius: 4.2, timeLimit: 60, color: '#55b9ff', lines: [
+          { speaker: 'Joey', text: 'Đừng để cảnh sát chặn đường. Hai phút nữa là vụ này bị lộ.', duration: 4.0, angle: 2.4, distance: 8 },
+        ] },
+      ],
+      repeatable: false,
+    });
+
+    const eightPosition = joeyPosition.clone().add(new THREE.Vector3(-18, 0, -14));
+    missionDirector.addMissionGiver(eightPosition, {
+      id: '8ball-car-shop',
+      giverName: '8-BALL',
+      title: 'Drive to Eight-Ball',
+      reward: 2500,
+      completeLine: 'Hàng đã qua tay 8-Ball. Garage mới đã mở quyền truy cập.',
+      lines: [
+        { speaker: '8-Ball', text: 'Nghe kỹ: ta cần chiếc xe tới xưởng rồi không ai đếm ai.', duration: 4.2, angle: 0.4, distance: 7 },
+        { speaker: '8-Ball', text: 'Cậu lái; tôi lo cửa. Không gây truy nã.', duration: 4.2, angle: 1.4, distance: 7.5 },
+      ],
+      phases: [
+        { type: 'drive', label: 'TÌM GARAGE', position: eightPosition.clone().add(new THREE.Vector3(8, 0, -16)), radius: 4.2, timeLimit: 70, color: '#f2c14e', lines: [] },
+        { type: 'drive', label: 'ĐƯA XE VÀO GARAGE', position: eightPosition.clone().add(new THREE.Vector3(20, 0, -26)), radius: 4.5, timeLimit: 55, color: '#55b9ff', lines: [
+          { speaker: '8-Ball', text: 'Nhấn phanh. Đưa xe thẳng vào vòng xanh.', duration: 3.8, angle: 2.4, distance: 8 },
+        ] },
+      ],
+      repeatable: false,
+    });
+    city.hideFallbackCity();
+    if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // GTA III EDITION';
   } catch (err) {
     console.warn('GTA III asset stream fallback:', err);
   }
 })();
+
+function shufflePedestrianModels() {
+  for (let i = pedestrianModelOrder.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pedestrianModelOrder[i], pedestrianModelOrder[j]] = [
+      pedestrianModelOrder[j],
+      pedestrianModelOrder[i],
+    ];
+  }
+  nextPedestrianModel = 0;
+}
+
+function nextPedestrianEntry() {
+  if (!pedestrianModelOrder.length) return null;
+  if (nextPedestrianModel >= pedestrianModelOrder.length) shufflePedestrianModels();
+  return pedestrianModelOrder[nextPedestrianModel++];
+}
+
+function getPedestrianModelTemplate(entry) {
+  const key = entry.modelName.toLowerCase();
+  if (pedestrianModelTemplates.has(key)) {
+    const cached = pedestrianModelTemplates.get(key);
+    pedestrianModelTemplates.delete(key);
+    pedestrianModelTemplates.set(key, cached);
+    return cached;
+  }
+
+  const template = gta3Loader.assets
+    .buildModel(entry.modelName, entry.txdName, {
+      subdivision: 0,
+      useNormalMaps: false,
+      isVehicle: false,
+      castShadow: true,
+      receiveShadow: true,
+    })
+    .catch((error) => {
+      if (pedestrianModelTemplates.get(key) === template) {
+        pedestrianModelTemplates.delete(key);
+      }
+      throw error;
+    });
+  pedestrianModelTemplates.set(key, template);
+  while (pedestrianModelTemplates.size > 24) {
+    pedestrianModelTemplates.delete(pedestrianModelTemplates.keys().next().value);
+  }
+  return template;
+}
+
+function maintainCityPedestrians(dt, focusPosition) {
+  if (!pedestrianEntries.length || !gta3Loader.allInstances.length) return;
+
+  for (let i = npcs.length - 1; i >= 0; i--) {
+    const npc = npcs[i];
+    const distance = Math.hypot(
+      npc.mesh.position.x - focusPosition.x,
+      npc.mesh.position.z - focusPosition.z
+    );
+    if (npc.removed || (!npc.isDead && distance > 150)) {
+      npc.remove();
+      npcs.splice(i, 1);
+    }
+  }
+
+  const nearbyCount = npcs.filter(
+    (npc) =>
+      !npc.isDead &&
+      Math.hypot(
+        npc.mesh.position.x - focusPosition.x,
+        npc.mesh.position.z - focusPosition.z
+      ) < 105
+  ).length;
+  if (nearbyCount >= 18 || pedestrianSpawnInProgress) return;
+
+  pedestrianSpawnCooldown -= dt;
+  if (pedestrianSpawnCooldown > 0) return;
+  pedestrianSpawnCooldown = 0.8;
+  pedestrianSpawnInProgress = true;
+
+  (async () => {
+    try {
+      const routes = await gta3Loader.getPedestrianRoutesNear(
+        focusPosition.x,
+        focusPosition.z,
+        72,
+        32
+      );
+      const route = routes.find((waypoints) =>
+        waypoints.every((point) =>
+          npcs.every(
+            (npc) =>
+              Math.hypot(npc.mesh.position.x - point.x, npc.mesh.position.z - point.y) > 5
+          )
+        )
+      );
+      const entry = nextPedestrianEntry();
+      if (!route || !entry) return;
+
+      const modelName = entry.modelName.toLowerCase();
+      const voiceGender = /female|wom|girl|prostitut/.test(modelName) ? 'female' : 'male';
+      const npc = new NPC(scene, {
+        waypoints: route,
+        startCorner: Math.floor(Math.random() * route.length),
+        shirtColor: `#${Math.floor(Math.random() * 0xffffff)
+          .toString(16)
+          .padStart(6, '0')}`,
+        voiceGender,
+        onVoice: (type, position, gender) => {
+          if (!overlay.classList.contains('hidden')) return;
+          soundEngine.playPedVoice(type, position, player.body.position, gender);
+        },
+      });
+      npcs.push(npc);
+
+      getPedestrianModelTemplate(entry)
+        .then((template) => {
+          if (template) return npc.attachGtaModel(gta3Loader.assets, entry.modelName, template);
+          console.warn(`GTA III pedestrian model is unavailable: ${entry.modelName}`);
+          npc.remove();
+        })
+        .catch((error) => {
+          console.warn(`Could not load GTA III pedestrian model ${entry.modelName}:`, error);
+          npc.remove();
+        });
+    } finally {
+      pedestrianSpawnInProgress = false;
+    }
+  })().catch((error) => {
+    console.warn('Could not stream GTA III pedestrians:', error);
+  });
+}
 
 let wantedLevel = 0;
 function setWantedLevel(level) {
@@ -483,7 +763,7 @@ function firePistol() {
     if (hit.object.userData.npc) {
       const npc = hit.object.userData.npc;
       fx.spawnBlood(hit.point);
-      const killed = npc.takeDamage(40);
+      const killed = npc.takeDamage(40, player.body.position);
       if (killed) {
         spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
         addWantedStar();
@@ -653,6 +933,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !e.repeat && activeVehicle) {
     radioHud.textContent = soundEngine.cycleRadio();
   }
+  if (e.code === 'KeyE' && !e.repeat && !isWasted) {
+    if (missionDirector) missionDirector.interact(money);
+  }
   if (e.code === 'KeyF' && !e.repeat && !isWasted) {
     if (activeVehicle) {
       exitVehicle();
@@ -776,8 +1059,21 @@ function animate() {
   requestAnimationFrame(animate);
 
   const rawDt = Math.min(clock.getDelta(), 0.1);
+  if (!overlay.classList.contains('hidden')) {
+    composer.render();
+    return;
+  }
+
   const dt = isWasted ? rawDt * 0.35 : rawDt; // Classic GTA III slow-motion on WASTED
-  world.step(FIXED_TIME_STEP, dt, 3);
+
+  const shadowFocus = activeVehicle ? activeVehicle.body.position : player.body.position;
+  dirLight.target.position.set(shadowFocus.x, 0, shadowFocus.z);
+  dirLight.position.set(
+    shadowFocus.x + 48,
+    65,
+    shadowFocus.z + 38
+  );
+  world.step(FIXED_TIME_STEP, dt, 6);
   fx.update(dt);
   smokeEmitAccum += dt;
   const emitSmokeNow = smokeEmitAccum >= 0.08;
@@ -830,9 +1126,18 @@ function animate() {
     }
   }
 
+  const npcThreats = [];
+  if (activeVehicle && activeVehicle.speed > 1.5) {
+    npcThreats.push(activeVehicle.body.position);
+  } else if (player.isAiming) {
+    npcThreats.push(player.body.position);
+  }
+  for (const car of [...cars, ...aiCars.map((ai) => ai.car)]) {
+    if (car.speed > 1.5) npcThreats.push(car.body.position);
+  }
   for (let i = npcs.length - 1; i >= 0; i--) {
     const npc = npcs[i];
-    npc.update(dt);
+    npc.update(dt, npcThreats, player.body.position, npcs);
     if (npc.removed) {
       npcs.splice(i, 1);
     }
@@ -852,7 +1157,7 @@ function animate() {
         const np = npc.mesh.position;
         if (Math.hypot(cp.x - np.x, cp.z - np.z) < 2.1) {
           fx.spawnBlood(new THREE.Vector3(np.x, 0.9, np.z));
-          const killed = npc.takeDamage(100);
+          const killed = npc.takeDamage(100, cp);
           if (killed) {
             spawnCashPickup(np.x, np.z);
             addWantedStar();
@@ -875,6 +1180,10 @@ function animate() {
         soundEngine.playPickup();
       }
     }
+  }
+
+  if (missionDirector) {
+    missionDirector.update(dt, player.body.position, activeVehicle, money);
   }
 
   streetServices.update(dt, activeVehicle, {
@@ -921,14 +1230,19 @@ function animate() {
     spawnGraceTimer -= rawDt;
   }
 
-  // Keep player above ground inside the city; drown only in outer ocean
+  // Recover from a missed collision surface on any GTA III island, not just
+  // the original Portland-sized fallback-city bounds.
   if (!isWasted && !activeVehicle) {
     const pp = player.body.position;
-    const inCity = Math.abs(pp.x) <= 166 && Math.abs(pp.z) <= 166;
-    if (inCity && pp.y < -0.4) {
-      pp.y = 1.2;
+    const ground = gta3Loader.getGroundHeightAt(pp.x, pp.z);
+    if (ground && pp.y < ground.height - 2) {
+      pp.y = ground.height + 1.2;
       player.body.velocity.y = 0;
-    } else if (!inCity && pp.y < -3.0) {
+    } else if (
+      !ground &&
+      !gta3Loader.loadingRegion &&
+      pp.y < -3.0
+    ) {
       triggerWasted();
     }
   }
@@ -936,16 +1250,21 @@ function animate() {
   // Car-vs-Player ramming damage on foot
   if (!isWasted && !activeVehicle) {
     const pp = player.body.position;
+    const currentContacts = new Set();
     for (const c of allCars) {
-      if (c.speed > 7.0) {
-        const cp = c.body.position;
-        if (Math.hypot(pp.x - cp.x, pp.z - cp.z) < 2.2) {
+      const cp = c.body.position;
+      if (c.speed > 7.0 && Math.hypot(pp.x - cp.x, pp.z - cp.z) < 2.2) {
+        currentContacts.add(c);
+        if (!playerRammingContacts.has(c)) {
           fx.spawnBlood(new THREE.Vector3(pp.x, pp.y + 0.4, pp.z));
-          damagePlayer(Math.round(c.speed * 4.5));
+          damagePlayer(Math.round(Math.min(40, c.speed * 2.4)));
           player.body.velocity.y = 4.5;
         }
       }
     }
+    playerRammingContacts = currentContacts;
+  } else {
+    playerRammingContacts.clear();
   }
 
   if (isWasted) {
@@ -1026,6 +1345,8 @@ function animate() {
   const focusPos = activeVehicle
     ? activeVehicle.body.position
     : player.body.position;
+  maintainCityPedestrians(dt, focusPos);
+  gta3Loader.updateStreaming(focusPos.x, focusPos.z, reportMapProgress);
   rainSystem.update(dt, focusPos.x, focusPos.z);
   const blips = [
     ...cars.map((c) => ({

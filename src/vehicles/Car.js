@@ -202,9 +202,8 @@ export class Car {
   async attachGtaModel(assets, modelName, txdName) {
     try {
       const model = await assets.buildModel(modelName, txdName, {
-        subdivision: 1, // Subdivide for higher polygon count & smooth curves
-        curvature: 0.45,
-        useNormalMaps: true,
+        subdivision: 0,
+        useNormalMaps: false,
         isVehicle: true,
         vehicleColor: new THREE.Color(this.color).getHex(),
         castShadow: true,
@@ -442,7 +441,7 @@ export class Car {
     hlRight.position.set(0.62, 0.02, -2.08);
     this.mesh.add(hlLeft, hlRight);
 
-    this.headlightBeam = new THREE.SpotLight('#fff0c2', 14, 24, Math.PI / 5, 0.55, 1.4);
+    this.headlightBeam = new THREE.SpotLight('#fff0c2', 0, 24, Math.PI / 5, 0.55, 1.4);
     this.headlightBeam.position.set(0, 0.12, -2.05);
     this.headlightTarget = new THREE.Object3D();
     this.headlightTarget.position.set(0, -0.45, -11);

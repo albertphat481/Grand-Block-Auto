@@ -206,6 +206,7 @@ export function generateNormalMap(rgba, width, height, strength = 1.6) {
   }
 
   const tex = new THREE.DataTexture(out, width, height, THREE.RGBAFormat);
+  tex.flipY = true;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.generateMipmaps = true;

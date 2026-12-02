@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
-const RAIN_COUNT = 1800;
-const RAIN_AREA = 110;
-const RAIN_HEIGHT = 38;
+const RAIN_COUNT = 700;
+const RAIN_AREA = 95;
+const RAIN_HEIGHT = 34;
 
 export class RainSystem {
   /**

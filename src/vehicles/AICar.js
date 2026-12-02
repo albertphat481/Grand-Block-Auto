@@ -91,14 +91,17 @@ export class AICar {
 
   update(dt) {
     const pos = this.car.body.position;
-    const target = this.waypoints[this.targetIndex];
-
-    const dx = target.x - pos.x;
-    const dz = target.y - pos.z;
-    const dist = Math.hypot(dx, dz);
+    let target = this.waypoints[this.targetIndex];
+    let dx = target.x - pos.x;
+    let dz = target.y - pos.z;
+    let dist = Math.hypot(dx, dz);
 
     if (dist < WAYPOINT_REACH_DIST) {
       this.targetIndex = (this.targetIndex + 1) % this.waypoints.length;
+      target = this.waypoints[this.targetIndex];
+      dx = target.x - pos.x;
+      dz = target.y - pos.z;
+      dist = Math.hypot(dx, dz);
     }
 
     // Compute desired steering toward current waypoint
@@ -112,9 +115,15 @@ export class AICar {
     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
 
     this.isBlocked = this.checkObstacleAhead();
+    const cornerFactor = THREE.MathUtils.clamp(
+      1 - (Math.abs(angleDiff) / (Math.PI / 2)) * 0.55,
+      0.35,
+      1
+    );
+    const targetSpeed = AI_CRUISE_SPEED * cornerFactor;
 
     const input = {
-      forward: !this.isBlocked && this.car.speed < AI_CRUISE_SPEED,
+      forward: !this.isBlocked && this.car.speed < targetSpeed,
       backward: this.isBlocked && this.car.speed > 0.6,
       left: angleDiff > 0.08,
       right: angleDiff < -0.08,

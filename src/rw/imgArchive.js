@@ -48,9 +48,13 @@ export class ImgArchive {
   async _loadManifest() {
     if (this.manifest) return;
     try {
-      const mRes = await fetch('/game/models/loose_manifest.json');
-      this.manifest = mRes.ok ? await mRes.json() : {};
-    } catch {
+      const response = await fetch('/game/models/loose_manifest.json');
+      if (!response.ok) {
+        throw new Error(`Failed to load loose asset manifest (${response.status})`);
+      }
+      this.manifest = await response.json();
+    } catch (error) {
+      console.warn('Loose GTA III asset fallback is unavailable:', error);
       this.manifest = {};
     }
   }
@@ -79,12 +83,18 @@ export class ImgArchive {
         const res = await fetch(this.imgUrl, {
           headers: { Range: `bytes=${entry.offset}-${end}` },
         });
-        if (!res.ok && res.status !== 206) {
+        if (res.status === 206) {
+          return res.arrayBuffer();
+        }
+        if (!res.ok) {
           throw new Error(`Range fetch failed for ${entry.name}: ${res.status}`);
         }
-        return res.arrayBuffer();
+        await res.body?.cancel();
       }
-      const url = this.manifest?.[key] || `/game/models/loose/${key}`;
+
+      await this._loadManifest();
+      const url = this.manifest[key];
+      if (!url) return null;
       const looseRes = await fetch(url);
       if (!looseRes.ok) return null;
       return looseRes.arrayBuffer();

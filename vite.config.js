@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 
-const GAME_ROOT = 'D:\\Grand Theft Auto 3 Extreme\\Grand Theft Auto III';
+const GAME_ROOT = fileURLToPath(new URL('./public/game/', import.meta.url));
 
 const MIME_TYPES = {
   '.dat': 'text/plain; charset=utf-8',
@@ -24,10 +25,18 @@ function gta3GameServerPlugin() {
           const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
           const relPath = urlPath.replace(/^\/+/, '').replace(/\//g, '\\');
           const filePath = path.resolve(GAME_ROOT, relPath);
+          const relativePath = path.relative(GAME_ROOT, filePath);
 
-          if (!filePath.startsWith(path.resolve(GAME_ROOT))) {
+          if (relativePath === '..' || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) {
             res.statusCode = 403;
             res.end('Forbidden');
+            return;
+          }
+
+          if (req.method !== 'GET' && req.method !== 'HEAD') {
+            res.statusCode = 405;
+            res.setHeader('Allow', 'GET, HEAD');
+            res.end('Method not allowed');
             return;
           }
 
@@ -44,12 +53,28 @@ function gta3GameServerPlugin() {
           res.setHeader('Accept-Ranges', 'bytes');
 
           const range = req.headers.range;
-          if (range && /^bytes=(\d*)-(\d*)$/.test(range)) {
+          if (range) {
             const match = range.match(/^bytes=(\d*)-(\d*)$/);
-            const start = match[1] !== '' ? parseInt(match[1], 10) : 0;
-            const end = match[2] !== '' ? Math.min(parseInt(match[2], 10), total - 1) : total - 1;
+            if (!match || (!match[1] && !match[2])) {
+              res.statusCode = 416;
+              res.setHeader('Content-Range', `bytes */${total}`);
+              res.end();
+              return;
+            }
 
-            if (start >= total || start > end) {
+            const suffixLength = match[1] === '' ? parseInt(match[2], 10) : 0;
+            const start = match[1] === ''
+              ? Math.max(0, total - suffixLength)
+              : parseInt(match[1], 10);
+            const end = match[1] === '' || match[2] === ''
+              ? total - 1
+              : Math.min(parseInt(match[2], 10), total - 1);
+
+            if (
+              (match[1] === '' && suffixLength === 0) ||
+              start >= total ||
+              start > end
+            ) {
               res.statusCode = 416;
               res.setHeader('Content-Range', `bytes */${total}`);
               res.end();
@@ -59,10 +84,18 @@ function gta3GameServerPlugin() {
             res.statusCode = 206;
             res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
             res.setHeader('Content-Length', end - start + 1);
+            if (req.method === 'HEAD') {
+              res.end();
+              return;
+            }
             fs.createReadStream(filePath, { start, end }).pipe(res);
           } else {
             res.statusCode = 200;
             res.setHeader('Content-Length', total);
+            if (req.method === 'HEAD') {
+              res.end();
+              return;
+            }
             fs.createReadStream(filePath).pipe(res);
           }
         } catch (err) {

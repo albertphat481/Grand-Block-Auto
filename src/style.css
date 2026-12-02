@@ -478,6 +478,98 @@ body {
   color: #f5c344;
 }
 
+.mission-interaction {
+  position: fixed;
+  left: 50%;
+  bottom: 82px;
+  transform: translateX(-50%);
+  z-index: 40;
+  min-width: 260px;
+  text-align: center;
+  padding: 10px 16px;
+  border: 1px solid rgba(242, 193, 78, 0.86);
+  background: rgba(8, 10, 14, 0.88);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-shadow: 1px 1px 0 #000;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+.mission-story {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 8vw 7vh;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.58) 0, transparent 18%, transparent 72%, rgba(0, 0, 0, 0.84) 100%);
+}
+
+.mission-story::before,
+.mission-story::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 10vh;
+  background: #050607;
+}
+
+.mission-story::before { top: 0; }
+.mission-story::after { bottom: 0; }
+
+.mission-story-title,
+.mission-story-speaker,
+.mission-story-line,
+.mission-story-progress {
+  position: relative;
+  z-index: 2;
+  max-width: 960px;
+  text-align: center;
+  text-shadow: 2px 2px 0 #000;
+}
+
+.mission-story-title {
+  margin-bottom: 12px;
+  color: #f2c14e;
+  font-family: 'Anton', sans-serif;
+  font-size: 26px;
+  letter-spacing: 2px;
+}
+
+.mission-story-speaker {
+  color: #7fc7ff;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.mission-story-line {
+  min-height: 54px;
+  color: #fff;
+  font-size: clamp(16px, 2vw, 21px);
+  line-height: 1.45;
+}
+
+.mission-story-progress {
+  margin-top: 8px;
+  color: #b7bec7;
+  font-size: 11px;
+}
+
+.cinematic-bars {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  pointer-events: none;
+}
+
 /* Mobile Touch Controls (strictly hidden on desktop / non-touch devices) */
 #mobile-controls {
   position: fixed;

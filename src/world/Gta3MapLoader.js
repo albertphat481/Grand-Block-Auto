@@ -15,7 +15,18 @@ export class Gta3MapLoader {
     this.worldMaterial = worldMaterial;
     this.assets = new AssetManager('/game');
     this.modelDb = new Map();
+    this.pedModels = [];
     this.iplPaths = [];
+    this.allInstances = [];
+    this.mapBodies = [];
+    this.streamCenter = null;
+    this.pendingStream = null;
+    this.loadingRegion = false;
+    this.roadDimensions = new Map();
+    this.groundCells = new Map();
+    this.groundCellSize = 64;
+    this.streamRadius = 360;
+    this.streamRefreshDistance = 180;
     this.worldRoot = new THREE.Group();
     this.worldRoot.rotation.x = -Math.PI / 2;
     this.scene.add(this.worldRoot);
@@ -27,7 +38,7 @@ export class Gta3MapLoader {
     // Load default.ide (vehicles, peds, generic props)
     try {
       const defIde = await fetchText('/game/DATA/default.ide');
-      parseIde(defIde, this.modelDb);
+      parseIde(defIde, this.modelDb, [], this.pedModels);
     } catch (e) {
       console.warn('Could not load default.ide:', e);
     }
@@ -44,12 +55,19 @@ export class Gta3MapLoader {
       ides.map(async (rel) => {
         try {
           const text = await fetchText(`/game/${rel}`);
-          parseIde(text, this.modelDb);
+          parseIde(text, this.modelDb, [], this.pedModels);
         } catch (e) {
           console.warn(`Failed IDE ${rel}:`, e);
         }
       })
     );
+    this.pedModels = [
+      ...new Map(
+        this.pedModels
+          .filter((entry) => entry.modelName.toLowerCase() !== 'null')
+          .map((entry) => [entry.modelName.toLowerCase(), entry])
+      ).values(),
+    ];
   }
 
   /**
@@ -63,8 +81,7 @@ export class Gta3MapLoader {
     const allInstances = [];
     let portlandCentroid = new THREE.Vector3();
     let portlandCount = 0;
-    let roadYSum = 0;
-    let roadCount = 0;
+    const portlandRoads = [];
 
     await Promise.all(
       this.iplPaths.map(async (rel) => {
@@ -82,8 +99,7 @@ export class Gta3MapLoader {
               portlandCentroid.z += -inst.pos[1];
               portlandCount++;
               if (name.includes('road')) {
-                roadYSum += inst.pos[2];
-                roadCount++;
+                portlandRoads.push(inst);
               }
             }
           }
@@ -93,109 +109,343 @@ export class Gta3MapLoader {
       })
     );
 
-    // Center world around Portland NW roads so real GTA III asphalt sits flush at y = 0
+    // Anchor the player near a real road instead of centering the whole district,
+    // which can place the spawn inside a building.
     if (portlandCount > 0) {
       portlandCentroid.divideScalar(portlandCount);
-      const targetRoadY = roadCount > 0 ? roadYSum / roadCount : portlandCentroid.y;
+      const spawnSource = new THREE.Vector2(
+        portlandCentroid.x,
+        -portlandCentroid.z - 40
+      );
+      const spawnRoad = portlandRoads.reduce((nearest, road) => {
+        if (!nearest) return road;
+        const roadDist = Math.hypot(
+          road.pos[0] - spawnSource.x,
+          road.pos[1] - spawnSource.y
+        );
+        const nearestDist = Math.hypot(
+          nearest.pos[0] - spawnSource.x,
+          nearest.pos[1] - spawnSource.y
+        );
+        return roadDist < nearestDist ? road : nearest;
+      }, null);
+      const anchor = spawnRoad
+        ? spawnRoad.pos
+        : [portlandCentroid.x, -portlandCentroid.z, portlandCentroid.y];
       this.worldRoot.position.set(
-        -portlandCentroid.x,
-        -targetRoadY,
-        -portlandCentroid.z
+        -anchor[0],
+        -anchor[2],
+        anchor[1] + 20
       );
       this.worldRoot.updateMatrixWorld(true);
     }
 
-    // Sort instances by distance from Portland spawn so nearby streets & buildings appear FIRST!
-    const px = portlandCentroid.x;
-    const pz = portlandCentroid.z;
-    allInstances.sort((a, b) => {
-      const da = Math.hypot(a.pos[0] - px, -a.pos[1] - pz);
-      const db = Math.hypot(b.pos[0] - px, -b.pos[1] - pz);
-      return da - db;
-    });
+    this.allInstances = allInstances;
+    for (const inst of this.allInstances) {
+      inst.worldX = inst.pos[0] + this.worldRoot.position.x;
+      inst.worldZ = -inst.pos[1] + this.worldRoot.position.z;
+    }
+    this._buildGroundIndex();
 
-    // Group by modelName so each DFF/TXD is parsed only once
-    const uniqueModels = new Map();
-    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-    const maxUniqueModels = isMobile ? 220 : 520;
-    for (const inst of allInstances) {
-      const k = inst.modelName.toLowerCase();
-      if (!uniqueModels.has(k)) {
-        if (uniqueModels.size >= maxUniqueModels) continue;
-        uniqueModels.set(k, []);
-      }
-      uniqueModels.get(k).push(inst);
+    this.loadingRegion = true;
+    try {
+      await this._loadRegion(0, 20, onProgress);
+    } finally {
+      this.loadingRegion = false;
+      const pending = this.pendingStream;
+      this.pendingStream = null;
+      if (pending) this.updateStreaming(pending.x, pending.z, onProgress);
+    }
+  }
+
+  updateStreaming(x, z, onProgress) {
+    if (!this.allInstances.length) return;
+    if (this.loadingRegion) {
+      this.pendingStream = { x, z };
+      return;
+    }
+    if (
+      this.streamCenter &&
+      Math.hypot(x - this.streamCenter.x, z - this.streamCenter.z) <
+        this.streamRefreshDistance
+    ) {
+      return;
     }
 
-    // Protected clear zones (spawn, parked cars, hospital, Pay 'n' Spray)
+    this.loadingRegion = true;
+    this._loadRegion(x, z, onProgress)
+      .catch((error) => {
+        console.warn('Failed to stream GTA III map region:', error);
+      })
+      .finally(() => {
+        this.loadingRegion = false;
+        const pending = this.pendingStream;
+        this.pendingStream = null;
+        if (pending) this.updateStreaming(pending.x, pending.z, onProgress);
+      });
+  }
+
+  async getPedestrianRoutesNear(x, z, radius = 72, maxRoutes = 24) {
+    const roads = this.allInstances
+      .filter(
+        (inst) =>
+          inst.modelName.toLowerCase().includes('road') &&
+          Math.hypot(inst.worldX - x, inst.worldZ - z) <= radius
+      )
+      .sort(
+        (a, b) =>
+          Math.hypot(a.worldX - x, a.worldZ - z) -
+          Math.hypot(b.worldX - x, b.worldZ - z)
+      );
+    const routes = [];
+
+    for (const road of roads) {
+      const key = road.modelName.toLowerCase();
+      let dimensionsPromise = this.roadDimensions.get(key);
+      if (!dimensionsPromise) {
+        dimensionsPromise = this.assets.getDff(road.modelName).then((dff) => {
+          if (!dff) return null;
+          const min = new THREE.Vector2(Infinity, Infinity);
+          const max = new THREE.Vector2(-Infinity, -Infinity);
+          for (const geometry of dff.geometries) {
+            const positions = geometry.positions;
+            if (!positions) continue;
+            for (let i = 0; i < positions.length; i += 3) {
+              min.x = Math.min(min.x, positions[i]);
+              min.y = Math.min(min.y, positions[i + 1]);
+              max.x = Math.max(max.x, positions[i]);
+              max.y = Math.max(max.y, positions[i + 1]);
+            }
+          }
+          if (!Number.isFinite(min.x) || !Number.isFinite(min.y)) return null;
+          return { width: max.x - min.x, length: max.y - min.y };
+        });
+        this.roadDimensions.set(key, dimensionsPromise);
+      }
+
+      const dimensions = await dimensionsPromise;
+      if (!dimensions) continue;
+
+      const alongX = dimensions.width > dimensions.length;
+      const localAxis = new THREE.Vector3(alongX ? 1 : 0, alongX ? 0 : 1, 0);
+      const rotation = new THREE.Quaternion(...road.quat);
+      localAxis.applyQuaternion(rotation);
+      const forward = new THREE.Vector2(localAxis.x, -localAxis.y).normalize();
+      if (forward.lengthSq() < 0.5) continue;
+
+      const halfLength = Math.max(
+        3,
+        Math.min(12, (alongX ? dimensions.width : dimensions.length) / 2 - 1)
+      );
+      const sidewalkOffset = (alongX ? dimensions.length : dimensions.width) / 2 + 2.5;
+      const side = new THREE.Vector2(-forward.y, forward.x);
+      const center = new THREE.Vector2(road.worldX, road.worldZ);
+      const sidewalkHeight = road.pos[2] + this.worldRoot.position.y + 0.16;
+
+      for (const direction of [-1, 1]) {
+        const sidewalk = center.clone().addScaledVector(side, sidewalkOffset * direction);
+        const start = sidewalk.clone().addScaledVector(forward, -halfLength);
+        const end = sidewalk.clone().addScaledVector(forward, halfLength);
+        start.height = sidewalkHeight;
+        end.height = sidewalkHeight;
+        if (
+          Math.hypot(start.x - x, start.y - z) > radius ||
+          Math.hypot(end.x - x, end.y - z) > radius
+        ) {
+          continue;
+        }
+
+        routes.push([start, end]);
+        if (routes.length >= maxRoutes) return routes;
+      }
+    }
+
+    return routes;
+  }
+
+  _buildGroundIndex() {
+    this.groundCells.clear();
+    for (const inst of this.allInstances) {
+      const name = inst.modelName.toLowerCase();
+      if (!/(road|land|ground|sidewalk|pavement|walkway)/.test(name)) continue;
+      const cellX = Math.floor(inst.worldX / this.groundCellSize);
+      const cellZ = Math.floor(inst.worldZ / this.groundCellSize);
+      const key = `${cellX},${cellZ}`;
+      if (!this.groundCells.has(key)) this.groundCells.set(key, []);
+      this.groundCells.get(key).push({
+        x: inst.worldX,
+        z: inst.worldZ,
+        y: inst.pos[2] + this.worldRoot.position.y,
+      });
+    }
+  }
+
+  getGroundHeightAt(x, z, maxDistance = 36) {
+    const cellX = Math.floor(x / this.groundCellSize);
+    const cellZ = Math.floor(z / this.groundCellSize);
+    const cellRadius = Math.ceil(maxDistance / this.groundCellSize);
+    let nearest = null;
+    let nearestDistance = maxDistance;
+
+    for (let dx = -cellRadius; dx <= cellRadius; dx++) {
+      for (let dz = -cellRadius; dz <= cellRadius; dz++) {
+        const cell = this.groundCells.get(`${cellX + dx},${cellZ + dz}`);
+        if (!cell) continue;
+        for (const ground of cell) {
+          const distance = Math.hypot(ground.x - x, ground.z - z);
+          if (distance < nearestDistance) {
+            nearest = ground;
+            nearestDistance = distance;
+          }
+        }
+      }
+    }
+
+    return nearest ? { height: nearest.y, distance: nearestDistance } : null;
+  }
+
+  async _loadRegion(centerX, centerZ, onProgress) {
+    const regionInstances = this.allInstances.filter(
+      (inst) => Math.hypot(inst.worldX - centerX, inst.worldZ - centerZ) <= this.streamRadius
+    );
+    const uniqueModels = new Map();
+    for (const inst of regionInstances) {
+      const key = inst.modelName.toLowerCase();
+      if (!uniqueModels.has(key)) uniqueModels.set(key, []);
+      uniqueModels.get(key).push(inst);
+    }
+
+    const nextRoot = new THREE.Group();
+    nextRoot.rotation.x = -Math.PI / 2;
+    nextRoot.position.copy(this.worldRoot.position);
+    const nextBodies = [];
+    const box = new THREE.Box3();
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
     const protectedZones = [
-      new THREE.Box3(new THREE.Vector3(-22, -5, 4), new THREE.Vector3(22, 30, 34)),
       new THREE.Box3(new THREE.Vector3(-56, -5, -33), new THREE.Vector3(-36, 30, -13)),
       new THREE.Box3(new THREE.Vector3(30, -5, -6), new THREE.Vector3(52, 30, 18)),
     ];
 
-    let done = 0;
-    const total = uniqueModels.size;
-    const box = new THREE.Box3();
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
+    try {
+      let done = 0;
+      const total = uniqueModels.size;
+      for (const [key, instList] of uniqueModels) {
+        const entry = this.modelDb.get(key);
+        done++;
+        if (done % 10 === 0 || done === total) {
+          const pct = total ? Math.round((done / total) * 100) : 100;
+          onProgress?.(`LIBERTY CITY ${pct}% (${done}/${total})`, done);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
 
-    for (const [key, instList] of uniqueModels) {
-      const entry = this.modelDb.get(key);
-      done++;
-      if (done % 10 === 0 || done === total) {
-        const pct = Math.round((done / total) * 100);
-        onProgress?.(`LIBERTY CITY ${pct}% (${done}/${total})`, done);
-        await new Promise((r) => setTimeout(r, 0));
-      }
+        if (!entry) continue;
+        const template = await this.assets.buildModel(entry.modelName, entry.txdName, {
+          subdivision: 0,
+          useNormalMaps: true,
+          isVehicle: false,
+          castShadow: false,
+          receiveShadow: false,
+        });
+        if (!template) continue;
 
-      const template = await this.assets.buildModel(entry.modelName, entry.txdName, {
-        subdivision: 0,
-        useNormalMaps: false, // Keep fast & low RAM on mobile/iPhone
-        isVehicle: false,
-        castShadow: false,
-        receiveShadow: true,
-      });
-      if (!template) continue;
+        const isWater = key.includes('sea') || key.includes('water');
+        const isGround =
+          key.includes('road') ||
+          key.includes('land') ||
+          key.includes('ground') ||
+          key.includes('sidewalk') ||
+          key.includes('pavement') ||
+          key.includes('walkway');
 
-      const isGround =
-        key.includes('road') ||
-        key.includes('land') ||
-        key.includes('ground') ||
-        key.includes('sea') ||
-        key.includes('water');
+        for (const inst of instList) {
+          const clone = template.clone();
+          clone.position.set(inst.pos[0], inst.pos[1], inst.pos[2]);
+          clone.scale.set(inst.scale[0], inst.scale[1], inst.scale[2]);
+          clone.quaternion.set(inst.quat[0], inst.quat[1], inst.quat[2], inst.quat[3]);
+          nextRoot.add(clone);
 
-      for (const inst of instList) {
-        const clone = template.clone();
-        clone.position.set(inst.pos[0], inst.pos[1], inst.pos[2]);
-        clone.scale.set(inst.scale[0], inst.scale[1], inst.scale[2]);
-        clone.quaternion.set(inst.quat[0], inst.quat[1], inst.quat[2], inst.quat[3]);
-        this.worldRoot.add(clone);
+          if (isWater) continue;
 
-        if (!isGround) {
           box.setFromObject(clone);
           box.getSize(size);
           box.getCenter(center);
 
-          const overlapsProtected = protectedZones.some((z) => z.intersectsBox(box));
-          if (
+          const overlapsProtected = protectedZones.some((zone) => zone.intersectsBox(box));
+          if (isGround) {
+            if (
+              !overlapsProtected &&
+              size.y <= 2.5 &&
+              size.x >= 1 &&
+              size.z >= 1 &&
+              size.x <= 250 &&
+              size.z <= 250
+            ) {
+              const body = new CANNON.Body({
+                mass: 0,
+                material: this.worldMaterial,
+              });
+              body.addShape(
+                new CANNON.Box(
+                  new CANNON.Vec3(size.x / 2, Math.max(size.y, 0.2) / 2, size.z / 2)
+                )
+              );
+              body.position.set(
+                center.x,
+                box.max.y - Math.max(size.y, 0.2) / 2,
+                center.z
+              );
+              this.world.addBody(body);
+              nextBodies.push(body);
+            }
+          } else if (
             !overlapsProtected &&
             size.y >= 2.2 &&
             size.x <= 65 &&
             size.z <= 65
           ) {
-            const bBody = new CANNON.Body({
+            const body = new CANNON.Body({
               mass: 0,
               material: this.worldMaterial,
             });
-            bBody.addShape(
+            body.addShape(
               new CANNON.Box(new CANNON.Vec3(size.x / 2, size.y / 2, size.z / 2))
             );
-            bBody.position.set(center.x, center.y, center.z);
-            this.world.addBody(bBody);
+            body.position.set(center.x, center.y, center.z);
+            this.world.addBody(body);
+            nextBodies.push(body);
           }
         }
       }
+
+      this.scene.add(nextRoot);
+      const oldRoot = this.worldRoot;
+      this.scene.remove(oldRoot);
+      this._disposeGroup(oldRoot);
+      for (const body of this.mapBodies) this.world.removeBody(body);
+      this.mapBodies = nextBodies;
+      this.worldRoot = nextRoot;
+      this.streamCenter = { x: centerX, z: centerZ };
+    } catch (error) {
+      for (const body of nextBodies) this.world.removeBody(body);
+      this._disposeGroup(nextRoot);
+      throw error;
     }
+  }
+
+  _disposeGroup(group) {
+    const geometries = new Set();
+    const materials = new Set();
+    group.traverse((object) => {
+      if (!object.isMesh) return;
+      if (object.geometry) geometries.add(object.geometry);
+      for (const material of Array.isArray(object.material)
+        ? object.material
+        : [object.material]) {
+        if (material) materials.add(material);
+      }
+    });
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
   }
 }
