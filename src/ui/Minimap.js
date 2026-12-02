@@ -1,7 +1,3 @@
-const BLOCK_CENTERS = [-138, -92, -46, 0, 46, 92, 138];
-const BLOCK_SIZE = 32;
-const CITY_EXTENT = 168;
-
 export class Minimap {
   /**
    * @param {HTMLCanvasElement} canvas
@@ -9,95 +5,84 @@ export class Minimap {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    this.scale = 1.25; // pixels per meter
+    this.scale = 1.25;
+    this.roads = [];
+    this.roadBounds = null;
+  }
+
+  setRoads(roads) {
+    this.roads = roads;
+    this.roadBounds = roads.reduce(
+      (bounds, road) => ({
+        minX: Math.min(bounds.minX, road.minX),
+        maxX: Math.max(bounds.maxX, road.maxX),
+        minZ: Math.min(bounds.minZ, road.minZ),
+        maxZ: Math.max(bounds.maxZ, road.maxZ),
+      }),
+      {
+        minX: Infinity,
+        maxX: -Infinity,
+        minZ: Infinity,
+        maxZ: -Infinity,
+      }
+    );
+    if (roads.length === 0) this.roadBounds = null;
   }
 
   /**
-   * Renders the rotating circular radar centered on the player/vehicle.
+   * Renders the rotating radar centered on the current player or vehicle.
    * @param {number} centerX
    * @param {number} centerZ
-   * @param {number} yaw cameraYaw (0 = looking -Z / North)
-   * @param {Array<{x: number, z: number, color: string}>} vehicleBlips
+   * @param {number} yaw
+   * @param {Array<{x: number, z: number, color: string}>} blips
    */
-  render(centerX, centerZ, yaw, vehicleBlips) {
+  render(centerX, centerZ, yaw, blips) {
     const ctx = this.ctx;
-    const w = this.canvas.width;
-    const h = this.canvas.height;
-    const cx = w / 2;
-    const cy = h / 2;
-    const radius = cx - 2;
+    const width = this.canvas.width;
+    const height = this.canvas.height;
+    const centerCanvasX = width / 2;
+    const centerCanvasY = height / 2;
+    const radius = Math.min(centerCanvasX, centerCanvasY) - 2;
+    const worldRadius = radius / this.scale;
 
-    ctx.clearRect(0, 0, w, h);
-
+    ctx.clearRect(0, 0, width, height);
     ctx.save();
-    // Clip to circular radar
     ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.arc(centerCanvasX, centerCanvasY, radius, 0, Math.PI * 2);
     ctx.clip();
+    ctx.fillStyle = '#14212b';
+    ctx.fillRect(0, 0, width, height);
 
-    // Road background
-    ctx.fillStyle = '#181c22';
-    ctx.fillRect(0, 0, w, h);
-
-    // Transform to player-centered & rotated coordinates
-    ctx.translate(cx, cy);
+    ctx.translate(centerCanvasX, centerCanvasY);
     ctx.rotate(yaw);
     ctx.scale(this.scale, this.scale);
     ctx.translate(-centerX, -centerZ);
 
-    // Outer city boundary
-    ctx.strokeStyle = '#30363f';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(
-      -CITY_EXTENT,
-      -CITY_EXTENT,
-      CITY_EXTENT * 2,
-      CITY_EXTENT * 2
+    this._drawRoads(
+      ctx,
+      centerX - worldRadius,
+      centerX + worldRadius,
+      centerZ - worldRadius,
+      centerZ + worldRadius
     );
-
-    // 3x3 City blocks
-    ctx.fillStyle = '#3a414a';
-    for (const bx of BLOCK_CENTERS) {
-      for (const bz of BLOCK_CENTERS) {
-        ctx.fillRect(
-          bx - BLOCK_SIZE / 2,
-          bz - BLOCK_SIZE / 2,
-          BLOCK_SIZE,
-          BLOCK_SIZE
-        );
-      }
-    }
-
-    // Vehicle blips
-    for (const blip of vehicleBlips) {
-      ctx.fillStyle = blip.color;
-      ctx.beginPath();
-      ctx.arc(blip.x, blip.z, 2.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#0b0d10';
-      ctx.lineWidth = 0.7;
-      ctx.stroke();
-    }
-
+    this._drawBlips(ctx, blips, 2.3 / this.scale);
     ctx.restore();
 
-    // North ("N") marker on the rotating outer rim
-    const nDist = radius - 10;
-    const nx = cx + Math.sin(yaw) * nDist;
-    const ny = cy - Math.cos(yaw) * nDist;
+    const northDistance = radius - 10;
+    const northX = centerCanvasX + Math.sin(yaw) * northDistance;
+    const northY = centerCanvasY - Math.cos(yaw) * northDistance;
     ctx.fillStyle = '#0b0d10';
     ctx.beginPath();
-    ctx.arc(nx, ny, 7, 0, Math.PI * 2);
+    ctx.arc(northX, northY, 7, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#e8ecef';
     ctx.font = 'bold 10px "Anton", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('N', nx, ny + 0.5);
+    ctx.fillText('N', northX, northY + 0.5);
 
-    // Player arrow at center (always pointing up)
     ctx.save();
-    ctx.translate(cx, cy);
+    ctx.translate(centerCanvasX, centerCanvasY);
     ctx.fillStyle = '#f2f4f7';
     ctx.strokeStyle = '#0b0d10';
     ctx.lineWidth = 1.5;
@@ -110,5 +95,87 @@ export class Minimap {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+  }
+
+  /**
+   * Renders the whole streamed Liberty City road network in a fixed north-up view.
+   * @param {number} playerX
+   * @param {number} playerZ
+   * @param {number} playerYaw
+   * @param {Array<{x: number, z: number, color: string}>} blips
+   */
+  renderWorldMap(playerX, playerZ, playerYaw, blips) {
+    const ctx = this.ctx;
+    const width = this.canvas.width;
+    const height = this.canvas.height;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#14212b';
+    ctx.fillRect(0, 0, width, height);
+
+    if (!this.roadBounds) return;
+
+    const worldWidth = Math.max(1, this.roadBounds.maxX - this.roadBounds.minX);
+    const worldHeight = Math.max(1, this.roadBounds.maxZ - this.roadBounds.minZ);
+    const scale = Math.min((width - 40) / worldWidth, (height - 40) / worldHeight);
+    const centerX = (this.roadBounds.minX + this.roadBounds.maxX) / 2;
+    const centerZ = (this.roadBounds.minZ + this.roadBounds.maxZ) / 2;
+
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(scale, scale);
+    ctx.translate(-centerX, -centerZ);
+    this._drawRoads(ctx);
+    this._drawBlips(ctx, blips, 5 / scale);
+
+    ctx.save();
+    ctx.translate(playerX, playerZ);
+    ctx.rotate(playerYaw);
+    ctx.fillStyle = '#f2f4f7';
+    ctx.strokeStyle = '#0b0d10';
+    ctx.lineWidth = 1.5 / scale;
+    ctx.beginPath();
+    ctx.moveTo(0, -9 / scale);
+    ctx.lineTo(6 / scale, 7 / scale);
+    ctx.lineTo(0, 3 / scale);
+    ctx.lineTo(-6 / scale, 7 / scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  _drawRoads(ctx, minX = -Infinity, maxX = Infinity, minZ = -Infinity, maxZ = Infinity) {
+    ctx.fillStyle = '#5c6872';
+    for (const road of this.roads) {
+      if (
+        road.maxX < minX ||
+        road.minX > maxX ||
+        road.maxZ < minZ ||
+        road.minZ > maxZ
+      ) {
+        continue;
+      }
+
+      const points = road.points;
+      ctx.beginPath();
+      ctx.moveTo(points[0], points[1]);
+      ctx.lineTo(points[2], points[3]);
+      ctx.lineTo(points[4], points[5]);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  _drawBlips(ctx, blips, radius) {
+    for (const blip of blips) {
+      ctx.fillStyle = blip.color;
+      ctx.beginPath();
+      ctx.arc(blip.x, blip.z, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0b0d10';
+      ctx.lineWidth = radius * 0.3;
+      ctx.stroke();
+    }
   }
 }

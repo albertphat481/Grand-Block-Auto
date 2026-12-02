@@ -7,7 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { CityBuilder, CITY_GRID_STEP } from './world/CityBuilder.js';
 import { PlayerController } from './player/PlayerController.js';
-import { Car } from './vehicles/Car.js';
+import { Car, MAX_VEHICLE_SPEED_KMH } from './vehicles/Car.js';
 import { AICar, createRoadLoop } from './vehicles/AICar.js';
 import { NPC } from './world/NPC.js';
 import { StreetServices } from './world/StreetServices.js';
@@ -64,12 +64,43 @@ const helpToggle = document.getElementById('help-toggle');
 const helpPopover = document.getElementById('help-popover');
 const wantedStarEls = Array.from(document.querySelectorAll('#wanted-stars .star'));
 const minimap = new Minimap(document.getElementById('minimap-canvas'));
+const worldMap = new Minimap(document.getElementById('world-map-canvas'));
+const mapToggle = document.getElementById('map-toggle');
+const mapDialog = document.getElementById('world-map-dialog');
+const mapClose = document.getElementById('map-close');
 const soundEngine = new SoundEngine();
+let worldMapOpen = false;
+let nextWorldMapRender = 0;
+
+speedometerHud.title = `Speed limit: ${MAX_VEHICLE_SPEED_KMH} km/h`;
+speedometerHud.setAttribute(
+  'aria-label',
+  `Vehicle speed, maximum ${MAX_VEHICLE_SPEED_KMH} kilometres per hour`
+);
+
+function setWorldMapOpen(open) {
+  worldMapOpen = open;
+  mapDialog.classList.toggle('hidden', !open);
+  mapDialog.setAttribute('aria-hidden', String(!open));
+  mapToggle.setAttribute('aria-expanded', String(open));
+  if (open) mapClose.focus();
+  else mapToggle.focus();
+}
 
 helpToggle.addEventListener('click', (e) => {
   e.stopPropagation();
   helpPopover.classList.toggle('hidden');
   helpToggle.blur();
+});
+mapToggle.addEventListener('click', () => setWorldMapOpen(true));
+mapClose.addEventListener('click', () => setWorldMapOpen(false));
+mapDialog.addEventListener('click', (event) => {
+  if (event.target === mapDialog) setWorldMapOpen(false);
+});
+mapDialog.addEventListener('keydown', (event) => {
+  if (event.key !== 'Tab') return;
+  event.preventDefault();
+  mapClose.focus();
 });
 
 // 1. Scene & Twilight/Dusk GTA III Atmosphere
@@ -502,6 +533,9 @@ const reportMapProgress = (message) => {
     ]);
 
     await gta3Loader.loadAllMaps(reportMapProgress);
+    const mapRoads = gta3Loader.getMinimapRoads();
+    minimap.setRoads(mapRoads);
+    worldMap.setRoads(mapRoads);
     const hospital = gta3Loader.allInstances.find(
       (inst) => inst.modelName.toLowerCase() === 'com_hospital'
     );
@@ -957,6 +991,12 @@ let activeVehicle = null;
 const ENTER_RADIUS = 3.0;
 const EXIT_MAX_SPEED = 4.0;
 
+soundEngine.onRadioError = (stationName) => {
+  if (activeVehicle) {
+    radioHud.textContent = `${stationName} — KHÔNG THỂ PHÁT`;
+  }
+};
+
 function findNearestCar() {
   let nearest = null;
   let minDist = Infinity;
@@ -1148,6 +1188,16 @@ const mobileControls = new MobileControls(player, renderer.domElement, {
 });
 window.addEventListener('keydown', (e) => {
   soundEngine.unlock();
+  if (e.code === 'Escape' && worldMapOpen) {
+    e.preventDefault();
+    setWorldMapOpen(false);
+    return;
+  }
+  if (e.code === 'KeyM' && !e.repeat) {
+    e.preventDefault();
+    setWorldMapOpen(!worldMapOpen);
+    return;
+  }
   if (e.code === 'KeyH') hornPressed = true;
   if (e.code === 'Digit1') selectWeapon('fist');
   if (e.code === 'Digit2') selectWeapon('pistol');
@@ -1606,6 +1656,15 @@ function animate() {
         },
   ];
   minimap.render(focusPos.x, focusPos.z, player.cameraYaw, blips);
+  if (worldMapOpen && clock.elapsedTime >= nextWorldMapRender) {
+    worldMap.renderWorldMap(
+      focusPos.x,
+      focusPos.z,
+      player.cameraYaw,
+      blips
+    );
+    nextWorldMapRender = clock.elapsedTime + 0.15;
+  }
 
   // Explosion screen shake
   if (shakeTimer > 0) {

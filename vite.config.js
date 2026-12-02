@@ -3,7 +3,14 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'node:url';
 
-const GAME_ROOT = fileURLToPath(new URL('./public/game/', import.meta.url));
+const localGameRoot = process.env.GTA3_LOCAL_GAME_ROOT;
+const GAME_ROOT = localGameRoot
+  ? path.resolve(localGameRoot)
+  : fileURLToPath(new URL('./public/game/', import.meta.url));
+
+if (localGameRoot && (!fs.existsSync(GAME_ROOT) || !fs.statSync(GAME_ROOT).isDirectory())) {
+  throw new Error(`GTA3_LOCAL_GAME_ROOT is not a directory: ${GAME_ROOT}`);
+}
 
 const MIME_TYPES = {
   '.dat': 'text/plain; charset=utf-8',
@@ -14,15 +21,72 @@ const MIME_TYPES = {
   '.img': 'application/octet-stream',
   '.txd': 'application/octet-stream',
   '.dff': 'application/octet-stream',
+  '.json': 'application/json; charset=utf-8',
 };
+
+function createLooseAssetManifest() {
+  const modelsRoot = path.join(GAME_ROOT, 'models');
+  const files = [];
+  const visitDirectory = (directory) => {
+    const entries = fs.readdirSync(directory, { withFileTypes: true })
+      .sort((left, right) => left.name.localeCompare(right.name));
+
+    for (const entry of entries) {
+      const filePath = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        visitDirectory(filePath);
+      } else if (/\.(dff|txd)$/i.test(entry.name)) {
+        files.push(filePath);
+      }
+    }
+  };
+
+  if (fs.existsSync(modelsRoot)) visitDirectory(modelsRoot);
+
+  const manifest = {};
+  for (const filePath of files) {
+    const key = path.basename(filePath).toLowerCase();
+    if (manifest[key]) continue;
+
+    const relativePath = path.relative(GAME_ROOT, filePath).split(path.sep).join('/');
+    manifest[key] = encodeURI(`/game/${relativePath}`);
+  }
+  return manifest;
+}
 
 function gta3GameServerPlugin() {
   return {
     name: 'gta3-game-server',
     configureServer(server) {
+      let looseAssetManifest;
       server.middlewares.use('/game', (req, res, next) => {
         try {
           const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+          if (
+            localGameRoot &&
+            req.method !== 'HEAD' &&
+            req.method !== 'GET'
+          ) {
+            res.statusCode = 405;
+            res.setHeader('Allow', 'GET, HEAD');
+            res.end('Method not allowed');
+            return;
+          }
+
+          if (localGameRoot && urlPath.toLowerCase() === '/models/loose_manifest.json') {
+            looseAssetManifest ||= createLooseAssetManifest();
+            const body = JSON.stringify(looseAssetManifest);
+            res.statusCode = 200;
+            res.setHeader('Content-Type', MIME_TYPES['.json']);
+            res.setHeader('Content-Length', Buffer.byteLength(body));
+            if (req.method === 'HEAD') {
+              res.end();
+              return;
+            }
+            res.end(body);
+            return;
+          }
+
           const relPath = urlPath.replace(/^\/+/, '').replace(/\//g, '\\');
           const filePath = path.resolve(GAME_ROOT, relPath);
           const relativePath = path.relative(GAME_ROOT, filePath);

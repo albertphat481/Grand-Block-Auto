@@ -34,6 +34,231 @@ test('rejects an initial map region without nearby playable ground', async () =>
   );
 });
 
+test('preserves the active map when a streamed region has no ground collision', async () => {
+  const scene = new THREE.Scene();
+  const world = {
+    addBody() {},
+    removeBody() {},
+  };
+  const loader = new Gta3MapLoader(scene, world, new CANNON.Material());
+  const activeRoot = loader.worldRoot;
+  activeRoot.add(new THREE.Object3D());
+  loader.streamCenter = { x: 0, z: 20 };
+  loader.allInstances = [
+    {
+      modelName: 'road_missing',
+      worldX: 200,
+      worldZ: 20,
+      pos: [200, 0, 0],
+      scale: [1, 1, 1],
+      quat: [0, 0, 0, 1],
+    },
+  ];
+  loader.modelDb.set('road_missing', {
+    modelName: 'road_missing',
+    txdName: 'generic',
+  });
+  loader._buildGroundIndex();
+  loader.assets.getDff = async () => null;
+  loader.assets.getTxd = async () => new Map();
+  loader.assets.buildModel = async () => null;
+
+  await assert.rejects(
+    loader._loadRegion(200, 20),
+    /No playable ground collision/
+  );
+  assert.equal(loader.worldRoot, activeRoot);
+  assert.deepEqual(loader.streamCenter, { x: 0, z: 20 });
+  assert.ok(scene.children.includes(activeRoot));
+});
+
+test('builds map roads from the same transformed COL triangles as collision', () => {
+  const loader = new Gta3MapLoader(
+    new THREE.Scene(),
+    {},
+    new CANNON.Material()
+  );
+  loader.worldRoot.position.set(12, 2, 20);
+  loader.allInstances = [
+    {
+      modelName: 'road_tile',
+      pos: [0, 0, 0],
+      scale: [1, 1, 1],
+      quat: [0, 0, 0, 1],
+    },
+  ];
+  loader.collisionModels.set('road_tile', {
+    vertices: new Float32Array([
+      -5, -5, 0,
+      5, -5, 0,
+      0, 5, 0,
+    ]),
+    faces: [0, 1, 2],
+    boxes: [],
+    spheres: [],
+  });
+
+  const roads = loader.getMinimapRoads();
+
+  assert.equal(roads.length, 1);
+  assert.ok(Math.abs(roads[0].minX - 6.4) < 1e-5);
+  assert.ok(Math.abs(roads[0].maxX - 17.6) < 1e-5);
+  assert.ok(Math.abs(roads[0].minZ - 14.4) < 1e-5);
+  assert.ok(Math.abs(roads[0].maxZ - 25.6) < 1e-5);
+});
+
+test('uses COL collision triangles when the render mesh is too small', async () => {
+  const scene = new THREE.Scene();
+  const world = new CANNON.World({
+    gravity: new CANNON.Vec3(0, -20, 0),
+  });
+  const loader = new Gta3MapLoader(scene, world, new CANNON.Material());
+  loader.worldRoot.position.z = 20;
+  loader.worldRoot.updateMatrixWorld(true);
+  loader.allInstances = [
+    {
+      modelName: 'road_tile',
+      worldX: 0,
+      worldZ: 20,
+      pos: [0, 0, 0],
+      scale: [1, 1, 1],
+      quat: [0, 0, 0, 1],
+    },
+  ];
+  loader.modelDb.set('road_tile', {
+    modelName: 'road_tile',
+    txdName: 'generic',
+  });
+  const collisionModel = {
+    vertices: new Float32Array([
+      0, 0, 0,
+      20, 0, 0,
+      20, 20, 0,
+      0, 20, 0,
+    ]),
+    faces: [0, 1, 2, 0, 2, 3],
+    boxes: [{ min: [30, 0, -1], max: [40, 10, 1] }],
+  };
+  loader.collisionModels.set('road_tile', collisionModel);
+  loader._buildGroundIndex();
+  loader.assets.getDff = async () => ({});
+  loader.assets.getTxd = async () => new Map();
+  loader.assets.buildModel = async () =>
+    new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.5, 0.25),
+      new THREE.MeshBasicMaterial()
+    );
+
+  await loader._loadRegion(0, 20);
+  const onCollisionMesh = new CANNON.Body({ mass: 1 });
+  onCollisionMesh.addShape(new CANNON.Sphere(0.3));
+  onCollisionMesh.position.set(8, 2, 12);
+  world.addBody(onCollisionMesh);
+
+  const beyondCollisionMesh = new CANNON.Body({ mass: 1 });
+  beyondCollisionMesh.addShape(new CANNON.Sphere(0.3));
+  beyondCollisionMesh.position.set(60, 2, 12);
+  world.addBody(beyondCollisionMesh);
+
+  const onCollisionBox = new CANNON.Body({ mass: 1 });
+  onCollisionBox.addShape(new CANNON.Sphere(0.3));
+  onCollisionBox.position.set(40, 3, 12);
+  world.addBody(onCollisionBox);
+
+  for (let i = 0; i < 90; i++) world.step(1 / 60);
+
+  assert.equal(collisionModel.vertices.length, 12);
+  assert.ok(
+    onCollisionMesh.position.y > 0.25,
+    `sphere over the COL surface should be supported outside the small render mesh (y=${onCollisionMesh.position.y})`
+  );
+  assert.ok(
+    onCollisionBox.position.y > 1.25,
+    'sphere over a COL box surface should be supported'
+  );
+  assert.ok(
+    beyondCollisionMesh.position.y < -2,
+    'sphere beyond the COL surface should fall'
+  );
+});
+
+test('uses the traffic light COL box instead of a road-blocking render AABB', async () => {
+  const scene = new THREE.Scene();
+  const world = new CANNON.World({
+    gravity: new CANNON.Vec3(0, -20, 0),
+  });
+  const loader = new Gta3MapLoader(scene, world, new CANNON.Material());
+  loader.worldRoot.position.z = 20;
+  loader.allInstances = [
+    {
+      modelName: 'road_segment',
+      worldX: 0,
+      worldZ: 20,
+      pos: [0, 0, 0],
+      scale: [1, 1, 1],
+      quat: [0, 0, 0, 1],
+    },
+    {
+      modelName: 'trafficlight1',
+      worldX: 3.12,
+      worldZ: 17.65,
+      pos: [3.12 / loader.mapScale, (20 - 17.65) / loader.mapScale, 3.44],
+      scale: [1, 1, 1],
+      quat: [0, 0, 0, 1],
+    },
+  ];
+  loader.modelDb.set('road_segment', {
+    modelName: 'road_segment',
+    txdName: 'generic',
+  });
+  loader.modelDb.set('trafficlight1', {
+    modelName: 'trafficlight1',
+    txdName: 'generic',
+  });
+  loader.collisionModels.set('trafficlight1', {
+    vertices: new Float32Array(),
+    faces: [],
+    boxes: [
+      {
+        min: [2.78, -0.02, -3.27],
+        max: [3.07, 0.31, 0.497],
+      },
+    ],
+    spheres: [],
+  });
+  loader._buildGroundIndex();
+  loader.assets.getDff = async () => ({});
+  loader.assets.getTxd = async () => new Map();
+  loader.assets.buildModel = async (modelName) =>
+    new THREE.Mesh(
+      modelName === 'trafficlight1'
+        ? new THREE.BoxGeometry(12, 0.3, 4)
+        : new THREE.BoxGeometry(20, 40, 0.2),
+      new THREE.MeshBasicMaterial()
+    );
+
+  await loader._loadRegion(0, 20);
+  const ground = new CANNON.Body({ mass: 0 });
+  ground.addShape(new CANNON.Box(new CANNON.Vec3(50, 0.1, 50)));
+  ground.position.set(0, 0, 20);
+  world.addBody(ground);
+  const player = new CANNON.Body({ mass: 1 });
+  player.addShape(new CANNON.Box(new CANNON.Vec3(0.3, 0.9, 0.3)));
+  player.position.set(0, 1, 20);
+  world.addBody(player);
+
+  for (let i = 0; i < 60; i++) {
+    player.velocity.z = -6;
+    world.step(1 / 60);
+  }
+
+  assert.ok(
+    player.position.z < 16,
+    `player should pass the overhead signal (z=${player.position.z})`
+  );
+  assert.ok(player.position.y > 0.8, 'road collision should keep the player grounded');
+});
+
 test('uses actual land triangles instead of a rectangular land collision box', async () => {
   const scene = new THREE.Scene();
   const world = new CANNON.World({

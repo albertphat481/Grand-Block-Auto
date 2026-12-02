@@ -1,6 +1,8 @@
 /**
  * Web Audio engine for vehicle effects and streamed GTA III pedestrian voice samples.
  */
+import { MAX_VEHICLE_SPEED } from '../vehicles/Car.js';
+
 const GTA3_VOICE_RANGES = {
   chat: {
     male: [
@@ -61,20 +63,21 @@ export class SoundEngine {
     this.isHornActive = false;
 
     this.radioStations = [
-      { name: 'HEAD RADIO', url: '/audio/head_radio.wav' },
+      { name: 'HEAD RADIO', url: '/game/audio/HEAD.wav' },
       { name: 'DOUBLE CLEF FM', url: '/game/audio/CLASS.wav' },
       { name: 'K-JAH', url: '/game/audio/KJAH.wav' },
-      { name: 'RISE FM', url: '/audio/rise_fm.wav' },
-      { name: 'LIPS 106', url: '/audio/lips_106.wav' },
+      { name: 'RISE FM', url: '/game/audio/RISE.wav' },
+      { name: 'LIPS 106', url: '/game/audio/LIPS.wav' },
       { name: 'GAME FM', url: '/game/audio/GAME.wav' },
-      { name: 'MSX FM', url: '/audio/msx_fm.wav' },
-      { name: 'FLASHBACK FM', url: '/audio/flashback_fm.wav' },
+      { name: 'MSX FM', url: '/game/audio/MSX.wav' },
+      { name: 'FLASHBACK FM', url: '/game/audio/FLASH.wav' },
       { name: 'CHATTERBOX FM', url: '/game/audio/CHAT.wav' },
       { name: 'RADIO OFF', url: null },
     ];
     this.radioIndex = 0;
     this.radioAudio = null;
     this.radioPlaying = false;
+    this.onRadioError = null;
     this.miscomAudio = new Audio('/audio/miscom.wav');
     this.miscomAudio.volume = 0.65;
 
@@ -178,7 +181,7 @@ export class SoundEngine {
       return;
     }
 
-    const norm = Math.min(1, speed / 26);
+    const norm = Math.min(1, speed / MAX_VEHICLE_SPEED);
     const baseFreq = 46 + norm * 88;
     this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.05);
     this.engineOsc2.frequency.setTargetAtTime(baseFreq * 2.02, now, 0.05);
@@ -267,13 +270,25 @@ export class SoundEngine {
       this.radioPlaying = false;
       return;
     }
-    this.radioPlaying = true;
-    this.radioAudio = new Audio(station.url);
-    this.radioAudio.loop = true;
-    this.radioAudio.volume = 0.42;
-    this.radioAudio.play().catch((error) => {
-      console.warn(`Could not play ${station.name}:`, error);
+    const audio = new Audio(station.url);
+    this.radioAudio = audio;
+    audio.loop = true;
+    audio.volume = 0.42;
+    let errorHandled = false;
+    const reportPlaybackError = (error) => {
+      if (this.radioAudio !== audio || errorHandled) return;
+      errorHandled = true;
+      this.radioPlaying = false;
+      this.onRadioError?.(station.name);
+      if (error) console.warn(`Could not play ${station.name}:`, error);
+      else console.warn(`Could not load local audio for ${station.name}.`);
+    };
+    audio.addEventListener('error', () => {
+      reportPlaybackError();
     });
+    audio.play().then(() => {
+      if (this.radioAudio === audio) this.radioPlaying = true;
+    }).catch(reportPlaybackError);
   }
 
   stopRadio() {

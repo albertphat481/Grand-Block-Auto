@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { AssetManager } from '../rw/assetManager.js';
+import { parseCol } from '../rw/colParser.js';
 import { fetchText, parseGtaDat, parseIde, parseIpl } from '../rw/mapParser.js';
 
 export const MAP_WORLD_SCALE = 1.12;
@@ -155,6 +156,213 @@ function createGroundSurfaceBody(object, center, material) {
   return body;
 }
 
+function createColGroundSurfaceBody(model, instance, root, material) {
+  root.updateWorldMatrix(true, false);
+  const instanceMatrix = new THREE.Matrix4().compose(
+    new THREE.Vector3(...instance.pos),
+    new THREE.Quaternion(...instance.quat),
+    new THREE.Vector3(...instance.scale)
+  );
+  const worldMatrix = new THREE.Matrix4().multiplyMatrices(
+    root.matrixWorld,
+    instanceMatrix
+  );
+  const bounds = new THREE.Box3();
+  const triangles = [];
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const edge1 = new THREE.Vector3();
+  const edge2 = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const swap = new THREE.Vector3();
+
+  const addTriangle = (aPoint, bPoint, cPoint) => {
+    a.fromArray(aPoint).applyMatrix4(worldMatrix);
+    b.fromArray(bPoint).applyMatrix4(worldMatrix);
+    c.fromArray(cPoint).applyMatrix4(worldMatrix);
+    edge1.subVectors(b, a);
+    edge2.subVectors(c, a);
+    normal.crossVectors(edge1, edge2);
+    const normalLengthSq = normal.lengthSq();
+    if (
+      normalLengthSq < 1e-8 ||
+      Math.abs(normal.y) <= Math.sqrt(normalLengthSq) * 0.25
+    ) {
+      return;
+    }
+
+    if (normal.y < 0) {
+      swap.copy(b);
+      b.copy(c);
+      c.copy(swap);
+    }
+
+    triangles.push([a.clone(), b.clone(), c.clone()]);
+    bounds.expandByPoint(a).expandByPoint(b).expandByPoint(c);
+  };
+
+  const getModelPoint = (index) => [
+    model.vertices[index * 3],
+    model.vertices[index * 3 + 1],
+    model.vertices[index * 3 + 2],
+  ];
+  for (let i = 0; i + 2 < model.faces.length; i += 3) {
+    addTriangle(
+      getModelPoint(model.faces[i]),
+      getModelPoint(model.faces[i + 1]),
+      getModelPoint(model.faces[i + 2])
+    );
+  }
+
+  for (const box of model.boxes) {
+    const min = box.min;
+    const max = box.max;
+    const a = [min[0], min[1], max[2]];
+    const b = [max[0], min[1], max[2]];
+    const c = [max[0], max[1], max[2]];
+    const d = [min[0], max[1], max[2]];
+    addTriangle(a, b, c);
+    addTriangle(a, c, d);
+  }
+
+  if (triangles.length === 0) return null;
+
+  const center = bounds.getCenter(new THREE.Vector3());
+  const body = new CANNON.Body({ mass: 0, material });
+  const vertices = [];
+  const indices = [];
+  const addShape = () => {
+    if (indices.length === 0) return;
+    body.addShape(new CANNON.Trimesh(vertices, indices));
+    vertices.length = 0;
+    indices.length = 0;
+  };
+
+  for (const triangle of triangles) {
+    const offset = vertices.length / 3;
+    for (const vertex of triangle) {
+      vertices.push(
+        vertex.x - center.x,
+        vertex.y - center.y,
+        vertex.z - center.z
+      );
+    }
+    indices.push(offset, offset + 1, offset + 2);
+    if (indices.length === 8000 * 3) addShape();
+  }
+  addShape();
+  body.position.set(center.x, center.y, center.z);
+  return body;
+}
+
+function createColCollisionBody(model, instance, root, material) {
+  root.updateWorldMatrix(true, false);
+  const instanceQuaternion = new THREE.Quaternion(...instance.quat);
+  const instanceMatrix = new THREE.Matrix4().compose(
+    new THREE.Vector3(...instance.pos),
+    instanceQuaternion,
+    new THREE.Vector3(...instance.scale)
+  );
+  const worldMatrix = new THREE.Matrix4().multiplyMatrices(
+    root.matrixWorld,
+    instanceMatrix
+  );
+  const origin = new THREE.Vector3().applyMatrix4(worldMatrix);
+  const worldRotation = root
+    .getWorldQuaternion(new THREE.Quaternion())
+    .multiply(instanceQuaternion);
+  const worldScale = root
+    .getWorldScale(new THREE.Vector3())
+    .multiply(new THREE.Vector3(...instance.scale));
+  const shapeOrientation = new CANNON.Quaternion(
+    worldRotation.x,
+    worldRotation.y,
+    worldRotation.z,
+    worldRotation.w
+  );
+  const body = new CANNON.Body({ mass: 0, material });
+  body.position.set(origin.x, origin.y, origin.z);
+
+  for (const sphere of model.spheres || []) {
+    const radius =
+      sphere.radius *
+      Math.max(
+        Math.abs(worldScale.x),
+        Math.abs(worldScale.y),
+        Math.abs(worldScale.z)
+      );
+    if (radius <= 0) continue;
+
+    const center = new THREE.Vector3(...sphere.center).applyMatrix4(worldMatrix);
+    body.addShape(
+      new CANNON.Sphere(radius),
+      new CANNON.Vec3(
+        center.x - origin.x,
+        center.y - origin.y,
+        center.z - origin.z
+      )
+    );
+  }
+
+  for (const box of model.boxes || []) {
+    const localCenter = new THREE.Vector3(
+      (box.min[0] + box.max[0]) / 2,
+      (box.min[1] + box.max[1]) / 2,
+      (box.min[2] + box.max[2]) / 2
+    );
+    const center = localCenter.clone().applyMatrix4(worldMatrix);
+    const halfExtents = new CANNON.Vec3(
+      Math.abs(box.max[0] - box.min[0]) * Math.abs(worldScale.x) / 2,
+      Math.abs(box.max[1] - box.min[1]) * Math.abs(worldScale.y) / 2,
+      Math.abs(box.max[2] - box.min[2]) * Math.abs(worldScale.z) / 2
+    );
+    if (halfExtents.x <= 0 || halfExtents.y <= 0 || halfExtents.z <= 0) continue;
+
+    body.addShape(
+      new CANNON.Box(halfExtents),
+      new CANNON.Vec3(
+        center.x - origin.x,
+        center.y - origin.y,
+        center.z - origin.z
+      ),
+      shapeOrientation
+    );
+  }
+
+  const vertices = [];
+  const indices = [];
+  const addTriangleShape = () => {
+    if (indices.length === 0) return;
+    body.addShape(new CANNON.Trimesh(vertices, indices));
+    vertices.length = 0;
+    indices.length = 0;
+  };
+  for (let i = 0; i + 2 < model.faces.length; i += 3) {
+    const face = [model.faces[i], model.faces[i + 1], model.faces[i + 2]];
+    if (face.some((index) => index * 3 + 2 >= model.vertices.length)) continue;
+
+    const offset = vertices.length / 3;
+    for (const index of face) {
+      const point = new THREE.Vector3(
+        model.vertices[index * 3],
+        model.vertices[index * 3 + 1],
+        model.vertices[index * 3 + 2]
+      ).applyMatrix4(worldMatrix);
+      vertices.push(
+        point.x - origin.x,
+        point.y - origin.y,
+        point.z - origin.z
+      );
+    }
+    indices.push(offset, offset + 1, offset + 2);
+    if (indices.length === 8000 * 3) addTriangleShape();
+  }
+  addTriangleShape();
+
+  return body.shapes.length > 0 ? body : null;
+}
+
 export class Gta3MapLoader {
   /**
    * @param {THREE.Scene} scene
@@ -167,6 +375,7 @@ export class Gta3MapLoader {
     this.worldMaterial = worldMaterial;
     this.assets = new AssetManager('/game');
     this.modelDb = new Map();
+    this.collisionModels = new Map();
     this.pedModels = [];
     this.iplPaths = [];
     this.allInstances = [];
@@ -199,11 +408,37 @@ export class Gta3MapLoader {
 
     // Load ALL IDEs and IPLs from gta3.dat (Portland, Staunton, Shoreside Vale)
     const datText = await fetchText('/game/DATA/gta3.dat');
-    const { ides, ipls } = parseGtaDat(datText);
+    const { ides, ipls, colFiles } = parseGtaDat(datText);
     this.iplPaths = ipls.filter((p) => {
       const u = p.toUpperCase();
       return !u.endsWith('CULL.IPL') && !u.endsWith('OVERVIEW.IPL');
     });
+
+    const unavailableCollisionFiles = [];
+    await Promise.all(
+      colFiles.map(async (rel) => {
+        try {
+          const response = await fetch(`/game/${rel}`);
+          if (!response.ok) {
+            unavailableCollisionFiles.push(`${rel} (${response.status})`);
+            return;
+          }
+          const collisionData = parseCol(await response.arrayBuffer());
+          for (const [name, model] of collisionData) {
+            this.collisionModels.set(name, model);
+          }
+        } catch (error) {
+          unavailableCollisionFiles.push(rel);
+          console.warn(`Failed to load GTA III collision file ${rel}:`, error);
+        }
+      })
+    );
+    if (unavailableCollisionFiles.length > 0) {
+      console.warn(
+        'Some GTA III collision files are unavailable; render-mesh collision will be used:',
+        unavailableCollisionFiles
+      );
+    }
 
     await Promise.all(
       ides.map(async (rel) => {
@@ -362,6 +597,106 @@ export class Gta3MapLoader {
       });
   }
 
+  getMinimapRoads() {
+    this.worldRoot.updateMatrixWorld(true);
+    const rootMatrix = this.worldRoot.matrixWorld;
+    const roads = [];
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    const edge1 = new THREE.Vector3();
+    const edge2 = new THREE.Vector3();
+    const normal = new THREE.Vector3();
+    const swap = new THREE.Vector3();
+
+    for (const instance of this.allInstances) {
+      const key = instance.modelName.toLowerCase();
+      if (!/(road|sidewalk|pavement|walkway|street|avenue|bridge)/.test(key)) {
+        continue;
+      }
+
+      const model = this.collisionModels.get(key);
+      if (!model) continue;
+
+      const instanceMatrix = new THREE.Matrix4().compose(
+        new THREE.Vector3(...instance.pos),
+        new THREE.Quaternion(...instance.quat),
+        new THREE.Vector3(...instance.scale)
+      );
+      const worldMatrix = new THREE.Matrix4().multiplyMatrices(
+        rootMatrix,
+        instanceMatrix
+      );
+      const addTriangle = (aPoint, bPoint, cPoint) => {
+        a.fromArray(aPoint).applyMatrix4(worldMatrix);
+        b.fromArray(bPoint).applyMatrix4(worldMatrix);
+        c.fromArray(cPoint).applyMatrix4(worldMatrix);
+        edge1.subVectors(b, a);
+        edge2.subVectors(c, a);
+        normal.crossVectors(edge1, edge2);
+        const normalLengthSq = normal.lengthSq();
+        if (
+          normalLengthSq < 1e-8 ||
+          Math.abs(normal.y) <= Math.sqrt(normalLengthSq) * 0.25
+        ) {
+          return;
+        }
+
+        if (normal.y < 0) {
+          swap.copy(b);
+          b.copy(c);
+          c.copy(swap);
+        }
+
+        const points = [a.x, a.z, b.x, b.z, c.x, c.z];
+        roads.push({
+          points,
+          minX: Math.min(a.x, b.x, c.x),
+          maxX: Math.max(a.x, b.x, c.x),
+          minZ: Math.min(a.z, b.z, c.z),
+          maxZ: Math.max(a.z, b.z, c.z),
+        });
+      };
+
+      for (let i = 0; i + 2 < model.faces.length; i += 3) {
+        const indices = [model.faces[i], model.faces[i + 1], model.faces[i + 2]];
+        if (indices.some((index) => index * 3 + 2 >= model.vertices.length)) {
+          continue;
+        }
+        addTriangle(
+          [
+            model.vertices[indices[0] * 3],
+            model.vertices[indices[0] * 3 + 1],
+            model.vertices[indices[0] * 3 + 2],
+          ],
+          [
+            model.vertices[indices[1] * 3],
+            model.vertices[indices[1] * 3 + 1],
+            model.vertices[indices[1] * 3 + 2],
+          ],
+          [
+            model.vertices[indices[2] * 3],
+            model.vertices[indices[2] * 3 + 1],
+            model.vertices[indices[2] * 3 + 2],
+          ]
+        );
+      }
+
+      for (const box of model.boxes || []) {
+        const [minX, minY, minZ] = box.min;
+        const [maxX, maxY, maxZ] = box.max;
+        const a = [minX, minY, maxZ];
+        const b = [maxX, minY, maxZ];
+        const c = [maxX, maxY, maxZ];
+        const d = [minX, maxY, maxZ];
+        addTriangle(a, b, c);
+        addTriangle(a, c, d);
+      }
+    }
+
+    return roads;
+  }
+
   async getPedestrianRoutesNear(x, z, radius = 72, maxRoutes = 24) {
     const roads = this.allInstances
       .filter(
@@ -505,6 +840,7 @@ export class Gta3MapLoader {
     nextRoot.position.copy(this.worldRoot.position);
     nextRoot.scale.copy(this.worldRoot.scale);
     const nextBodies = [];
+    let groundColliderCount = 0;
     const box = new THREE.Box3();
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
@@ -601,19 +937,38 @@ export class Gta3MapLoader {
             }
 
             if (isGround) {
-              if (
-                !overlapsProtected &&
+              const hasCollisionModel = this.collisionModels.has(key);
+              const hasUsableRenderBounds =
                 size.x >= 1 &&
                 size.z >= 1 &&
                 size.x <= 250 &&
-                size.z <= 250
+                size.z <= 250;
+              if (
+                !overlapsProtected &&
+                (hasUsableRenderBounds ||
+                  (hasCollisionModel && size.x <= 250 && size.z <= 250))
               ) {
-                let body = createGroundSurfaceBody(
-                  clone,
-                  center,
-                  this.worldMaterial
-                );
-                if (!body && !key.includes('land') && size.y <= 2.5) {
+                let body = hasCollisionModel
+                  ? createColGroundSurfaceBody(
+                      this.collisionModels.get(key),
+                      inst,
+                      nextRoot,
+                      this.worldMaterial
+                    )
+                  : null;
+                if (!body && hasUsableRenderBounds) {
+                  body = createGroundSurfaceBody(
+                    clone,
+                    center,
+                    this.worldMaterial
+                  );
+                }
+                if (
+                  !body &&
+                  hasUsableRenderBounds &&
+                  !key.includes('land') &&
+                  size.y <= 2.5
+                ) {
                   body = new CANNON.Body({
                     mass: 0,
                     material: this.worldMaterial,
@@ -637,29 +992,42 @@ export class Gta3MapLoader {
                 if (body) {
                   this.world.addBody(body);
                   nextBodies.push(body);
+                  groundColliderCount++;
                 }
               }
-            } else if (
-              !overlapsProtected &&
-              !hasBarrierCollider &&
-              size.y >= 2.2 &&
-              size.x <= 65 &&
-              size.z <= 65
-            ) {
-              const body = new CANNON.Body({
-                mass: 0,
-                material: this.worldMaterial,
-              });
-              body.addShape(
-                new CANNON.Box(new CANNON.Vec3(size.x / 2, size.y / 2, size.z / 2))
-              );
-              body.position.set(center.x, center.y, center.z);
-              this.world.addBody(body);
-              nextBodies.push(body);
+            } else if (!overlapsProtected && !hasBarrierCollider) {
+              let body = this.collisionModels.has(key)
+                ? createColCollisionBody(
+                    this.collisionModels.get(key),
+                    inst,
+                    nextRoot,
+                    this.worldMaterial
+                  )
+                : null;
+              if (!body && size.y >= 2.2 && size.x <= 65 && size.z <= 65) {
+                body = new CANNON.Body({
+                  mass: 0,
+                  material: this.worldMaterial,
+                });
+                body.addShape(
+                  new CANNON.Box(
+                    new CANNON.Vec3(size.x / 2, size.y / 2, size.z / 2)
+                  )
+                );
+                body.position.set(center.x, center.y, center.z);
+              }
+              if (body) {
+                this.world.addBody(body);
+                nextBodies.push(body);
+              }
             }
           }
           await new Promise((resolve) => setTimeout(resolve, 0));
         }
+      }
+
+      if (groundColliderCount === 0) {
+        throw new Error('No playable ground collision could be built for the requested GTA III region.');
       }
 
       this.scene.add(nextRoot);

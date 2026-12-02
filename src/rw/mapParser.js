@@ -11,17 +11,24 @@ export async function fetchText(url) {
 export function parseGtaDat(text) {
   const ides = [];
   const ipls = [];
+  const colFiles = [];
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) continue;
     const parts = line.split(/\s+/);
     const cmd = parts[0].toUpperCase();
+    if (cmd === 'COLFILE') {
+      const relPath = parts.slice(2).join(' ').replace(/\\/g, '/');
+      if (relPath) colFiles.push(relPath);
+      continue;
+    }
+
     const relPath = parts[1]?.replace(/\\/g, '/');
     if (!relPath) continue;
     if (cmd === 'IDE') ides.push(relPath);
     else if (cmd === 'IPL' && !relPath.toUpperCase().endsWith('.ZON')) ipls.push(relPath);
   }
-  return { ides, ipls };
+  return { ides, ipls, colFiles };
 }
 
 export function parseIde(text, modelDb = new Map(), vehicles = [], peds = []) {

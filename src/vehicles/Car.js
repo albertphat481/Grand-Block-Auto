@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 
-const MAX_FORWARD_SPEED = 26;
+export const MAX_VEHICLE_SPEED_KMH = 160;
+export const MAX_VEHICLE_SPEED = MAX_VEHICLE_SPEED_KMH / 3.6;
+const MAX_FORWARD_SPEED = MAX_VEHICLE_SPEED;
 const MAX_REVERSE_SPEED = 10;
 const ACCEL_FORCE = 24;
 const BRAKE_FORCE = 34;
@@ -548,6 +550,11 @@ export class Car {
       forwardSpeed *= Math.pow(0.35, dt);
     }
 
+    forwardSpeed = Math.max(
+      -MAX_REVERSE_SPEED,
+      Math.min(MAX_FORWARD_SPEED, forwardSpeed)
+    );
+
     // Lateral grip (high normally, looser during handbrake for light drift)
     const lateralGripFactor = handbrake ? 0.14 : 0.004;
     lateralSpeed *= Math.pow(lateralGripFactor, dt);
@@ -555,6 +562,12 @@ export class Car {
     // Reconstruct horizontal velocity
     vel.x = forward.x * forwardSpeed + right.x * lateralSpeed;
     vel.z = forward.z * forwardSpeed + right.z * lateralSpeed;
+    const horizontalSpeed = Math.hypot(vel.x, vel.z);
+    if (horizontalSpeed > MAX_FORWARD_SPEED) {
+      const speedScale = MAX_FORWARD_SPEED / horizontalSpeed;
+      vel.x *= speedScale;
+      vel.z *= speedScale;
+    }
 
     // Steering (yaw angular velocity proportional to movement speed)
     const absSpeed = Math.abs(forwardSpeed);
