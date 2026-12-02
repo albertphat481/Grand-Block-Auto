@@ -40,6 +40,8 @@ const startBtn = document.getElementById('start-btn');
 const startStatus = document.getElementById('start-status');
 let gameReady = false;
 const lastSafePositions = new WeakMap();
+let monitoredBody = null;
+let unsupportedDuration = 0;
 const interactPrompt = document.getElementById('interact-prompt');
 const hudClock = document.getElementById('hud-clock');
 const hudMoney = document.getElementById('hud-money');
@@ -1049,12 +1051,27 @@ function exitVehicle(force = false) {
   soundEngine.stopRadio();
 }
 
-function maintainPlayableSurface() {
+function hasVerticalSupport(body) {
+  return world.contacts.some((contact) => {
+    if (contact.bi === body) return -contact.ni.y > 0.45;
+    if (contact.bj === body) return contact.ni.y > 0.45;
+    return false;
+  });
+}
+
+function maintainPlayableSurface(dt) {
   if (!gameReady) return;
 
   const body = activeVehicle ? activeVehicle.body : player.body;
+  if (monitoredBody !== body) {
+    monitoredBody = body;
+    unsupportedDuration = 0;
+  }
+
   const ground = gta3Loader.getGroundHeightAt(body.position.x, body.position.z, 48);
+  const supported = body === player.body ? player.isGrounded : hasVerticalSupport(body);
   if (
+    supported &&
     ground &&
     ground.distance <= 20 &&
     body.position.y >= ground.height - 2.5 &&
@@ -1064,10 +1081,18 @@ function maintainPlayableSurface() {
       position: body.position.clone(),
       quaternion: body.quaternion.clone(),
     });
+    unsupportedDuration = 0;
     return;
   }
 
-  const outsideMap = !ground || body.position.y <= oceanMesh.position.y + 2.2;
+  if (supported) unsupportedDuration = 0;
+  else unsupportedDuration += dt;
+
+  const outsideMap =
+    !ground ||
+    ground.distance > 48 ||
+    body.position.y <= oceanMesh.position.y + 2.2 ||
+    unsupportedDuration >= 1;
   if (!outsideMap) return;
 
   const safePosition = lastSafePositions.get(body);
@@ -1084,6 +1109,7 @@ function maintainPlayableSurface() {
   body.aabbNeedsUpdate = true;
   body.updateAABB();
   body.wakeUp();
+  unsupportedDuration = 0;
   if (activeVehicle) activeVehicle.speed = 0;
   showBanner('QUAY LẠI ĐƯỜNG', 'KHU VỰC NÀY CHƯA THỂ DI CHUYỂN', 2);
 }
@@ -1537,7 +1563,7 @@ function animate() {
     mobileControls.setMode(false, Boolean(nearbyCar));
   }
 
-  maintainPlayableSurface();
+  maintainPlayableSurface(dt);
 
   // Render rotating circular mini-map
   const focusPos = activeVehicle

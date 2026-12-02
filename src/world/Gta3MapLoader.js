@@ -80,6 +80,81 @@ function createVerticalSurfaceBody(object, center, material) {
   return body;
 }
 
+function createGroundSurfaceBody(object, center, material) {
+  object.updateWorldMatrix(true, true);
+
+  const vertices = [];
+  const indices = [];
+  const body = new CANNON.Body({ mass: 0, material });
+  let triangleCount = 0;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const edge1 = new THREE.Vector3();
+  const edge2 = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const swap = new THREE.Vector3();
+  const addShape = () => {
+    if (indices.length === 0) return;
+    body.addShape(new CANNON.Trimesh(vertices, indices));
+    vertices.length = 0;
+    indices.length = 0;
+    triangleCount = 0;
+  };
+
+  object.traverse((child) => {
+    if (!child.isMesh || !child.geometry?.attributes.position) return;
+
+    const position = child.geometry.attributes.position;
+    const index = child.geometry.index;
+    const vertexCount = index ? index.count : position.count;
+
+    for (let i = 0; i + 2 < vertexCount; i += 3) {
+      const ia = index ? index.getX(i) : i;
+      const ib = index ? index.getX(i + 1) : i + 1;
+      const ic = index ? index.getX(i + 2) : i + 2;
+      a.fromBufferAttribute(position, ia).applyMatrix4(child.matrixWorld);
+      b.fromBufferAttribute(position, ib).applyMatrix4(child.matrixWorld);
+      c.fromBufferAttribute(position, ic).applyMatrix4(child.matrixWorld);
+      edge1.subVectors(b, a);
+      edge2.subVectors(c, a);
+      normal.crossVectors(edge1, edge2);
+
+      const normalLengthSq = normal.lengthSq();
+      if (
+        normalLengthSq < 1e-8 ||
+        Math.abs(normal.y) <= Math.sqrt(normalLengthSq) * 0.25
+      ) {
+        continue;
+      }
+
+      if (normal.y < 0) {
+        swap.copy(b);
+        b.copy(c);
+        c.copy(swap);
+      }
+
+      const offset = vertices.length / 3;
+      for (const vertex of [a, b, c]) {
+        vertices.push(
+          vertex.x - center.x,
+          vertex.y - center.y,
+          vertex.z - center.z
+        );
+      }
+      indices.push(offset, offset + 1, offset + 2);
+      triangleCount++;
+      if (triangleCount === 8000) addShape();
+    }
+  });
+
+  addShape();
+  if (body.shapes.length === 0) return null;
+
+  body.position.set(center.x, center.y, center.z);
+  return body;
+}
+
 export class Gta3MapLoader {
   /**
    * @param {THREE.Scene} scene
@@ -501,6 +576,7 @@ export class Gta3MapLoader {
             clone.scale.set(inst.scale[0], inst.scale[1], inst.scale[2]);
             clone.quaternion.set(inst.quat[0], inst.quat[1], inst.quat[2], inst.quat[3]);
             nextRoot.add(clone);
+            clone.updateWorldMatrix(true, true);
 
             if (isWater) continue;
 
@@ -527,28 +603,41 @@ export class Gta3MapLoader {
             if (isGround) {
               if (
                 !overlapsProtected &&
-                size.y <= 2.5 &&
                 size.x >= 1 &&
                 size.z >= 1 &&
                 size.x <= 250 &&
                 size.z <= 250
               ) {
-                const body = new CANNON.Body({
-                  mass: 0,
-                  material: this.worldMaterial,
-                });
-                body.addShape(
-                  new CANNON.Box(
-                    new CANNON.Vec3(size.x / 2, Math.max(size.y, 0.2) / 2, size.z / 2)
-                  )
+                let body = createGroundSurfaceBody(
+                  clone,
+                  center,
+                  this.worldMaterial
                 );
-                body.position.set(
-                  center.x,
-                  box.max.y - Math.max(size.y, 0.2) / 2,
-                  center.z
-                );
-                this.world.addBody(body);
-                nextBodies.push(body);
+                if (!body && !key.includes('land') && size.y <= 2.5) {
+                  body = new CANNON.Body({
+                    mass: 0,
+                    material: this.worldMaterial,
+                  });
+                  body.addShape(
+                    new CANNON.Box(
+                      new CANNON.Vec3(
+                        size.x / 2,
+                        Math.max(size.y, 0.2) / 2,
+                        size.z / 2
+                      )
+                    )
+                  );
+                  body.position.set(
+                    center.x,
+                    box.max.y - Math.max(size.y, 0.2) / 2,
+                    center.z
+                  );
+                }
+
+                if (body) {
+                  this.world.addBody(body);
+                  nextBodies.push(body);
+                }
               }
             } else if (
               !overlapsProtected &&
