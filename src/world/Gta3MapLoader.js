@@ -5,6 +5,13 @@ import { fetchText, parseGtaDat, parseIde, parseIpl } from '../rw/mapParser.js';
 
 export const MAP_WORLD_SCALE = 1.12;
 
+const OPTIONAL_ROAD_IPLS = [
+  'DATA/MAPS/COMROAD/comroad.ipl',
+  'DATA/MAPS/INDROADS/indroads.ipl',
+  'DATA/MAPS/SUBROADS/subroads.ipl',
+];
+const MAX_STREAM_GROUND_DISTANCE = 48;
+
 function createVerticalSurfaceBody(object, center, material) {
   object.updateWorldMatrix(true, true);
 
@@ -155,8 +162,14 @@ export class Gta3MapLoader {
     let portlandCount = 0;
     const portlandRoads = [];
 
+    const activePaths = new Set(this.iplPaths.map((path) => path.toLowerCase()));
+    const mapPaths = [
+      ...this.iplPaths,
+      ...OPTIONAL_ROAD_IPLS.filter((path) => !activePaths.has(path.toLowerCase())),
+    ];
+
     await Promise.all(
-      this.iplPaths.map(async (rel) => {
+      mapPaths.map(async (rel) => {
         try {
           const iplText = await fetchText(`/game/${rel}`);
           const insts = parseIpl(iplText);
@@ -176,7 +189,11 @@ export class Gta3MapLoader {
             }
           }
         } catch (e) {
-          console.warn(`Failed IPL ${rel}:`, e);
+          if (OPTIONAL_ROAD_IPLS.includes(rel)) {
+            console.info(`Optional road data unavailable: ${rel}`);
+          } else {
+            console.warn(`Failed IPL ${rel}:`, e);
+          }
         }
       })
     );
@@ -241,6 +258,12 @@ export class Gta3MapLoader {
     if (!this.allInstances.length) return;
     if (this.loadingRegion) {
       this.pendingStream = { x, z };
+      return;
+    }
+    if (
+      this.streamCenter &&
+      !this.getGroundHeightAt(x, z, MAX_STREAM_GROUND_DISTANCE)
+    ) {
       return;
     }
     if (
@@ -387,6 +410,11 @@ export class Gta3MapLoader {
   }
 
   async _loadRegion(centerX, centerZ, onProgress) {
+    if (!this.getGroundHeightAt(centerX, centerZ, MAX_STREAM_GROUND_DISTANCE)) {
+      if (this.streamCenter) return;
+      throw new Error('No drivable map surface was found near the starting point.');
+    }
+
     const regionInstances = this.allInstances.filter(
       (inst) => Math.hypot(inst.worldX - centerX, inst.worldZ - centerZ) <= this.streamRadius
     );

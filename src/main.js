@@ -39,6 +39,7 @@ const overlay = document.getElementById('overlay');
 const startBtn = document.getElementById('start-btn');
 const startStatus = document.getElementById('start-status');
 let gameReady = false;
+const lastSafePositions = new WeakMap();
 const interactPrompt = document.getElementById('interact-prompt');
 const hudClock = document.getElementById('hud-clock');
 const hudMoney = document.getElementById('hud-money');
@@ -617,6 +618,12 @@ const reportMapProgress = (message) => {
       repeatable: false,
     });
     city.hideFallbackCity();
+    for (const body of [player.body, ...cars.map((car) => car.body)]) {
+      lastSafePositions.set(body, {
+        position: body.position.clone(),
+        quaternion: body.quaternion.clone(),
+      });
+    }
     gameReady = true;
     startBtn.disabled = false;
     startBtn.textContent = 'BẮT ĐẦU CHƠI';
@@ -975,6 +982,17 @@ function enterVehicle(car) {
     cars.push(car);
   }
   activeVehicle = car;
+  const ground = gta3Loader.getGroundHeightAt(
+    car.body.position.x,
+    car.body.position.z,
+    48
+  );
+  if (ground) {
+    lastSafePositions.set(car.body, {
+      position: car.body.position.clone(),
+      quaternion: car.body.quaternion.clone(),
+    });
+  }
   player.mesh.visible = false;
   world.removeBody(player.body);
   interactPrompt.classList.add('hidden');
@@ -1029,6 +1047,45 @@ function exitVehicle(force = false) {
   activeVehicle = null;
   radioHud.classList.add('hidden');
   soundEngine.stopRadio();
+}
+
+function maintainPlayableSurface() {
+  if (!gameReady) return;
+
+  const body = activeVehicle ? activeVehicle.body : player.body;
+  const ground = gta3Loader.getGroundHeightAt(body.position.x, body.position.z, 48);
+  if (
+    ground &&
+    ground.distance <= 20 &&
+    body.position.y >= ground.height - 2.5 &&
+    body.position.y <= ground.height + 18
+  ) {
+    lastSafePositions.set(body, {
+      position: body.position.clone(),
+      quaternion: body.quaternion.clone(),
+    });
+    return;
+  }
+
+  const outsideMap = !ground || body.position.y <= oceanMesh.position.y + 2.2;
+  if (!outsideMap) return;
+
+  const safePosition = lastSafePositions.get(body);
+  if (!safePosition) return;
+
+  body.position.copy(safePosition.position);
+  body.quaternion.copy(safePosition.quaternion);
+  body.velocity.set(0, 0, 0);
+  body.angularVelocity.set(0, 0, 0);
+  body.force.set(0, 0, 0);
+  body.torque.set(0, 0, 0);
+  body.previousPosition.copy(safePosition.position);
+  body.interpolatedPosition.copy(safePosition.position);
+  body.aabbNeedsUpdate = true;
+  body.updateAABB();
+  body.wakeUp();
+  if (activeVehicle) activeVehicle.speed = 0;
+  showBanner('QUAY LẠI ĐƯỜNG', 'KHU VỰC NÀY CHƯA THỂ DI CHUYỂN', 2);
 }
 
 let hornPressed = false;
@@ -1479,6 +1536,8 @@ function animate() {
     speedometerHud.classList.add('hidden');
     mobileControls.setMode(false, Boolean(nearbyCar));
   }
+
+  maintainPlayableSurface();
 
   // Render rotating circular mini-map
   const focusPos = activeVehicle
