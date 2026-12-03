@@ -585,21 +585,27 @@ const cars = [
     name: 'AMBULANCE',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#474f48', // Light Tank 47mm Leichte Panzerabwehrkanone parked near spawn
-    position: mapWorldPosition(-3.5, 0.7, 27.5),
-    yaw: 0,
+    color: '#474f48', // PANZER 47MM #1 (Pay 'n' Spray grass lot)
+    position: mapWorldPosition(36, 0.7, 13),
+    yaw: Math.PI / 2,
     name: 'PANZER 47MM',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#52584a', // Target Light Tank 47mm down the avenue
-    position: mapWorldPosition(2, 0.7, -6),
-    yaw: Math.PI,
+    color: '#52584a', // PANZER 47MM #2 (Pay 'n' Spray grass lot)
+    position: mapWorldPosition(42, 0.7, 13),
+    yaw: Math.PI / 2,
     name: 'PANZER 47MM',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#5a5e52', // Panzerkampfwagen Maschinengewehr (14.5mm bulletproof assault MG tank, 58 km/h)
-    position: mapWorldPosition(4.8, 0.7, 26.5),
-    yaw: 0,
+    color: '#5a5e52', // PANZERKAMPFWAGEN MASCHINENGEWEHR #1 (Pay 'n' Spray grass lot)
+    position: mapWorldPosition(36, 0.7, 19),
+    yaw: Math.PI / 2,
+    name: 'PANZERKAMPFWAGEN MASCHINENGEWEHR',
+  }),
+  new Car(scene, world, carMaterial, {
+    color: '#4f5547', // PANZERKAMPFWAGEN MASCHINENGEWEHR #2 (Pay 'n' Spray grass lot)
+    position: mapWorldPosition(42, 0.7, 19),
+    yaw: Math.PI / 2,
     name: 'PANZERKAMPFWAGEN MASCHINENGEWEHR',
   }),
   new Car(scene, world, carMaterial, {
@@ -1062,6 +1068,7 @@ const reportMapProgress = (message) => {
     player.body.velocity.set(0, 0, 0);
     player.mesh.position.set(0, spawnY + 1.05, 20);
 
+    const pns = streetServices.garagePos;
     const starterRoadOffsets = [
       { x: -4.5, z: 16.5 }, // KURUMA right near spawn
       { x: 5.5, z: 14.5 },  // INFERNUS supercar across street
@@ -1069,9 +1076,10 @@ const reportMapProgress = (message) => {
       missionRoads[4] ? { x: missionRoads[4].worldX, z: missionRoads[4].worldZ } : { x: -12, z: 26 },
       missionRoads[7] ? { x: missionRoads[7].worldX, z: missionRoads[7].worldZ } : { x: 18, z: 28 },
       { x: HOSPITAL_POS.x + 4.5, z: HOSPITAL_POS.z - 2.5 }, // AMBULANCE at Sweeney Hospital
-      { x: -4.2, z: 26.5 }, // PANZER 47MM right behind spawn
-      missionRoads[5] ? { x: missionRoads[5].worldX, z: missionRoads[5].worldZ } : { x: 2, z: -8 }, // Target PANZER 47MM down the road
-      { x: 4.8, z: 26.5 }, // PANZERKAMPFWAGEN MASCHINENGEWEHR right beside spawn
+      { x: pns.x - 4.5, z: pns.z + 7.5 },  // PANZER 47MM #1 on Pay 'n' Spray grass lot
+      { x: pns.x + 1.5, z: pns.z + 7.5 },  // PANZER 47MM #2 on Pay 'n' Spray grass lot
+      { x: pns.x - 4.5, z: pns.z + 13.5 }, // PANZERKAMPFWAGEN MASCHINENGEWEHR #1 on Pay 'n' Spray grass lot
+      { x: pns.x + 1.5, z: pns.z + 13.5 }, // PANZERKAMPFWAGEN MASCHINENGEWEHR #2 on Pay 'n' Spray grass lot
       missionRoads[1] ? { x: missionRoads[1].worldX + 2.5, z: missionRoads[1].worldZ } : { x: -11.5, z: 14 }, // DIABLO Muscle
       missionRoads[2] ? { x: missionRoads[2].worldX - 2.5, z: missionRoads[2].worldZ } : { x: 12.5, z: 14 }, // BOBCAT Pickup
       missionRoads[7] ? { x: missionRoads[7].worldX, z: missionRoads[7].worldZ } : { x: -18, z: 4 }, // FIRETRUCK
