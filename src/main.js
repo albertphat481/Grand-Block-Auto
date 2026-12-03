@@ -91,6 +91,11 @@ const onlineStatusText = document.getElementById('online-status-text');
 const onlineChatPanel = document.getElementById('online-chat-panel');
 const onlineChatLog = document.getElementById('online-chat-log');
 const onlineChatInput = document.getElementById('online-chat-input');
+const onlineRoster = document.getElementById('online-roster');
+const rosterRoomTitle = document.getElementById('roster-room-title');
+const rosterList = document.getElementById('roster-list');
+let rosterOpen = false;
+let nextRosterRefresh = 0;
 
 let lobbyMode = 'solo'; // 'solo' | 'online'
 let graphicsQuality = localStorage.getItem('gba-quality') || 'high';
@@ -369,6 +374,58 @@ const onlineManager = new OnlineManager(scene, {
     }
   },
   onChat: (sender, text) => appendChatMessage(sender, text),
+  onRemoteFire: (ev) => {
+    const mPos = new THREE.Vector3(ev.mx, ev.my, ev.mz);
+    const hPos = new THREE.Vector3(ev.hx, ev.hy, ev.hz);
+    const tracerGeo = new THREE.BufferGeometry().setFromPoints([mPos, hPos]);
+    const tracer = new THREE.Line(tracerGeo, tracerMat);
+    tracer.userData.isEffect = true;
+    scene.add(tracer);
+    activeEffects.push({ obj: tracer, ttl: 0.09 });
+    if (Math.hypot(mPos.x - player.body.position.x, mPos.z - player.body.position.z) < 48) {
+      soundEngine.playGunshot();
+    }
+    if (ev.isHitOnLocal && !isWasted) {
+      fx.spawnBlood(new THREE.Vector3(player.body.position.x, player.body.position.y + 0.4, player.body.position.z));
+      damagePlayer(Math.min(40, ev.damage || 18));
+    }
+  },
+});
+
+function renderOnlineRoster() {
+  if (!rosterOpen || !onlineRoster || !rosterList || !onlineManager.enabled) return;
+  if (rosterRoomTitle) rosterRoomTitle.textContent = `PHÒNG: ${onlineManager.roomId}`;
+  const fp = activeVehicle ? activeVehicle.body.position : player.body.position;
+  const rows = onlineManager.getPlayersList(fp, {
+    inCar: Boolean(activeVehicle),
+    carName: activeVehicle?.name || 'KURUMA',
+    hp: playerHp,
+  });
+  rosterList.textContent = '';
+  for (const r of rows) {
+    const el = document.createElement('div');
+    el.className = r.isLocal ? 'roster-row local' : 'roster-row';
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = r.name;
+    const statusSpan = document.createElement('span');
+    statusSpan.textContent = r.status;
+    const hpSpan = document.createElement('span');
+    hpSpan.className = 'roster-hp';
+    hpSpan.textContent = `HP ${r.hp}`;
+    const distSpan = document.createElement('span');
+    distSpan.className = 'roster-dist';
+    distSpan.textContent = r.isLocal ? '★' : `${r.dist}m`;
+    el.append(nameSpan, statusSpan, hpSpan, distSpan);
+    rosterList.appendChild(el);
+  }
+}
+
+onlineBadge?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!onlineManager.enabled) return;
+  rosterOpen = !rosterOpen;
+  onlineRoster?.classList.toggle('hidden', !rosterOpen);
+  if (rosterOpen) renderOnlineRoster();
 });
 
 function applyQualityPreset(quality) {
@@ -377,16 +434,20 @@ function applyQualityPreset(quality) {
   if (quality === 'low') {
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = false;
+    renderer.shadowMap.autoUpdate = false;
     rainSystem.lines.visible = false;
     camera.far = 260;
   } else if (quality === 'medium') {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.1));
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     rainSystem.lines.visible = true;
     camera.far = 320;
   } else {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = true;
     rainSystem.lines.visible = true;
     camera.far = 380;
   }
@@ -1254,7 +1315,11 @@ function fireWeapon() {
 
       hitPoint = hit.point;
 
-      if (hit.object.userData.npc) {
+      let hitRemoteId = null;
+      if (hit.object.userData.remotePlayerId) {
+        hitRemoteId = hit.object.userData.remotePlayerId;
+        fx.spawnBlood(hit.point);
+      } else if (hit.object.userData.npc) {
         const npc = hit.object.userData.npc;
         fx.spawnBlood(hit.point);
         const killed = npc.takeDamage(stats.npcDmg, player.body.position);
@@ -1275,6 +1340,9 @@ function fireWeapon() {
           if (hitAi) addWantedStar();
         }
       }
+      if (onlineManager.enabled) {
+        onlineManager.sendFire(muzzlePos, hitPoint, w, hitRemoteId, stats.npcDmg);
+      }
       break;
     }
 
@@ -1286,6 +1354,9 @@ function fireWeapon() {
     tracer.userData.isEffect = true;
     scene.add(tracer);
     activeEffects.push({ obj: tracer, ttl: 0.09 });
+  }
+  if (onlineManager.enabled && stats.pellets > 1) {
+    onlineManager.sendFire(muzzlePos, raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(stats.range)), w, null, 0);
   }
 }
 
@@ -1498,16 +1569,25 @@ window.addEventListener('keydown', (e) => {
     setWorldMapOpen(!worldMapOpen);
     return;
   }
+  if (e.code === 'Tab' && !e.repeat && onlineManager.enabled && overlay.classList.contains('hidden')) {
+    e.preventDefault();
+    rosterOpen = !rosterOpen;
+    onlineRoster?.classList.toggle('hidden', !rosterOpen);
+    if (rosterOpen) renderOnlineRoster();
+    return;
+  }
   if (e.code === 'KeyT' && !e.repeat && onlineManager.enabled && overlay.classList.contains('hidden')) {
     e.preventDefault();
     document.exitPointerLock?.();
     if (onlineChatInput) {
+      onlineChatInput.disabled = true;
       onlineChatInput.value = '';
       onlineChatInput.classList.remove('hidden');
-      requestAnimationFrame(() => {
+      setTimeout(() => {
+        onlineChatInput.disabled = false;
         onlineChatInput.value = '';
         onlineChatInput.focus();
-      });
+      }, 25);
     }
     return;
   }
@@ -1755,7 +1835,10 @@ function animate() {
 
   const rawDt = Math.min(clock.getDelta(), 0.05);
   if (!overlay.classList.contains('hidden')) {
-    renderer.render(scene, camera);
+    if (graphicsQuality === 'medium' && Math.floor(clock.elapsedTime * 30) !== Math.floor((clock.elapsedTime - rawDt) * 30)) {
+    renderer.shadowMap.needsUpdate = true;
+  }
+  renderer.render(scene, camera);
     return;
   }
 
@@ -2190,7 +2273,15 @@ function animate() {
         : Math.hypot(player.body.velocity.x, player.body.velocity.z),
       inCar: Boolean(activeVehicle),
       carName: activeVehicle?.name || 'KURUMA',
+      carColor: activeVehicle?.color || '#8f2424',
+      weapon: player.weapon,
+      isAiming: player.isAiming,
+      hp: playerHp,
     });
+    if (rosterOpen && clock.elapsedTime >= nextRosterRefresh) {
+      renderOnlineRoster();
+      nextRosterRefresh = clock.elapsedTime + 0.5;
+    }
   }
   // Clear GPS Waypoint automatically upon arrival
   if (gpsWaypoint && Math.hypot(focusPos.x - gpsWaypoint.x, focusPos.z - gpsWaypoint.z) < 12) {
@@ -2296,6 +2387,9 @@ function animate() {
     camera.position.z += (Math.random() - 0.5) * mag;
   }
 
+  if (graphicsQuality === 'medium' && Math.floor(clock.elapsedTime * 30) !== Math.floor((clock.elapsedTime - rawDt) * 30)) {
+    renderer.shadowMap.needsUpdate = true;
+  }
   renderer.render(scene, camera);
 }
 

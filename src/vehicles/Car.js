@@ -10,6 +10,8 @@ const ACCEL_FORCE = 25;
 const BRAKE_FORCE = 40;
 const TURN_SPEED = 2.45;
 const DRIFT_TURN_BOOST = 1.32;
+const _carForward = new CANNON.Vec3();
+const _carRight = new CANNON.Vec3();
 
 export class Car {
   /**
@@ -266,10 +268,12 @@ export class Car {
       input = null;
     }
     // Local axes in world space (-Z is forward, +X is right)
-    const forward = new CANNON.Vec3(0, 0, -1);
-    const right = new CANNON.Vec3(1, 0, 0);
-    this.body.quaternion.vmult(forward, forward);
-    this.body.quaternion.vmult(right, right);
+    _carForward.set(0, 0, -1);
+    _carRight.set(1, 0, 0);
+    this.body.quaternion.vmult(_carForward, _carForward);
+    this.body.quaternion.vmult(_carRight, _carRight);
+    const forward = _carForward;
+    const right = _carRight;
 
     const vel = this.body.velocity;
     let forwardSpeed = vel.x * forward.x + vel.z * forward.z;

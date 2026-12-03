@@ -5,6 +5,12 @@ import { Car } from './Car.js';
 const WAYPOINT_REACH_DIST = 3.2;
 const LOOKAHEAD_DIST = 7.2;
 const AI_CRUISE_SPEED = 9.5;
+const _aiFwd = new CANNON.Vec3();
+const _aiRight = new CANNON.Vec3();
+const _aiFrom = new CANNON.Vec3();
+const _aiTo = new CANNON.Vec3();
+const _aiRayResult = new CANNON.RaycastResult();
+const _aiLateralOffsets = [-0.75, 0, 0.75];
 
 /**
  * Generates a clockwise right-hand-lane rectangular patrol loop
@@ -49,40 +55,39 @@ export class AICar {
     });
 
     this.isBlocked = false;
+    this.rayCheckTimer = Math.random() * 0.05;
   }
 
   checkObstacleAhead() {
     const pos = this.car.body.position;
     const quat = this.car.body.quaternion;
 
-    const forward = new CANNON.Vec3(0, 0, -1);
-    const right = new CANNON.Vec3(1, 0, 0);
-    quat.vmult(forward, forward);
-    quat.vmult(right, right);
+    _aiFwd.set(0, 0, -1);
+    _aiRight.set(1, 0, 0);
+    quat.vmult(_aiFwd, _aiFwd);
+    quat.vmult(_aiRight, _aiRight);
 
-    const lateralOffsets = [-0.75, 0, 0.75];
-    const rayResult = new CANNON.RaycastResult();
-
-    for (const offset of lateralOffsets) {
-      const from = new CANNON.Vec3(
-        pos.x + forward.x * 2.25 + right.x * offset,
+    for (let i = 0; i < _aiLateralOffsets.length; i++) {
+      const offset = _aiLateralOffsets[i];
+      _aiFrom.set(
+        pos.x + _aiFwd.x * 2.25 + _aiRight.x * offset,
         pos.y + 0.15,
-        pos.z + forward.z * 2.25 + right.z * offset
+        pos.z + _aiFwd.z * 2.25 + _aiRight.z * offset
       );
-      const to = new CANNON.Vec3(
-        from.x + forward.x * LOOKAHEAD_DIST,
-        from.y,
-        from.z + forward.z * LOOKAHEAD_DIST
+      _aiTo.set(
+        _aiFrom.x + _aiFwd.x * LOOKAHEAD_DIST,
+        _aiFrom.y,
+        _aiFrom.z + _aiFwd.z * LOOKAHEAD_DIST
       );
 
-      rayResult.reset();
-      this.world.raycastClosest(from, to, { skipBackfaces: true }, rayResult);
+      _aiRayResult.reset();
+      this.world.raycastClosest(_aiFrom, _aiTo, { skipBackfaces: true }, _aiRayResult);
 
       if (
-        rayResult.hasHit &&
-        rayResult.body !== this.car.body &&
-        Math.abs(rayResult.hitNormalWorld.y) < 0.5 &&
-        rayResult.hitPointWorld.y > pos.y - 0.15
+        _aiRayResult.hasHit &&
+        _aiRayResult.body !== this.car.body &&
+        Math.abs(_aiRayResult.hitNormalWorld.y) < 0.5 &&
+        _aiRayResult.hitPointWorld.y > pos.y - 0.15
       ) {
         return true;
       }
@@ -107,16 +112,20 @@ export class AICar {
     }
 
     // Compute desired steering toward current waypoint
-    const forward = new CANNON.Vec3(0, 0, -1);
-    this.car.body.quaternion.vmult(forward, forward);
-    const currentYaw = Math.atan2(-forward.x, -forward.z);
+    _aiFwd.set(0, 0, -1);
+    this.car.body.quaternion.vmult(_aiFwd, _aiFwd);
+    const currentYaw = Math.atan2(-_aiFwd.x, -_aiFwd.z);
     const desiredYaw = Math.atan2(-dx, -dz);
 
     let angleDiff = desiredYaw - currentYaw;
     while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
 
-    this.isBlocked = this.checkObstacleAhead();
+    this.rayCheckTimer -= dt;
+    if (this.rayCheckTimer <= 0) {
+      this.rayCheckTimer = 0.06;
+      this.isBlocked = this.checkObstacleAhead();
+    }
     const cornerFactor = THREE.MathUtils.clamp(
       1 - (Math.abs(angleDiff) / (Math.PI / 2)) * 0.55,
       0.35,

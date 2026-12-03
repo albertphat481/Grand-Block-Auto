@@ -89,24 +89,40 @@ function createNameplateSprite(name, color = '#4ce0b3') {
 export class OnlineManager {
   /**
    * @param {THREE.Scene} scene
-   * @param {{ onStatus?: (text: string, count: number) => void, onChat?: (sender: string, text: string) => void }} callbacks
+   * @param {{
+   *   onStatus?: (text: string, count: number) => void,
+   *   onChat?: (sender: string, text: string) => void,
+   *   onRemoteFire?: (event: object) => void,
+   * }} callbacks
    */
   constructor(scene, callbacks = {}) {
     this.scene = scene;
     this.onStatus = callbacks.onStatus || null;
     this.onChat = callbacks.onChat || null;
+    this.onRemoteFire = callbacks.onRemoteFire || null;
 
     this.enabled = false;
     this.playerId = `p_${Math.random().toString(36).slice(2, 9)}`;
     this.nickname = 'Claude';
     this.roomId = 'LIBERTY-1';
+    this.kills = 0;
 
     this.bc = null;
     this.ws = null;
     this.wsReady = false;
     this.pingTimer = null;
+    this.reconnectTimer = null;
     this.sendAccum = 0;
     this.remotes = new Map();
+    this._blipsBuf = [];
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeunload', () => {
+        if (this.enabled) {
+          this._broadcast({ type: 'leave', id: this.playerId, name: this.nickname });
+        }
+      });
+    }
   }
 
   connect(nickname, roomId) {
@@ -115,7 +131,6 @@ export class OnlineManager {
     this.nickname = (nickname || 'Claude').trim().slice(0, 16) || 'Claude';
     this.roomId = (roomId || 'LIBERTY-1').trim().toUpperCase().slice(0, 20) || 'LIBERTY-1';
 
-    // 1. Instant local multi-tab sync via BroadcastChannel
     if (typeof BroadcastChannel !== 'undefined') {
       try {
         this.bc = new BroadcastChannel(`gba_online_${this.roomId}`);
@@ -125,13 +140,12 @@ export class OnlineManager {
       }
     }
 
-    // 2. Cross-device WebSocket MQTT relay (graceful fallback if blocked/offline)
     this._connectWss();
     this._emitStatus('ONLINE • ĐÃ VÀO PHÒNG');
   }
 
   _connectWss() {
-    if (typeof WebSocket === 'undefined') return;
+    if (typeof WebSocket === 'undefined' || !this.enabled) return;
     try {
       const ws = new WebSocket(MQTT_WSS_URL, 'mqtt');
       ws.binaryType = 'arraybuffer';
@@ -161,17 +175,16 @@ export class OnlineManager {
 
           const bodyEnd = Math.min(buf.length, idx + remLen);
           if (packetType === 2) {
-            // CONNACK -> subscribe to room topic
             this.wsReady = true;
             ws.send(buildMqttSubscribePacket(1, `grandblockauto/${this.roomId}/state`));
             this._emitStatus('ONLINE • KẾT NỐI TOÀN CẦU');
+            this._broadcast({ type: 'join', id: this.playerId, name: this.nickname });
             this.pingTimer = setInterval(() => {
               if (this.wsReady && ws.readyState === WebSocket.OPEN) {
                 ws.send(new Uint8Array([0xc0, 0x00]));
               }
             }, 22000);
           } else if (packetType === 3 && idx + 2 <= bodyEnd) {
-            // PUBLISH
             const topicLen = (buf[idx] << 8) | buf[idx + 1];
             const payloadStart = idx + 2 + topicLen;
             if (payloadStart <= bodyEnd) {
@@ -179,7 +192,7 @@ export class OnlineManager {
               try {
                 this._handleMessage(JSON.parse(jsonText));
               } catch {
-                // Ignore malformed packet
+                // ignore malformed packet
               }
             }
           }
@@ -196,6 +209,12 @@ export class OnlineManager {
           clearInterval(this.pingTimer);
           this.pingTimer = null;
         }
+        if (this.enabled && !this.reconnectTimer) {
+          this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            if (this.enabled && !this.wsReady) this._connectWss();
+          }, 5000);
+        }
       };
     } catch {
       this.wsReady = false;
@@ -203,11 +222,18 @@ export class OnlineManager {
   }
 
   disconnect() {
+    if (this.enabled) {
+      this._broadcast({ type: 'leave', id: this.playerId, name: this.nickname });
+    }
     this.enabled = false;
     this.wsReady = false;
     if (this.pingTimer) {
       clearInterval(this.pingTimer);
       this.pingTimer = null;
+    }
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
     }
     if (this.bc) {
       this.bc.close();
@@ -260,10 +286,50 @@ export class OnlineManager {
     });
   }
 
+  sendFire(muzzlePos, hitPoint, weapon, targetPlayerId = null, damage = 0) {
+    if (!this.enabled) return;
+    this._broadcast({
+      type: 'fire',
+      id: this.playerId,
+      name: this.nickname,
+      weapon,
+      mx: Math.round(muzzlePos.x * 100) / 100,
+      my: Math.round(muzzlePos.y * 100) / 100,
+      mz: Math.round(muzzlePos.z * 100) / 100,
+      hx: Math.round(hitPoint.x * 100) / 100,
+      hy: Math.round(hitPoint.y * 100) / 100,
+      hz: Math.round(hitPoint.z * 100) / 100,
+      targetId: targetPlayerId,
+      damage,
+    });
+  }
+
   _handleMessage(msg) {
     if (!msg || msg.id === this.playerId) return;
+
     if (msg.type === 'chat') {
       this.onChat?.(msg.name || 'Player', msg.text || '');
+      return;
+    }
+    if (msg.type === 'join') {
+      this.onChat?.('Hệ thống', `${msg.name || 'Player'} đã vào phòng!`);
+      return;
+    }
+    if (msg.type === 'leave') {
+      const existing = this.remotes.get(msg.id);
+      if (existing) {
+        this.scene.remove(existing.root);
+        this.remotes.delete(msg.id);
+        this.onChat?.('Hệ thống', `${existing.name} đã rời phòng.`);
+        this._emitStatus(this.wsReady ? 'ONLINE • KẾT NỐI TOÀN CẦU' : 'ONLINE • PHÒNG');
+      }
+      return;
+    }
+    if (msg.type === 'fire') {
+      this.onRemoteFire?.({
+        ...msg,
+        isHitOnLocal: msg.targetId === this.playerId,
+      });
       return;
     }
     if (msg.type !== 'state') return;
@@ -280,12 +346,42 @@ export class OnlineManager {
     remote.targetYaw = msg.yaw || 0;
     remote.speed = msg.speed || 0;
     remote.inCar = Boolean(msg.inCar);
-    remote.carName = msg.carName || 'KURUMA';
-    remote.carColor = msg.carColor || '#26466b';
+    remote.weapon = msg.weapon || 'fist';
+    remote.isAiming = Boolean(msg.isAiming);
+    remote.hp = typeof msg.hp === 'number' ? msg.hp : 100;
+    remote.kills = typeof msg.kills === 'number' ? msg.kills : 0;
+
+    const nextCarName = msg.carName || 'KURUMA';
+    const nextCarColor = msg.carColor || '#26466b';
+    if (remote.carName !== nextCarName || remote.carColor !== nextCarColor) {
+      remote.carName = nextCarName;
+      remote.carColor = nextCarColor;
+      this._rebuildRemoteCar(remote, nextCarName, nextCarColor);
+    }
 
     remote.pedRoot.visible = !remote.inCar;
-    remote.carGroup.visible = remote.inCar;
+    if (remote.carGroup) remote.carGroup.visible = remote.inCar;
     remote.nameplate.position.y = remote.inCar ? 1.55 : 2.05;
+  }
+
+  _rebuildRemoteCar(remote, carName, carColor) {
+    if (remote.carGroup) {
+      remote.root.remove(remote.carGroup);
+    }
+    const fakeCar = {
+      name: carName,
+      scene: { add: () => {} },
+      mesh: null,
+      proceduralGroup: null,
+    };
+    buildHighPolyCarMesh(fakeCar, carColor);
+    remote.carGroup = fakeCar.mesh;
+    remote.carGroup.visible = remote.inCar;
+    // Tag all remote car meshes for PvP hit detection
+    remote.carGroup.traverse((obj) => {
+      if (obj.isMesh) obj.userData.remotePlayerId = remote.id;
+    });
+    remote.root.add(remote.carGroup);
   }
 
   _createRemoteAvatar(id, name) {
@@ -304,39 +400,38 @@ export class OnlineManager {
     });
     const pedRoot = human.root;
     pedRoot.position.y = -0.9;
+    pedRoot.traverse((obj) => {
+      if (obj.isMesh) obj.userData.remotePlayerId = id;
+    });
     root.add(pedRoot);
-
-    // Lightweight high-poly remote vehicle representation
-    const fakeCar = {
-      name: 'KURUMA',
-      scene: { add: () => {} },
-      mesh: null,
-      proceduralGroup: null,
-    };
-    buildHighPolyCarMesh(fakeCar, '#26466b');
-    const carGroup = fakeCar.mesh;
-    carGroup.visible = false;
-    root.add(carGroup);
 
     const nameplate = createNameplateSprite(name);
     root.add(nameplate);
 
     this.scene.add(root);
-    return {
+    const remote = {
       id,
       name,
       root,
       pedRoot,
       human,
-      carGroup,
+      carGroup: null,
+      carName: 'KURUMA',
+      carColor: '#26466b',
       nameplate,
       targetPos: new THREE.Vector3(),
       targetYaw: 0,
       speed: 0,
       inCar: false,
+      weapon: 'fist',
+      isAiming: false,
+      hp: 100,
+      kills: 0,
       walkCycle: 0,
       lastSeen: performance.now(),
     };
+    this._rebuildRemoteCar(remote, 'KURUMA', '#26466b');
+    return remote;
   }
 
   _emitStatus(label) {
@@ -347,7 +442,7 @@ export class OnlineManager {
     if (!this.enabled) return;
 
     this.sendAccum += dt;
-    if (this.sendAccum >= 0.08) {
+    if (this.sendAccum >= 0.065) {
       this.sendAccum = 0;
       this._broadcast({
         type: 'state',
@@ -360,11 +455,16 @@ export class OnlineManager {
         speed: Math.round(localState.speed * 10) / 10,
         inCar: localState.inCar,
         carName: localState.carName,
+        carColor: localState.carColor,
+        weapon: localState.weapon,
+        isAiming: localState.isAiming,
+        hp: Math.round(localState.hp ?? 100),
+        kills: this.kills,
       });
     }
 
     const now = performance.now();
-    const blend = 1 - Math.exp(-12 * dt);
+    const blend = 1 - Math.exp(-13 * dt);
     let removedAny = false;
 
     for (const [id, remote] of this.remotes.entries()) {
@@ -381,19 +481,27 @@ export class OnlineManager {
       while (diff < -Math.PI) diff += Math.PI * 2;
       remote.root.rotation.y += diff * blend;
 
-      if (!remote.inCar) {
+      // Distance cull remote 3D mesh beyond 260m while preserving radar blip
+      const distSq =
+        (remote.root.position.x - localState.x) ** 2 +
+        (remote.root.position.z - localState.z) ** 2;
+      remote.root.visible = distSq <= 260 * 260;
+
+      if (remote.root.visible && !remote.inCar) {
         if (remote.speed > 0.4) {
           remote.walkCycle += dt * remote.speed * 1.55;
           const swing = Math.sin(remote.walkCycle) * 0.6;
           remote.human.leftLegPivot.rotation.x = swing;
           remote.human.rightLegPivot.rotation.x = -swing;
           remote.human.leftArmPivot.rotation.x = -swing * 0.75;
-          remote.human.rightArmPivot.rotation.x = swing * 0.75;
+          remote.human.rightArmPivot.rotation.x = remote.isAiming ? -Math.PI / 2 : swing * 0.75;
         } else {
           remote.human.leftLegPivot.rotation.x *= 0.85;
           remote.human.rightLegPivot.rotation.x *= 0.85;
           remote.human.leftArmPivot.rotation.x *= 0.85;
-          remote.human.rightArmPivot.rotation.x *= 0.85;
+          remote.human.rightArmPivot.rotation.x = remote.isAiming
+            ? -Math.PI / 2
+            : remote.human.rightArmPivot.rotation.x * 0.85;
         }
       }
     }
@@ -403,17 +511,46 @@ export class OnlineManager {
     }
   }
 
-  getRemoteBlips() {
-    if (!this.enabled || this.remotes.size === 0) return [];
-    const blips = [];
+  getPlayersList(localPos, localState) {
+    const list = [
+      {
+        id: this.playerId,
+        name: `${this.nickname} (Bạn)`,
+        status: localState.inCar ? `Lái ${localState.carName}` : 'Đi bộ',
+        hp: Math.round(localState.hp ?? 100),
+        kills: this.kills,
+        dist: 0,
+        isLocal: true,
+      },
+    ];
     for (const remote of this.remotes.values()) {
-      blips.push({
+      const dist = Math.round(
+        Math.hypot(remote.root.position.x - localPos.x, remote.root.position.z - localPos.z)
+      );
+      list.push({
+        id: remote.id,
+        name: remote.name,
+        status: remote.inCar ? `Lái ${remote.carName}` : 'Đi bộ',
+        hp: remote.hp,
+        kills: remote.kills,
+        dist,
+        isLocal: false,
+      });
+    }
+    return list;
+  }
+
+  getRemoteBlips() {
+    this._blipsBuf.length = 0;
+    if (!this.enabled || this.remotes.size === 0) return this._blipsBuf;
+    for (const remote of this.remotes.values()) {
+      this._blipsBuf.push({
         x: remote.root.position.x,
         z: remote.root.position.z,
         color: '#34e89e',
         icon: '●',
       });
     }
-    return blips;
+    return this._blipsBuf;
   }
 }
