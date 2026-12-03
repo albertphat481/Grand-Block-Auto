@@ -947,6 +947,12 @@ export class Gta3MapLoader {
             box.getCenter(center);
 
             const overlapsProtected = protectedZones.some((zone) => zone.intersectsBox(box));
+            const isBreakableStreetProp =
+              /(trafficlight|lamppost|lampost|streetlamp|bollard|trafficcone|hydrant|parkingmeter)/.test(
+                key
+              );
+            if (isBreakableStreetProp) continue;
+
             const isBarrier = /(land|bank|cliff|coast|wall)/.test(key);
             let hasBarrierCollider = false;
             if (isBarrier) {

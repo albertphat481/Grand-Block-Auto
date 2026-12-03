@@ -83,14 +83,20 @@ export class Car {
     this.body.addEventListener('collide', (e) => {
       if (this.exploded) return;
       const now = performance.now();
-      if (now - this.lastCollideDmgTime < 400) return;
+      if (now - this.lastCollideDmgTime < 450) return;
       // Only take crash damage if the car is actually moving fast
-      if (this.speed < 4.5) return;
+      if (this.speed < 7.5) return;
+      // Ignore ground, road-seam, slope, and curb contacts (mostly vertical normal)
+      const normalY = Math.abs(e.contact.ni.y);
+      if (normalY > 0.42) return;
+      // Ignore low tire/underbody contacts hitting curbs or slight road mesh seams
+      const cp = e.contact.bi === this.body ? e.contact.ri : e.contact.rj;
+      if (cp.y < -0.14) return;
+
       const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
-      if (impact > 6.5) {
+      if (impact > 9.5) {
         this.lastCollideDmgTime = now;
-        const dmg = Math.min(25, Math.round((impact - 5.5) * 3.0));
-        const cp = e.contact.bi === this.body ? e.contact.ri : e.contact.rj;
+        const dmg = Math.min(25, Math.round((impact - 8.0) * 2.5));
         const hitPos = new THREE.Vector3(
           this.body.position.x + cp.x,
           this.body.position.y + cp.y,
@@ -308,7 +314,7 @@ export class Car {
     const lateralGripFactor = handbrake ? 0.14 : 0.004;
     lateralSpeed *= Math.pow(lateralGripFactor, dt);
 
-    // Reconstruct horizontal velocity
+    // Reconstruct horizontal velocity & suppress micro-bounces over road Trimesh seams
     vel.x = forward.x * forwardSpeed + right.x * lateralSpeed;
     vel.z = forward.z * forwardSpeed + right.z * lateralSpeed;
     const horizontalSpeed = Math.hypot(vel.x, vel.z);
@@ -316,6 +322,9 @@ export class Car {
       const speedScale = MAX_FORWARD_SPEED / horizontalSpeed;
       vel.x *= speedScale;
       vel.z *= speedScale;
+    }
+    if (horizontalSpeed > 4.0 && vel.y > 1.6) {
+      vel.y = 1.6;
     }
 
     // Steering (yaw angular velocity proportional to movement speed)

@@ -576,13 +576,28 @@ const reportMapProgress = (message) => {
         return da - db;
       });
 
-    // Snap AI cars onto real Portland roads instead of the old fake 7x7 grid
+    // Snap AI cars onto real Portland roads AND replace old fake 7x7 grid waypoints with real road routes
+    const localRoadsForAi = missionRoads.filter(
+      (r) => Math.hypot(r.worldX, r.worldZ - 20) <= 150
+    );
     aiCars.forEach((ai, i) => {
-      const road = missionRoads[(i * 3 + 5) % Math.max(1, missionRoads.length)];
-      if (road) {
-        const ry = gta3Loader.getSurfaceY(road.worldX, road.worldZ, spawnY);
-        ai.car.body.position.set(road.worldX, ry + 0.65, road.worldZ);
+      if (localRoadsForAi.length >= 4) {
+        const step = Math.max(1, Math.floor(localRoadsForAi.length / 4));
+        const routePts = [];
+        for (let k = 0; k < 4; k++) {
+          const r = localRoadsForAi[(i * 2 + k * step) % localRoadsForAi.length];
+          routePts.push(new THREE.Vector2(r.worldX, r.worldZ));
+        }
+        ai.waypoints = routePts;
+        ai.targetIndex = 1;
+        const startPt = routePts[0];
+        const nextPt = routePts[1];
+        const ry = gta3Loader.getSurfaceY(startPt.x, startPt.y, spawnY);
+        const yaw = Math.atan2(-(nextPt.x - startPt.x), -(nextPt.y - startPt.y));
+        ai.car.body.position.set(startPt.x, ry + 0.65, startPt.y);
+        ai.car.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yaw);
         ai.car.body.velocity.set(0, 0, 0);
+        ai.car.body.angularVelocity.set(0, 0, 0);
         ai.car.syncMesh();
       }
     });
@@ -1560,15 +1575,60 @@ function animate() {
   }
 
   for (const ai of aiCars) {
+    const cp = ai.car.body.position;
+    // Keep every AI car cleanly grounded on visible road surfaces — never allow ghost/underground cars
+    if (gameReady && !gta3Loader.loadingRegion) {
+      const aiGround = gta3Loader.getGroundHeightAt(cp.x, cp.z, 48);
+      const fellUnder =
+        cp.y < oceanMesh.position.y + 1.0 ||
+        (aiGround && cp.y < aiGround.height - 2.5);
+      if (fellUnder) {
+        const focusP = activeVehicle ? activeVehicle.body.position : player.body.position;
+        const nearRoad = gta3Loader.allInstances.find(
+          (inst) =>
+            inst.modelName.toLowerCase().includes('road') &&
+            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) > 32 &&
+            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) < 90
+        );
+        if (nearRoad) {
+          const ry = gta3Loader.getSurfaceY(nearRoad.worldX, nearRoad.worldZ, focusP.y);
+          cp.set(nearRoad.worldX, ry + 0.7, nearRoad.worldZ);
+          ai.car.body.velocity.set(0, 0, 0);
+          ai.car.body.angularVelocity.set(0, 0, 0);
+          ai.car.syncMesh();
+        }
+      }
+    }
+
     const isChasingCop = wantedLevel >= 1 && ai.car.name === 'POLICE' && !ai.car.exploded && !isWasted;
     ai.car.sirenActive = isChasingCop;
     if (isChasingCop) {
-      // Police cruiser actively chases the player when Wanted >= 1
+      // Police cruiser actively chases the player on the same road plane when Wanted >= 1
       const targetPos = activeVehicle ? activeVehicle.body.position : player.body.position;
-      const cp = ai.car.body.position;
       const dx = targetPos.x - cp.x;
       const dz = targetPos.z - cp.z;
       const dist = Math.hypot(dx, dz);
+      const dy = Math.abs(targetPos.y - cp.y);
+
+      // If police cruiser is out of visible range or on a different elevation, bring it onto a visible nearby road
+      if ((dist > 110 || dy > 6.5) && gameReady && !gta3Loader.loadingRegion) {
+        const interceptRoad = gta3Loader.allInstances.find(
+          (inst) =>
+            inst.modelName.toLowerCase().includes('road') &&
+            Math.hypot(inst.worldX - targetPos.x, inst.worldZ - targetPos.z) > 36 &&
+            Math.hypot(inst.worldX - targetPos.x, inst.worldZ - targetPos.z) < 70
+        );
+        if (interceptRoad) {
+          const ry = gta3Loader.getSurfaceY(interceptRoad.worldX, interceptRoad.worldZ, targetPos.y);
+          const yaw = Math.atan2(-(targetPos.x - interceptRoad.worldX), -(targetPos.z - interceptRoad.worldZ));
+          cp.set(interceptRoad.worldX, ry + 0.7, interceptRoad.worldZ);
+          ai.car.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yaw);
+          ai.car.body.velocity.set(0, 0, 0);
+          ai.car.body.angularVelocity.set(0, 0, 0);
+          ai.car.syncMesh();
+        }
+      }
+
       _policeFwd.set(0, 0, -1);
       ai.car.body.quaternion.vmult(_policeFwd, _policeFwd);
       const curYaw = Math.atan2(-_policeFwd.x, -_policeFwd.z);
@@ -1576,12 +1636,13 @@ function animate() {
       let diff = desYaw - curYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
+      const blocked = ai.checkObstacleAhead();
       ai.car.update(dt, {
-        forward: dist > 4.5 && ai.car.speed < 18,
-        backward: false,
-        left: diff > 0.1,
-        right: diff < -0.1,
-        handbrake: dist <= 4.5,
+        forward: !blocked && dist > 4.8 && ai.car.speed < 18,
+        backward: blocked && ai.car.speed < 2.0,
+        left: blocked ? true : diff > 0.1,
+        right: !blocked && diff < -0.1,
+        handbrake: dist <= 4.8,
       });
     } else {
       ai.update(dt);
@@ -1617,12 +1678,15 @@ function animate() {
       if (c.health < 40) fx.spawnSmoke(c.getHoodWorldPosition());
       if (c.health < 20) fx.spawnFire(c.getHoodWorldPosition());
     }
-    if (c.speed > 5.0) {
+    if (c.mesh.visible && !c.exploded && c.speed > 5.0) {
       const cp = c.body.position;
       for (const npc of npcs) {
         if (npc.isDead) continue;
         const np = npc.mesh.position;
-        if (Math.hypot(cp.x - np.x, cp.z - np.z) < 2.1) {
+        if (
+          Math.abs(cp.y - np.y) < 1.8 &&
+          Math.hypot(cp.x - np.x, cp.z - np.z) < 2.1
+        ) {
           fx.spawnBlood(new THREE.Vector3(np.x, 0.9, np.z));
           const killed = npc.takeDamage(100, cp);
           if (killed) {
@@ -1714,13 +1778,32 @@ function animate() {
     }
   }
 
-  // Car-vs-Player ramming damage on foot
+  // Car-vs-Player ramming damage on foot (strict 3D elevation + visible mesh + line-of-sight check)
   if (!isWasted && !activeVehicle) {
     const pp = player.body.position;
     const currentContacts = new Set();
     for (const c of allCars) {
+      if (!c.mesh.visible || c.exploded) continue;
       const cp = c.body.position;
-      if (c.speed > 7.0 && Math.hypot(pp.x - cp.x, pp.z - cp.z) < 2.2) {
+      if (
+        c.speed > 7.0 &&
+        Math.abs(pp.y - cp.y) < 1.75 &&
+        Math.hypot(pp.x - cp.x, pp.z - cp.z) < 2.2
+      ) {
+        // Verify no solid building/wall lies between the car and the player
+        const losRay = new CANNON.RaycastResult();
+        world.raycastClosest(
+          new CANNON.Vec3(cp.x, cp.y + 0.3, cp.z),
+          new CANNON.Vec3(pp.x, pp.y + 0.3, pp.z),
+          { skipBackfaces: true },
+          losRay
+        );
+        const blockedByWall =
+          losRay.hasHit &&
+          losRay.body !== c.body &&
+          losRay.body !== player.body;
+        if (blockedByWall) continue;
+
         currentContacts.add(c);
         if (!playerRammingContacts.has(c)) {
           fx.spawnBlood(new THREE.Vector3(pp.x, pp.y + 0.4, pp.z));

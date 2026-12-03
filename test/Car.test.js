@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
 import { Car, MAX_VEHICLE_SPEED } from '../src/vehicles/Car.js';
+import { parseIpl } from '../src/rw/mapParser.js';
 
 function createCar() {
   const scene = new THREE.Scene();
@@ -36,4 +37,42 @@ test('caps collision-driven sideways speed at 160 km/h', () => {
   car.update(1 / 60, null);
 
   assert.ok(car.speed <= MAX_VEHICLE_SPEED);
+});
+
+test('does not take crash damage from uneven road/ground seams at high speed', () => {
+  const car = createCar();
+  car.speed = 35;
+
+  // Simulate high-speed vertical road-seam contact
+  car.body.dispatchEvent({
+    type: 'collide',
+    contact: {
+      bi: car.body,
+      bj: {},
+      ni: new CANNON.Vec3(0, 0.95, 0.1),
+      ri: new CANNON.Vec3(0, -0.35, -1.2),
+      rj: new CANNON.Vec3(),
+      getImpactVelocityAlongNormal: () => 22,
+    },
+  });
+  // Simulate low tire/curb grazing contact
+  car.body.dispatchEvent({
+    type: 'collide',
+    contact: {
+      bi: car.body,
+      bj: {},
+      ni: new CANNON.Vec3(0.9, 0.1, 0),
+      ri: new CANNON.Vec3(0.8, -0.3, -1.2),
+      rj: new CANNON.Vec3(),
+      getImpactVelocityAlongNormal: () => 18,
+    },
+  });
+
+  assert.equal(car.health, 100);
+});
+
+test('parseIpl conjugates RenderWare IPL quaternions so asymmetric traffic lights sit on curbs', () => {
+  const ipl = `inst\n1405, trafficlight1, 900.834, -456.543, 17.2018, 1, 1, 1, 0, 0, 0.707107, 0.707107\nend`;
+  const [inst] = parseIpl(ipl);
+  assert.deepEqual(inst.quat, [-0, -0, -0.707107, 0.707107]);
 });

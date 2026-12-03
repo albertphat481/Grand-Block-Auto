@@ -124,9 +124,10 @@ export function parseIpl(text) {
         modelName,
         pos: [x, y, z],
         scale: [sx, sy, sz],
-        // Keep the native RenderWare quaternion. The Z-up root in
-        // Gta3MapLoader owns the GTA III -> Three.js axis conversion.
-        quat: [qx, qy, qz, qw],
+        // RenderWare IPL files store inverse (conjugate) quaternions.
+        // Negating (qx, qy, qz) restores true world orientation for asymmetric
+        // street props (traffic lights, lampposts) and curved/sloped road pieces.
+        quat: [-qx, -qy, -qz, qw],
       });
     }
   }
