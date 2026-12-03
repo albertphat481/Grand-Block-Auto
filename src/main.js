@@ -591,6 +591,7 @@ const reportMapProgress = (message) => {
     );
     missionDirector.addSafehouse(baseSafehouse, 'Sweeney Safehouse');
 
+    const spawnY = gta3Loader.getSurfaceY(0, 20, 0);
     const missionRoads = gta3Loader.allInstances
       .filter((inst) => inst.modelName.toLowerCase().includes('road'))
       .sort((a, b) => {
@@ -610,10 +611,10 @@ const reportMapProgress = (message) => {
       }
     });
 
-    // Snap Taxi Mission rings & Health/Armor pickups onto real road surfaces
-    if (missionRoads.length >= 6) {
-      const rStart = missionRoads[1];
-      const rDest = missionRoads[Math.min(12, missionRoads.length - 1)];
+    // Snap Taxi Mission rings & Health/Armor pickups onto distinct real road surfaces
+    if (missionRoads.length >= 14) {
+      const rStart = missionRoads[6];
+      const rDest = missionRoads[Math.min(18, missionRoads.length - 1)];
       streetServices.repositionMissions(
         new THREE.Vector3(rStart.worldX, gta3Loader.getSurfaceY(rStart.worldX, rStart.worldZ, spawnY) + 0.08, rStart.worldZ),
         new THREE.Vector3(rDest.worldX, gta3Loader.getSurfaceY(rDest.worldX, rDest.worldZ, spawnY) + 0.08, rDest.worldZ)
@@ -632,8 +633,8 @@ const reportMapProgress = (message) => {
     const snapRoadPos = (x, z, fallbackY = spawnY) =>
       new THREE.Vector3(x, gta3Loader.getSurfaceY(x, z, fallbackY) + 0.12, z);
 
-    const missionOnePosition = missionRoads.length
-      ? snapRoadPos(missionRoads[0].worldX, missionRoads[0].worldZ)
+    const missionOnePosition = missionRoads.length > 4
+      ? snapRoadPos(missionRoads[4].worldX, missionRoads[4].worldZ)
       : snapRoadPos(baseSafehouse.x + 18, baseSafehouse.z - 12);
     missionDirector.addMissionGiver(missionOnePosition, {
       id: 'luigi-date-night',
@@ -654,7 +655,9 @@ const reportMapProgress = (message) => {
       repeatable: false,
     });
 
-    const joeyPosition = snapRoadPos(missionOnePosition.x + 14, missionOnePosition.z + 10);
+    const joeyPosition = missionRoads.length > 9
+      ? snapRoadPos(missionRoads[9].worldX, missionRoads[9].worldZ)
+      : snapRoadPos(missionOnePosition.x + 28, missionOnePosition.z + 18);
     missionDirector.addMissionGiver(joeyPosition, {
       id: 'joey-motor-parts',
       giverName: 'JOEY LEONE',
@@ -674,7 +677,9 @@ const reportMapProgress = (message) => {
       repeatable: false,
     });
 
-    const eightPosition = snapRoadPos(joeyPosition.x - 18, joeyPosition.z - 14);
+    const eightPosition = missionRoads.length > 14
+      ? snapRoadPos(missionRoads[14].worldX, missionRoads[14].worldZ)
+      : snapRoadPos(joeyPosition.x - 28, joeyPosition.z - 22);
     missionDirector.addMissionGiver(eightPosition, {
       id: '8ball-car-shop',
       giverName: '8-BALL',
@@ -696,7 +701,6 @@ const reportMapProgress = (message) => {
     city.hideFallbackCity();
 
     // Snap Claude and the 3 starter cars directly onto real GTA III Portland road surfaces
-    const spawnY = gta3Loader.getSurfaceY(0, 20, 0);
     player.body.position.set(0, spawnY + 1.05, 20);
     player.body.velocity.set(0, 0, 0);
     player.mesh.position.set(0, spawnY + 1.05, 20);
@@ -1668,6 +1672,13 @@ function animate() {
       z: HOSPITAL_POS.z,
       color: '#ff4d4d', // Sweeney General Hospital
     },
+    ...(missionDirector
+      ? [...missionDirector.givers, ...missionDirector.targets].map((m) => ({
+          x: m.position.x,
+          z: m.position.z,
+          color: '#f2c14e', // Story Mission blip
+        }))
+      : []),
     streetServices.missionActive
       ? {
           x: streetServices.destPos.x,

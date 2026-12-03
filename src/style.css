@@ -209,13 +209,13 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  overflow: visible;
 }
 
 #map-toggle {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: -4px;
+  right: -8px;
   z-index: 2;
   width: 42px;
   height: 28px;

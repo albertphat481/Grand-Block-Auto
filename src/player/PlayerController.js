@@ -337,7 +337,7 @@ export class PlayerController {
       const center = box.getCenter(new THREE.Vector3());
       model.position.x -= center.x;
       model.position.z -= center.z;
-      model.position.y -= box.min.y;
+      model.position.y -= box.min.y - 0.06;
 
       const wrapper = new THREE.Group();
       wrapper.rotation.y = Math.PI;

@@ -115,11 +115,11 @@ export class MissionDirector {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
       map: new THREE.CanvasTexture(canvas),
       transparent: true,
-      depthTest: false,
+      depthTest: true,
       depthWrite: false,
     }));
-    sprite.scale.set(5.5, 1.04, 1);
-    sprite.position.y = 3.8;
+    sprite.scale.set(2.4, 0.45, 1);
+    sprite.position.y = 2.6;
 
     group.add(ring, beacon, sprite);
     this.scene.add(group);

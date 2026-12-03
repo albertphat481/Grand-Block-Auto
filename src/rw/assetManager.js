@@ -277,7 +277,7 @@ export class AssetManager {
       }
     }
 
-    const isGlass = a < 245;
+    const isGlass = !isCarPaint && a < 210;
     if (opts.isVehicle) {
       const matParams = {
         color: new THREE.Color(colorHex),

@@ -79,7 +79,7 @@ function gta3GameServerPlugin() {
             return;
           }
 
-          if (localGameRoot && urlPath.toLowerCase() === '/models/loose_manifest.json') {
+          if (urlPath.toLowerCase() === '/models/loose_manifest.json' && !fs.existsSync(path.join(GAME_ROOT, 'models', 'loose_manifest.json'))) {
             looseAssetManifest ||= createLooseAssetManifest();
             const body = JSON.stringify(looseAssetManifest);
             res.statusCode = 200;
