@@ -594,6 +594,12 @@ const cars = [
     yaw: Math.PI,
     name: 'PANZER 47MM',
   }),
+  new Car(scene, world, carMaterial, {
+    color: '#5a5e52', // Panzerkampfwagen Maschinengewehr (14.5mm bulletproof assault MG tank, 58 km/h)
+    position: mapWorldPosition(4.8, 0.7, 26.5),
+    yaw: 0,
+    name: 'PANZERKAMPFWAGEN MASCHINENGEWEHR',
+  }),
 ];
 
 // 8 AI Traffic & Patrol Cars driving along real Portland roads
@@ -1039,6 +1045,7 @@ const reportMapProgress = (message) => {
       { x: HOSPITAL_POS.x + 4.5, z: HOSPITAL_POS.z - 2.5 }, // AMBULANCE at Sweeney Hospital
       { x: -4.2, z: 26.5 }, // PANZER 47MM right behind spawn
       missionRoads[5] ? { x: missionRoads[5].worldX, z: missionRoads[5].worldZ } : { x: 2, z: -8 }, // Target PANZER 47MM down the road
+      { x: 4.8, z: 26.5 }, // PANZERKAMPFWAGEN MASCHINENGEWEHR right beside spawn
     ];
     cars.forEach((car, i) => {
       const spot = starterRoadOffsets[i % starterRoadOffsets.length];
@@ -1344,9 +1351,9 @@ function detonateRocket(pos, is47mm = false, directBody = null, ownerBody = null
     if (c.exploded || c.body === ownerBody) continue;
     const d = Math.hypot(c.body.position.x - pos.x, c.body.position.z - pos.z);
     if (c.body === directBody || d < carRadius) {
-      // 47mm Leichte Panzerabwehrkanone 1-shot destroys ANY car (100 HP) and ANY other tank (450 HP)
+      // 47mm Leichte Panzerabwehrkanone 1-shot destroys ANY car (100 HP) and ANY other tank (520 HP)
       const dmg = is47mm ? 600 : Math.round(110 * (1 - d / 10.5));
-      c.takeDamage(dmg, pos);
+      c.takeDamage(dmg, pos, { armorPiercing: true });
       addWantedStar();
     }
   }
@@ -1389,6 +1396,79 @@ function fireTank47mm(tank) {
     is47mm: true,
     ownerBody: tank.body,
   });
+}
+
+function fireTankMg(tank) {
+  if (!tank || !tank.isMgTank || tank.exploded || tank.cannonCooldown > 0) return;
+  tank.triggerCannonFire();
+  soundEngine.playGunshot();
+
+  const muzzlePos = tank.getCannonMuzzleWorldPosition(new THREE.Vector3());
+  const dir = tank.getCannonForwardDirection(new THREE.Vector3());
+  dir.x += (Math.random() - 0.5) * 0.022;
+  dir.y += (Math.random() - 0.5) * 0.018;
+  dir.z += (Math.random() - 0.5) * 0.022;
+  dir.normalize();
+
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 6, 6),
+    muzzleFlashMat
+  );
+  flash.position.copy(muzzlePos);
+  flash.userData.isEffect = true;
+  scene.add(flash);
+  activeEffects.push({ obj: flash, ttl: 0.05 });
+
+  const range = 115;
+  raycaster.set(muzzlePos, dir);
+  const hits = raycaster.intersectObjects(scene.children, true);
+  let hitPoint = muzzlePos.clone().addScaledVector(dir, range);
+
+  for (const hit of hits) {
+    let isSelf = false;
+    let cur = hit.object;
+    while (cur) {
+      if (cur === tank.mesh || cur === player.mesh || cur.userData.isEffect) {
+        isSelf = true;
+        break;
+      }
+      cur = cur.parent;
+    }
+    if (isSelf) continue;
+
+    hitPoint = hit.point;
+    if (hit.object.userData.npc) {
+      const npc = hit.object.userData.npc;
+      fx.spawnBlood(hit.point);
+      const killed = npc.takeDamage(45, tank.body.position);
+      if (killed) {
+        spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
+        addWantedStar();
+      }
+    } else {
+      let rootObj = hit.object;
+      while (rootObj.parent && rootObj.parent !== scene) {
+        rootObj = rootObj.parent;
+      }
+      const hitAi = aiCars.find((ai) => ai.car.mesh === rootObj);
+      const hitParked = cars.find((c) => c.mesh === rootObj);
+      const targetCar = hitAi ? hitAi.car : hitParked;
+      if (targetCar && targetCar !== tank) {
+        // Non-AP MG rounds shred normal cars but bounce off 14.5mm bulletproof tank armor
+        targetCar.takeDamage(20, hit.point);
+        if (hitAi) addWantedStar();
+      } else {
+        fx.spawnSparks(hit.point);
+      }
+    }
+    break;
+  }
+
+  const tracerGeo = new THREE.BufferGeometry().setFromPoints([muzzlePos, hitPoint]);
+  const tracer = new THREE.Line(tracerGeo, tracerMat);
+  tracer.userData.isEffect = true;
+  scene.add(tracer);
+  activeEffects.push({ obj: tracer, ttl: 0.06 });
 }
 const raycaster = new THREE.Raycaster();
 const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: '#ffcf54' });
@@ -1616,7 +1696,13 @@ function enterVehicle(car) {
   vehicleNameHud.textContent = car.name || 'KURUMA';
   vehicleNameHud.classList.remove('hidden');
   vehicleNameTimer = 2.8;
-  if (car.isTank) {
+  if (car.isMgTank) {
+    showBanner(
+      'PANZERKAMPFWAGEN MASCHINENGEWEHR',
+      'GIÁP 14.5MM CHỐNG ĐẠN • GIỮ CHUỘT TRÁI: SÚNG MÁY • TỐI ĐA 58 KM/H',
+      3.5
+    );
+  } else if (car.isTank) {
     showBanner('PANZER 47MM', 'CHUỘT TRÁI: BẮN PHÁO CHỐNG TĂNG 47MM (1 PHÁT NỔ XE)', 3.2);
   }
   soundEngine.startRadio();
@@ -1839,7 +1925,12 @@ window.addEventListener('mousedown', (e) => {
   if (e.button === 2 && !activeVehicle && player.weapon !== 'fist') {
     player.isAiming = true;
   } else if (e.button === 0 && activeVehicle && activeVehicle.isTank && !isWasted) {
-    fireTank47mm(activeVehicle);
+    mouseFireHeld = true;
+    if (activeVehicle.isMgTank) {
+      fireTankMg(activeVehicle);
+    } else {
+      fireTank47mm(activeVehicle);
+    }
   } else if (e.button === 0 && !activeVehicle) {
     mouseFireHeld = true;
     fireWeapon();
@@ -2089,6 +2180,14 @@ function animate() {
     fireCooldown <= 0
   ) {
     fireWeapon();
+  } else if (
+    mouseFireHeld &&
+    activeVehicle &&
+    activeVehicle.isMgTank &&
+    !isWasted &&
+    activeVehicle.cannonCooldown <= 0
+  ) {
+    fireTankMg(activeVehicle);
   }
 
   // Smooth Sniper scope FOV zoom (65° -> 24°) when aiming Sniper Rifle on foot

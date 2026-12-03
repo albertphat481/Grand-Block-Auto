@@ -92,7 +92,44 @@ test('PANZER 47MM tank spawns with heavy armor and 47mm 600-dmg hit one-shots ca
   });
   assert.equal(tank.isTank, true);
   assert.equal(tank.health, 450);
-  enemyTank.takeDamage(600);
+  enemyTank.takeDamage(600, null, { armorPiercing: true });
   assert.equal(enemyTank.exploded, true);
   assert.equal(enemyTank.health, 0);
+});
+
+test('PANZERKAMPFWAGEN MASCHINENGEWEHR has 14.5mm bulletproof armor, MG turret, and 58 km/h cap', () => {
+  const scene = new THREE.Scene();
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, 0, 0) });
+  const mgTank = new Car(scene, world, new CANNON.Material(), {
+    color: '#5a5e52',
+    position: new THREE.Vector3(),
+    name: 'PANZERKAMPFWAGEN MASCHINENGEWEHR',
+  });
+
+  assert.equal(mgTank.isTank, true);
+  assert.equal(mgTank.isMgTank, true);
+  assert.equal(mgTank.isBulletproof, true);
+  assert.equal(mgTank.health, 520);
+
+  // Small-arms bullets bounce off 14.5mm armor with 0 damage
+  mgTank.takeDamage(40);
+  assert.equal(mgTank.health, 520);
+  assert.equal(mgTank.exploded, false);
+
+  // Top speed is strictly capped at 58 km/h (16.111 m/s)
+  const max58Ms = 58 / 3.6;
+  mgTank.body.velocity.set(0, 0, -25);
+  mgTank.update(1 / 60, {
+    forward: true,
+    backward: false,
+    left: false,
+    right: false,
+    handbrake: false,
+  });
+  assert.ok(mgTank.speed <= max58Ms + 0.01);
+
+  // 47mm armor-piercing shell still penetrates and destroys it
+  mgTank.takeDamage(600, null, { armorPiercing: true });
+  assert.equal(mgTank.exploded, true);
+  assert.equal(mgTank.health, 0);
 });

@@ -33,9 +33,13 @@ export class Car {
     this.smoothedSteer = 0;
     this.wheelSpin = 0;
     this.speed = 0;
-    this.isTank = name.toUpperCase().includes('PANZER') || name.toUpperCase().includes('TANK');
-    this.health = this.isTank ? 450 : 100;
-    this.maxHealth = this.isTank ? 450 : 100;
+    const upper = name.toUpperCase();
+    this.isMgTank = upper.includes('MASCHINENGEWEHR');
+    this.isTank = this.isMgTank || upper.includes('PANZER') || upper.includes('TANK');
+    this.isBulletproof = this.isTank; // 14.5mm+ armored hull deflects small-arms fire
+    this.maxForwardSpeed = this.isMgTank ? 58 / 3.6 : this.isTank ? 64 / 3.6 : MAX_FORWARD_SPEED;
+    this.health = this.isMgTank ? 520 : this.isTank ? 450 : 100;
+    this.maxHealth = this.health;
     this.exploded = false;
     this.lastCollideDmgTime = 0;
     this.onSparks = null;
@@ -114,8 +118,13 @@ export class Car {
     this.world.addBody(this.body);
   }
 
-  takeDamage(amount, hitPos = null) {
+  takeDamage(amount, hitPos = null, { armorPiercing = false } = {}) {
     if (this.exploded) return;
+    if (this.isBulletproof && !armorPiercing) {
+      // 14.5mm bulletproof tank armor deflects small-arms rounds with metallic sparks
+      if (hitPos) this.onSparks?.(hitPos);
+      return;
+    }
     this.health = Math.max(0, this.health - amount);
     if (hitPos) {
       this.onSparks?.(hitPos);
@@ -296,9 +305,10 @@ export class Car {
     const powerMult = isSuper ? 1.28 : isSport ? 1.15 : isPolice ? 1.1 : 1.0;
 
     // Progressive torque curve: strong planted launch, smooth pull, aerodynamic drag at top speed
-    const speedRatio = Math.min(1, Math.max(0, forwardSpeed) / MAX_FORWARD_SPEED);
+    const maxSpd = this.maxForwardSpeed || MAX_FORWARD_SPEED;
+    const speedRatio = Math.min(1, Math.max(0, forwardSpeed) / maxSpd);
     if (accelInput > 0) {
-      if (forwardSpeed < MAX_FORWARD_SPEED) {
+      if (forwardSpeed < maxSpd) {
         const torqueCurve = 1.15 - speedRatio * 0.42;
         forwardSpeed += ACCEL_FORCE * powerMult * boostMult * torqueCurve * dt;
       }
@@ -321,7 +331,7 @@ export class Car {
 
     forwardSpeed = Math.max(
       -MAX_REVERSE_SPEED,
-      Math.min(MAX_FORWARD_SPEED, forwardSpeed)
+      Math.min(maxSpd, forwardSpeed)
     );
 
     // Planted lateral tire grip (firmly planted normally; progressive controlled slide on handbrake)
@@ -332,8 +342,8 @@ export class Car {
     vel.x = forward.x * forwardSpeed + right.x * lateralSpeed;
     vel.z = forward.z * forwardSpeed + right.z * lateralSpeed;
     const horizontalSpeed = Math.hypot(vel.x, vel.z);
-    if (horizontalSpeed > MAX_FORWARD_SPEED) {
-      const speedScale = MAX_FORWARD_SPEED / horizontalSpeed;
+    if (horizontalSpeed > maxSpd) {
+      const speedScale = maxSpd / horizontalSpeed;
       vel.x *= speedScale;
       vel.z *= speedScale;
     }
@@ -471,8 +481,8 @@ export class Car {
   }
 
   triggerCannonFire() {
-    this.cannonRecoil = 1.0;
-    this.cannonCooldown = 1.35;
+    this.cannonRecoil = this.isMgTank ? 0.22 : 1.0;
+    this.cannonCooldown = this.isMgTank ? 0.09 : 1.35;
   }
 
   syncMesh() {

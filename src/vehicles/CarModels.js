@@ -332,7 +332,7 @@ function getTrimGeometries() {
  */
 export function buildHighPolyCarMesh(car, colorHex) {
   const upperName = (car.name || 'KURUMA').toUpperCase();
-  if (upperName.includes('PANZER') || upperName.includes('TANK')) {
+  if (upperName.includes('PANZER') || upperName.includes('TANK') || upperName.includes('MASCHINENGEWEHR')) {
     buildHighPolyTankMesh(car, colorHex);
     return;
   }
@@ -935,27 +935,53 @@ function buildHighPolyTankMesh(car, colorHex) {
   mantlet.position.set(0, 0.29, -0.82);
   car.turretGroup.add(mantlet);
 
-  // Recoiling 47mm Leichte Panzerabwehrkanone Cannon Barrel + Muzzle Brake
+  const isMgVariant = (car.name || '').toUpperCase().includes('MASCHINENGEWEHR');
   car.cannonRecoilGroup = new THREE.Group();
   car.cannonRecoilGroup.position.set(0, 0.30, -0.92);
 
-  const barrelBase = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.098, 0.65, 14), gunSteelMat);
-  barrelBase.rotation.x = Math.PI / 2;
-  barrelBase.position.z = -0.32;
+  if (isMgVariant) {
+    // Twin heavy water-cooled / perforated assault machine guns (Panzerkampfwagen Maschinengewehr)
+    for (const gx of [-0.13, 0.13]) {
+      const jacket = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.72, 12), gunSteelMat);
+      jacket.rotation.x = Math.PI / 2;
+      jacket.position.set(gx, 0, -0.36);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 1.38, 10), darkSteelMat);
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(gx, 0, -1.05);
+      barrel.castShadow = true;
+      const flashHider = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.026, 0.14, 10), darkSteelMat);
+      flashHider.rotation.x = Math.PI / 2;
+      flashHider.position.set(gx, 0, -1.76);
+      car.cannonRecoilGroup.add(jacket, barrel, flashHider);
+    }
+    // Side armored ammo drum box on turret
+    const ammoBox = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.42), darkSteelMat);
+    ammoBox.position.set(-0.68, 0.32, 0.05);
+    car.turretGroup.add(ammoBox);
 
-  const barrelTube = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.068, 2.35, 14), gunSteelMat);
-  barrelTube.rotation.x = Math.PI / 2;
-  barrelTube.position.z = -1.72;
-  barrelTube.castShadow = true;
+    car.cannonMuzzle = new THREE.Object3D();
+    car.cannonMuzzle.position.set(0, 0, -1.86);
+    car.cannonRecoilGroup.add(car.cannonMuzzle);
+  } else {
+    // Recoiling 47mm Leichte Panzerabwehrkanone Cannon Barrel + Muzzle Brake
+    const barrelBase = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.098, 0.65, 14), gunSteelMat);
+    barrelBase.rotation.x = Math.PI / 2;
+    barrelBase.position.z = -0.32;
 
-  const muzzleBrake = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.078, 0.26, 12), darkSteelMat);
-  muzzleBrake.rotation.x = Math.PI / 2;
-  muzzleBrake.position.z = -2.96;
+    const barrelTube = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.068, 2.35, 14), gunSteelMat);
+    barrelTube.rotation.x = Math.PI / 2;
+    barrelTube.position.z = -1.72;
+    barrelTube.castShadow = true;
 
-  car.cannonMuzzle = new THREE.Object3D();
-  car.cannonMuzzle.position.set(0, 0, -3.15);
+    const muzzleBrake = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.078, 0.26, 12), darkSteelMat);
+    muzzleBrake.rotation.x = Math.PI / 2;
+    muzzleBrake.position.z = -2.96;
 
-  car.cannonRecoilGroup.add(barrelBase, barrelTube, muzzleBrake, car.cannonMuzzle);
+    car.cannonMuzzle = new THREE.Object3D();
+    car.cannonMuzzle.position.set(0, 0, -3.15);
+
+    car.cannonRecoilGroup.add(barrelBase, barrelTube, muzzleBrake, car.cannonMuzzle);
+  }
   car.turretGroup.add(car.cannonRecoilGroup);
   pg.add(car.turretGroup);
 
