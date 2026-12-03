@@ -199,16 +199,20 @@ export class SoundEngine {
   }
 
   /**
-   * Plays a crisp synthesized pistol gunshot using noise burst + low punch.
+   * Plays a weapon-tailored synthesized gunshot using noise burst + low punch.
+   * @param {string} [weapon='pistol']
    */
-  playGunshot() {
+  playGunshot(weapon = 'pistol') {
     this.unlock();
     if (!this.ctx) return;
 
     const now = this.ctx.currentTime;
+    const isHeavy = weapon === 'shotgun' || weapon === 'sniper' || weapon === 'rpg';
+    const isFast = weapon === 'uzi' || weapon === 'minigun' || weapon === 'mg';
+    const isRifle = weapon === 'ak47' || weapon === 'm16';
 
-    // 1. Short white-noise crack
-    const duration = 0.16;
+    // 1. White-noise crack tailored per weapon class
+    const duration = isHeavy ? 0.25 : isFast ? 0.085 : isRifle ? 0.13 : 0.16;
     const bufferSize = Math.floor(this.ctx.sampleRate * duration);
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -221,11 +225,14 @@ export class SoundEngine {
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1400, now);
-    filter.Q.value = 0.8;
+    filter.frequency.setValueAtTime(
+      weapon === 'shotgun' ? 760 : weapon === 'sniper' ? 1850 : isFast ? 1650 : isRifle ? 1250 : 1400,
+      now
+    );
+    filter.Q.value = isHeavy ? 0.6 : 0.85;
 
     const noiseGain = this.ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.35, now);
+    noiseGain.gain.setValueAtTime(isHeavy ? 0.44 : isFast ? 0.22 : 0.34, now);
     noiseGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     noise.connect(filter);
@@ -236,17 +243,17 @@ export class SoundEngine {
     // 2. Low-end punch
     const punchOsc = this.ctx.createOscillator();
     punchOsc.type = 'triangle';
-    punchOsc.frequency.setValueAtTime(170, now);
-    punchOsc.frequency.exponentialRampToValueAtTime(42, now + 0.09);
+    punchOsc.frequency.setValueAtTime(isHeavy ? 130 : isFast ? 210 : 165, now);
+    punchOsc.frequency.exponentialRampToValueAtTime(isHeavy ? 32 : 46, now + (isHeavy ? 0.14 : 0.08));
 
     const punchGain = this.ctx.createGain();
-    punchGain.gain.setValueAtTime(0.32, now);
-    punchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    punchGain.gain.setValueAtTime(isHeavy ? 0.42 : isFast ? 0.2 : 0.3, now);
+    punchGain.gain.exponentialRampToValueAtTime(0.001, now + (isHeavy ? 0.15 : 0.09));
 
     punchOsc.connect(punchGain);
     punchGain.connect(this.ctx.destination);
     punchOsc.start(now);
-    punchOsc.stop(now + 0.11);
+    punchOsc.stop(now + (isHeavy ? 0.16 : 0.1));
   }
 
   getRadioStationName() {

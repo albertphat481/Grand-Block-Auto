@@ -60,6 +60,8 @@ const iconShotgun = document.getElementById('icon-shotgun');
 const iconAk47 = document.getElementById('icon-ak47');
 const iconSniper = document.getElementById('icon-sniper');
 const iconRpg = document.getElementById('icon-rpg');
+const iconM16 = document.getElementById('icon-m16');
+const iconMinigun = document.getElementById('icon-minigun');
 const weaponAmmoEl = document.getElementById('weapon-ammo');
 const crosshair = document.getElementById('crosshair');
 const helpToggle = document.getElementById('help-toggle');
@@ -600,6 +602,30 @@ const cars = [
     yaw: 0,
     name: 'PANZERKAMPFWAGEN MASCHINENGEWEHR',
   }),
+  new Car(scene, world, carMaterial, {
+    color: '#1b1d24', // Diablo Stallion Muscle Car with chrome supercharger blower
+    position: mapWorldPosition(-11.5, 0.65, 14),
+    yaw: Math.PI / 2,
+    name: 'DIABLO',
+  }),
+  new Car(scene, world, carMaterial, {
+    color: '#9c4c26', // Bobcat Pickup Truck with chrome roll bar
+    position: mapWorldPosition(12.5, 0.65, 14),
+    yaw: -Math.PI / 2,
+    name: 'BOBCAT',
+  }),
+  new Car(scene, world, carMaterial, {
+    color: '#c81d1d', // Liberty City Fire Engine with extension ladder & water cannon
+    position: mapWorldPosition(-18, 0.65, 4),
+    yaw: 0,
+    name: 'FIRETRUCK',
+  }),
+  new Car(scene, world, carMaterial, {
+    color: '#1a222d', // Enforcer SWAT Armored Van (bulletproof hull)
+    position: mapWorldPosition(18, 0.65, 4),
+    yaw: Math.PI,
+    name: 'ENFORCER',
+  }),
 ];
 
 // 8 AI Traffic & Patrol Cars driving along real Portland roads
@@ -1046,6 +1072,10 @@ const reportMapProgress = (message) => {
       { x: -4.2, z: 26.5 }, // PANZER 47MM right behind spawn
       missionRoads[5] ? { x: missionRoads[5].worldX, z: missionRoads[5].worldZ } : { x: 2, z: -8 }, // Target PANZER 47MM down the road
       { x: 4.8, z: 26.5 }, // PANZERKAMPFWAGEN MASCHINENGEWEHR right beside spawn
+      missionRoads[1] ? { x: missionRoads[1].worldX + 2.5, z: missionRoads[1].worldZ } : { x: -11.5, z: 14 }, // DIABLO Muscle
+      missionRoads[2] ? { x: missionRoads[2].worldX - 2.5, z: missionRoads[2].worldZ } : { x: 12.5, z: 14 }, // BOBCAT Pickup
+      missionRoads[7] ? { x: missionRoads[7].worldX, z: missionRoads[7].worldZ } : { x: -18, z: 4 }, // FIRETRUCK
+      missionRoads[8] ? { x: missionRoads[8].worldX, z: missionRoads[8].worldZ } : { x: 18, z: 4 }, // ENFORCER SWAT
     ];
     cars.forEach((car, i) => {
       const spot = starterRoadOffsets[i % starterRoadOffsets.length];
@@ -1276,8 +1306,17 @@ function showBanner(title, sub, duration = 3.5) {
   bannerTimer = duration;
 }
 
-const WEAPONS = ['fist', 'pistol', 'uzi', 'shotgun', 'ak47', 'sniper', 'rpg'];
-const ammo = { pistol: 60, uzi: 120, shotgun: 24, ak47: 90, sniper: 15, rpg: 6 };
+const WEAPONS = ['fist', 'pistol', 'uzi', 'shotgun', 'ak47', 'sniper', 'rpg', 'm16', 'minigun'];
+const ammo = {
+  pistol: 60,
+  uzi: 120,
+  shotgun: 24,
+  ak47: 90,
+  sniper: 15,
+  rpg: 6,
+  m16: 120,
+  minigun: 300,
+};
 let fireCooldown = 0;
 let mouseFireHeld = false;
 
@@ -1296,6 +1335,8 @@ function selectWeapon(weapon) {
   if (iconAk47) iconAk47.classList.toggle('hidden', weapon !== 'ak47');
   if (iconSniper) iconSniper.classList.toggle('hidden', weapon !== 'sniper');
   if (iconRpg) iconRpg.classList.toggle('hidden', weapon !== 'rpg');
+  if (iconM16) iconM16.classList.toggle('hidden', weapon !== 'm16');
+  if (iconMinigun) iconMinigun.classList.toggle('hidden', weapon !== 'minigun');
   updateAmmoHud();
 }
 
@@ -1317,9 +1358,11 @@ function tryAmmuNationPurchase() {
   ammo.ak47 = 120;
   ammo.sniper = 25;
   ammo.rpg = 10;
+  ammo.m16 = 180;
+  ammo.minigun = 500;
   updateAmmoHud();
   soundEngine.playPickup();
-  showBanner('AMMU-NATION', 'ĐẦY GIÁP & 6 LOẠI VŨ KHÍ (-$150)', 3.0);
+  showBanner('AMMU-NATION', 'ĐẦY GIÁP & 8 LOẠI SÚNG (-$150)', 3.0);
   return true;
 }
 
@@ -1401,7 +1444,7 @@ function fireTank47mm(tank) {
 function fireTankMg(tank) {
   if (!tank || !tank.isMgTank || tank.exploded || tank.cannonCooldown > 0) return;
   tank.triggerCannonFire();
-  soundEngine.playGunshot();
+  soundEngine.playGunshot('mg');
 
   const muzzlePos = tank.getCannonMuzzleWorldPosition(new THREE.Vector3());
   const dir = tank.getCannonForwardDirection(new THREE.Vector3());
@@ -1520,7 +1563,7 @@ function fireWeapon() {
     updateAmmoHud();
     fireCooldown = 1.25;
     player.triggerRecoil();
-    soundEngine.playGunshot();
+    soundEngine.playGunshot('rpg');
     const muzzlePos = player.getMuzzleWorldPosition(new THREE.Vector3());
     raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
     const dir = raycaster.ray.direction.clone().normalize();
@@ -1542,13 +1585,17 @@ function fireWeapon() {
           ? { cooldown: 0.13, pellets: 1, spread: 0.014, npcDmg: 34, carDmg: 16, range: 95 }
           : w === 'sniper'
             ? { cooldown: 1.05, pellets: 1, spread: 0.001, npcDmg: 100, carDmg: 45, range: 180 }
-            : { cooldown: 0.26, pellets: 1, spread: 0.008, npcDmg: 42, carDmg: 18, range: 68 };
+            : w === 'm16'
+              ? { cooldown: 0.095, pellets: 1, spread: 0.009, npcDmg: 38, carDmg: 18, range: 115 }
+              : w === 'minigun'
+                ? { cooldown: 0.055, pellets: 1, spread: 0.026, npcDmg: 30, carDmg: 16, range: 105 }
+                : { cooldown: 0.26, pellets: 1, spread: 0.008, npcDmg: 42, carDmg: 18, range: 68 };
 
   ammo[w] = Math.max(0, ammo[w] - 1);
   updateAmmoHud();
   fireCooldown = stats.cooldown;
   player.triggerRecoil();
-  soundEngine.playGunshot();
+  soundEngine.playGunshot(w);
 
   const muzzlePos = player.getMuzzleWorldPosition(new THREE.Vector3());
 
@@ -1882,6 +1929,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Digit5') selectWeapon('ak47');
   if (e.code === 'Digit6') selectWeapon('sniper');
   if (e.code === 'Digit7') selectWeapon('rpg');
+  if (e.code === 'Digit8') selectWeapon('m16');
+  if (e.code === 'Digit9') selectWeapon('minigun');
   if (e.code === 'KeyV' && !e.repeat) {
     const mode = player.cycleCameraMode();
     const labels = ['CAMERA TIÊU CHUẨN', 'CAMERA GẦN', 'CAMERA TOÀN CẢNH'];
@@ -2176,7 +2225,10 @@ function animate() {
   if (
     mouseFireHeld &&
     !activeVehicle &&
-    (player.weapon === 'uzi' || player.weapon === 'ak47') &&
+    (player.weapon === 'uzi' ||
+      player.weapon === 'ak47' ||
+      player.weapon === 'm16' ||
+      player.weapon === 'minigun') &&
     fireCooldown <= 0
   ) {
     fireWeapon();
@@ -2249,7 +2301,12 @@ function animate() {
 
   for (const car of cars) {
     const isPlayerCar = car === activeVehicle;
-    car.sirenActive = isPlayerCar && car.name === 'POLICE' && (wantedLevel >= 1 || hornPressed);
+    const hasEmergencyLights =
+      car.name === 'POLICE' ||
+      car.name === 'AMBULANCE' ||
+      car.name === 'FIRETRUCK' ||
+      car.name === 'ENFORCER';
+    car.sirenActive = isPlayerCar && hasEmergencyLights && (wantedLevel >= 1 || hornPressed);
     const carInput = isPlayerCar
       ? {
           forward: player.keys.forward,

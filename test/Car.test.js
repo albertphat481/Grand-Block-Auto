@@ -133,3 +133,27 @@ test('PANZERKAMPFWAGEN MASCHINENGEWEHR has 14.5mm bulletproof armor, MG turret, 
   assert.equal(mgTank.exploded, true);
   assert.equal(mgTank.health, 0);
 });
+
+test('new vehicle classes (DIABLO, BOBCAT, FIRETRUCK, ENFORCER) instantiate with class armor and speed caps', () => {
+  const scene = new THREE.Scene();
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, 0, 0) });
+  const mat = new CANNON.Material();
+
+  const diablo = new Car(scene, world, mat, { color: '#1b1d24', position: new THREE.Vector3(), name: 'DIABLO' });
+  const bobcat = new Car(scene, world, mat, { color: '#9c4c26', position: new THREE.Vector3(), name: 'BOBCAT' });
+  const firetruck = new Car(scene, world, mat, { color: '#c81d1d', position: new THREE.Vector3(), name: 'FIRETRUCK' });
+  const enforcer = new Car(scene, world, mat, { color: '#1a222d', position: new THREE.Vector3(), name: 'ENFORCER' });
+
+  assert.equal(diablo.health, 100);
+  assert.equal(bobcat.health, 145);
+  assert.equal(firetruck.health, 220);
+  assert.equal(enforcer.health, 260);
+  assert.equal(enforcer.isBulletproof, true);
+
+  // Small arms bounce off SWAT Enforcer armor
+  enforcer.takeDamage(35);
+  assert.equal(enforcer.health, 260);
+  // Armor-piercing hit damages it normally
+  enforcer.takeDamage(100, null, { armorPiercing: true });
+  assert.equal(enforcer.health, 160);
+});

@@ -343,11 +343,15 @@ export function buildHighPolyCarMesh(car, colorHex) {
 
   const isPolice = upperName === 'POLICE';
   const isSuper = upperName === 'INFERNUS' || upperName === 'CHEETAH';
-  const isSport = isSuper || upperName === 'BANSHEE' || upperName === 'STALLION';
+  const isDiablo = upperName === 'DIABLO';
+  const isSport = isSuper || isDiablo || upperName === 'BANSHEE' || upperName === 'STALLION';
   const isTaxi = upperName === 'TAXI' || upperName === 'CABBIE';
   const isCompact = upperName === 'MANANA';
-  const isSuv = upperName === 'PATRIOT' || upperName === 'LANDSTALKER';
-  const isVan = upperName === 'AMBULANCE';
+  const isPickup = upperName === 'BOBCAT';
+  const isSuv = isPickup || upperName === 'PATRIOT' || upperName === 'LANDSTALKER';
+  const isFiretruck = upperName === 'FIRETRUCK';
+  const isSwat = upperName === 'ENFORCER';
+  const isVan = upperName === 'AMBULANCE' || isFiretruck || isSwat;
   const isMafia = upperName === 'MAFIA';
   const variant = isSuper
     ? 'supercar'
@@ -363,9 +367,19 @@ export function buildHighPolyCarMesh(car, colorHex) {
 
   // Automotive metallic paint & trims
   car.bodyMat = new THREE.MeshStandardMaterial({
-    color: isPolice ? '#151920' : isVan ? '#edf1f5' : isMafia ? '#111419' : colorHex,
-    roughness: isSuper ? 0.14 : 0.19,
-    metalness: isSuper ? 0.68 : 0.56,
+    color: isPolice
+      ? '#151920'
+      : isFiretruck
+        ? '#c81d1d'
+        : isSwat
+          ? '#1a222d'
+          : isVan
+            ? '#edf1f5'
+            : isMafia
+              ? '#111419'
+              : colorHex,
+    roughness: isSwat ? 0.45 : isSuper ? 0.14 : 0.19,
+    metalness: isSwat ? 0.4 : isSuper ? 0.68 : 0.56,
     envMapIntensity: isSuper ? 1.7 : 1.45,
   });
   const bodyMat = car.bodyMat;
@@ -635,6 +649,39 @@ export function buildHighPolyCarMesh(car, colorHex) {
       inR.position.set(0.98, 0.04, 0.52);
       pg.add(inL, inR);
     }
+    if (isDiablo) {
+      // Diablo Stallion Muscle: protruding chrome V8 supercharger blower & dual side exhausts
+      const blowerBlock = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.48), chromeMat);
+      blowerBlock.position.set(0, 0.3, -1.25);
+      const blowerIntake = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.26), darkTrimMat);
+      blowerIntake.position.set(0, 0.42, -1.32);
+      const bugCatcher = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.04), caliperMat);
+      bugCatcher.position.set(0, 0.42, -1.46);
+      pg.add(blowerBlock, blowerIntake, bugCatcher);
+      for (const sx of [-1.01, 1.01]) {
+        const sidePipe = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 1.65, 10), chromeMat);
+        sidePipe.rotation.x = Math.PI / 2;
+        sidePipe.position.set(sx, -0.22, 0.05);
+        pg.add(sidePipe);
+      }
+    }
+  } else if (isPickup) {
+    // Bobcat Pickup Truck: dark cargo bedliner, chrome roll bar & dual off-road floodlights
+    const bedLiner = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.14, 1.48), darkTrimMat);
+    bedLiner.position.set(0, 0.36, 1.18);
+    const rollBarL = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.62, 10), chromeMat);
+    rollBarL.position.set(-0.72, 0.68, 0.48);
+    const rollBarR = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.62, 10), chromeMat);
+    rollBarR.position.set(0.72, 0.68, 0.48);
+    const rollBarTop = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.48, 10), chromeMat);
+    rollBarTop.rotation.z = Math.PI / 2;
+    rollBarTop.position.set(0, 0.98, 0.48);
+    const rollLampL = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.08, 10), car.headlightMat);
+    rollLampL.rotation.x = Math.PI / 2;
+    rollLampL.position.set(-0.32, 1.06, 0.45);
+    const rollLampR = rollLampL.clone();
+    rollLampR.position.x = 0.32;
+    pg.add(bedLiner, rollBarL, rollBarR, rollBarTop, rollLampL, rollLampR);
   } else if (isSuv) {
     // Rugged SUV roof rack, off-road lightbar, chrome bullbar & rear spare tire
     const rackL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.8), darkTrimMat);
@@ -654,6 +701,51 @@ export function buildHighPolyCarMesh(car, colorHex) {
     spareTire.rotation.x = Math.PI / 2;
     spareTire.position.set(0, 0.24, rearZ + 0.14);
     pg.add(rackL, rackR, rackBar, offLights, bullBar, spareTire);
+  } else if (isFiretruck) {
+    // Liberty City Fire Engine: white side stripe, aluminum extension ladder, water cannon & lightbar
+    const whiteStripe = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.18, 4.24), whitePaintMat);
+    whiteStripe.position.set(0, 0.12, 0);
+    const ladderRailL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 2.7), chromeMat);
+    ladderRailL.position.set(-0.24, 1.2, 0.65);
+    const ladderRailR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 2.7), chromeMat);
+    ladderRailR.position.set(0.24, 1.2, 0.65);
+    pg.add(whiteStripe, ladderRailL, ladderRailR);
+    for (let rz = -0.5; rz <= 1.85; rz += 0.34) {
+      const rung = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.05), chromeMat);
+      rung.position.set(0, 1.2, rz);
+      pg.add(rung);
+    }
+    const cannonBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.18, 12), chromeMat);
+    cannonBase.position.set(0, 1.22, -0.92);
+    const cannonNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.45, 10), chromeMat);
+    cannonNozzle.rotation.x = Math.PI / 2 - 0.2;
+    cannonNozzle.position.set(0, 1.32, -1.12);
+    car.policeRedMat = new THREE.MeshBasicMaterial({ color: '#ff2424' });
+    car.policeBlueMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    const fireLightL = new THREE.Mesh(trim.lightbarDome, car.policeRedMat);
+    fireLightL.position.set(-0.42, 1.18, -0.58);
+    const fireLightR = new THREE.Mesh(trim.lightbarDome, car.policeBlueMat);
+    fireLightR.position.set(0.42, 1.18, -0.58);
+    pg.add(cannonBase, cannonNozzle, fireLightL, fireLightR);
+  } else if (isSwat) {
+    // Enforcer SWAT Armored Van: armored visor slats, heavy ram bumper, roof turret hatch & blue/red lightbar
+    const ramBumper = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.38, 0.22), darkTrimMat);
+    ramBumper.position.set(0, -0.05, frontZ - 0.16);
+    const visorBar = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.12), darkTrimMat);
+    visorBar.position.set(0, 0.88, -1.16);
+    const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.14, 14), darkTrimMat);
+    hatch.position.set(0, 1.16, 0.35);
+    const sideArmorL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 3.6), darkTrimMat);
+    sideArmorL.position.set(-1.01, 0.18, 0.15);
+    const sideArmorR = sideArmorL.clone();
+    sideArmorR.position.x = 1.01;
+    car.policeRedMat = new THREE.MeshBasicMaterial({ color: '#ff2424' });
+    car.policeBlueMat = new THREE.MeshBasicMaterial({ color: '#2b7cff' });
+    const swatLightL = new THREE.Mesh(trim.lightbarDome, car.policeRedMat);
+    swatLightL.position.set(-0.38, 1.18, -0.58);
+    const swatLightR = new THREE.Mesh(trim.lightbarDome, car.policeBlueMat);
+    swatLightR.position.set(0.38, 1.18, -0.58);
+    pg.add(ramBumper, visorBar, hatch, sideArmorL, sideArmorR, swatLightL, swatLightR);
   } else if (isVan) {
     // Liberty City EMS Ambulance red side stripes, red cross & roof emergency lightbar
     const emsRedMat = new THREE.MeshStandardMaterial({ color: '#d92121', roughness: 0.35 });

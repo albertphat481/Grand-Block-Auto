@@ -36,9 +36,31 @@ export class Car {
     const upper = name.toUpperCase();
     this.isMgTank = upper.includes('MASCHINENGEWEHR');
     this.isTank = this.isMgTank || upper.includes('PANZER') || upper.includes('TANK');
-    this.isBulletproof = this.isTank; // 14.5mm+ armored hull deflects small-arms fire
-    this.maxForwardSpeed = this.isMgTank ? 58 / 3.6 : this.isTank ? 64 / 3.6 : MAX_FORWARD_SPEED;
-    this.health = this.isMgTank ? 520 : this.isTank ? 450 : 100;
+    this.isSwat = upper === 'ENFORCER';
+    this.isFiretruck = upper === 'FIRETRUCK';
+    this.isBulletproof = this.isTank || this.isSwat; // 14.5mm tank armor & SWAT Enforcer deflect small-arms fire
+    this.maxForwardSpeed = this.isMgTank
+      ? 58 / 3.6
+      : this.isTank
+        ? 64 / 3.6
+        : this.isFiretruck
+          ? 122 / 3.6
+          : this.isSwat
+            ? 132 / 3.6
+            : upper === 'BOBCAT' || upper === 'PATRIOT' || upper === 'LANDSTALKER'
+              ? 142 / 3.6
+              : MAX_FORWARD_SPEED;
+    this.health = this.isMgTank
+      ? 520
+      : this.isTank
+        ? 450
+        : this.isSwat
+          ? 260
+          : this.isFiretruck
+            ? 220
+            : upper === 'BOBCAT' || upper === 'PATRIOT' || upper === 'LANDSTALKER' || upper === 'AMBULANCE'
+              ? 145
+              : 100;
     this.maxHealth = this.health;
     this.exploded = false;
     this.lastCollideDmgTime = 0;
@@ -300,9 +322,10 @@ export class Car {
     const handbrake = Boolean(input && input.handbrake);
     const boostMult = input && input.boost ? 1.4 : 1.0;
     const isSuper = this.name === 'INFERNUS' || this.name === 'CHEETAH';
-    const isSport = isSuper || this.name === 'BANSHEE' || this.name === 'STALLION';
+    const isSport = isSuper || this.name === 'BANSHEE' || this.name === 'STALLION' || this.name === 'DIABLO';
     const isPolice = this.name === 'POLICE' || this.name === 'MAFIA';
-    const powerMult = isSuper ? 1.28 : isSport ? 1.15 : isPolice ? 1.1 : 1.0;
+    const isHeavy = this.isFiretruck || this.isSwat || this.name === 'AMBULANCE';
+    const powerMult = isSuper ? 1.32 : this.name === 'DIABLO' ? 1.24 : isSport ? 1.16 : isPolice ? 1.1 : isHeavy ? 0.88 : 1.0;
 
     // Progressive torque curve: strong planted launch, smooth pull, aerodynamic drag at top speed
     const maxSpd = this.maxForwardSpeed || MAX_FORWARD_SPEED;

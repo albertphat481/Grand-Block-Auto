@@ -231,6 +231,65 @@ export class PlayerController {
     this.rpgGroup.visible = false;
     this.rightArmPivot.add(this.rpgGroup);
 
+    // 8. M16 Tactical Assault Carbine (carry handle, ribbed handguard, front A-sight, straight mag)
+    this.m16Group = new THREE.Group();
+    this.m16Group.position.set(0, -0.45, 0.14);
+    const m16Rec = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.095, 0.34), gunMat);
+    m16Rec.position.set(0, 0.05, 0.08);
+    const m16Handle = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.045, 0.2), gunMat);
+    m16Handle.position.set(0, 0.115, 0.08);
+    const m16Handguard = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.036, 0.26, 10), gunMat);
+    m16Handguard.rotation.x = Math.PI / 2;
+    m16Handguard.position.set(0, 0.055, 0.36);
+    const m16Barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.32, 8), slideMat);
+    m16Barrel.rotation.x = Math.PI / 2;
+    m16Barrel.position.set(0, 0.06, 0.56);
+    const m16Sight = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.065, 0.04), gunMat);
+    m16Sight.position.set(0, 0.095, 0.52);
+    const m16Mag = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.068), slideMat);
+    m16Mag.position.set(0, -0.08, 0.16);
+    m16Mag.rotation.x = 0.14;
+    const m16Stock = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.11, 0.26), gunMat);
+    m16Stock.position.set(0, 0.03, -0.18);
+    this.m16Muzzle = new THREE.Object3D();
+    this.m16Muzzle.position.set(0, 0.06, 0.74);
+    this.m16Group.add(m16Rec, m16Handle, m16Handguard, m16Barrel, m16Sight, m16Mag, m16Stock, this.m16Muzzle);
+    this.m16Group.visible = false;
+    this.rightArmPivot.add(this.m16Group);
+
+    // 9. 6-Barrel Rotating Gatling Minigun (motor drum + 6 spinning barrels + muzzle clamp)
+    this.minigunGroup = new THREE.Group();
+    this.minigunGroup.position.set(0.04, -0.5, 0.16);
+    const mgMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.1, 0.34, 12), gunMat);
+    mgMotor.rotation.x = Math.PI / 2;
+    mgMotor.position.set(0, 0.02, 0.06);
+    const mgDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 12), oliveMat);
+    mgDrum.rotation.z = Math.PI / 2;
+    mgDrum.position.set(0.1, -0.07, 0.05);
+    const mgHandle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.03), slideMat);
+    mgHandle.position.set(0, 0.14, 0.14);
+    this.minigunBarrels = new THREE.Group();
+    this.minigunBarrels.position.set(0, 0.02, 0.22);
+    const barrelGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.66, 6);
+    barrelGeo.rotateX(Math.PI / 2);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const b = new THREE.Mesh(barrelGeo, slideMat);
+      b.position.set(Math.cos(a) * 0.048, Math.sin(a) * 0.048, 0.33);
+      this.minigunBarrels.add(b);
+    }
+    const clamp1 = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 12), gunMat);
+    clamp1.rotation.x = Math.PI / 2;
+    clamp1.position.set(0, 0, 0.36);
+    const clamp2 = clamp1.clone();
+    clamp2.position.z = 0.62;
+    this.minigunBarrels.add(clamp1, clamp2);
+    this.minigunMuzzle = new THREE.Object3D();
+    this.minigunMuzzle.position.set(0, 0.02, 0.9);
+    this.minigunGroup.add(mgMotor, mgDrum, mgHandle, this.minigunBarrels, this.minigunMuzzle);
+    this.minigunGroup.visible = false;
+    this.rightArmPivot.add(this.minigunGroup);
+
     this.scene.add(this.mesh);
   }
 
@@ -338,6 +397,8 @@ export class PlayerController {
     this.ak47Group.visible = weapon === 'ak47';
     this.sniperGroup.visible = weapon === 'sniper';
     this.rpgGroup.visible = weapon === 'rpg';
+    this.m16Group.visible = weapon === 'm16';
+    this.minigunGroup.visible = weapon === 'minigun';
     if (weapon === 'fist') {
       this.isAiming = false;
     }
@@ -414,7 +475,11 @@ export class PlayerController {
               ? this.sniperMuzzle
               : this.weapon === 'rpg'
                 ? this.rpgMuzzle
-                : this.muzzlePoint;
+                : this.weapon === 'm16'
+                  ? this.m16Muzzle
+                  : this.weapon === 'minigun'
+                    ? this.minigunMuzzle
+                    : this.muzzlePoint;
     return activeMuzzle.getWorldPosition(targetVec);
   }
 
@@ -560,6 +625,9 @@ export class PlayerController {
       if (this.weapon !== 'fist' && (this.isAiming || this.recoilTimer > 0)) {
         const recoilKick = (this.recoilTimer / 0.16) * 0.22;
         this.rightArmPivot.rotation.x = -Math.PI / 2 + this.cameraPitch * 0.6 - recoilKick;
+      }
+      if (this.weapon === 'minigun' && this.minigunBarrels && this.recoilTimer > 0) {
+        this.minigunBarrels.rotation.z += dt * 30;
       }
     }
 
