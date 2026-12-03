@@ -16,19 +16,22 @@ function getCachedGeo(key, factory) {
  */
 function buildBodyGeometry(variant) {
   return getCachedGeo(`body_${variant}`, () => {
-    const isSport = variant === 'sport';
+    const isSport = variant === 'sport' || variant === 'supercar';
+    const isSuper = variant === 'supercar';
     const isCompact = variant === 'compact';
+    const isSuv = variant === 'suv';
+    const isVan = variant === 'van';
 
-    const frontZ = isCompact ? -1.98 : -2.14;
-    const rearZ = isCompact ? 1.98 : 2.14;
+    const frontZ = isCompact ? -1.98 : isSuper ? -2.22 : -2.14;
+    const rearZ = isCompact ? 1.98 : isSuper ? 2.22 : isVan ? 2.24 : 2.14;
     const fArchZ = -1.28;
     const rArchZ = 1.28;
-    const archR = 0.42;
-    const sillY = -0.27;
-    const beltY = isSport ? 0.16 : 0.22;
-    const noseY = isSport ? -0.02 : 0.06;
-    const hoodY = isSport ? 0.15 : 0.21;
-    const trunkY = isSport ? 0.22 : isCompact ? 0.28 : 0.23;
+    const archR = isSuv ? 0.46 : 0.42;
+    const sillY = isSuv ? -0.22 : -0.27;
+    const beltY = isSuper ? 0.12 : isSport ? 0.16 : isSuv ? 0.30 : isVan ? 0.34 : 0.22;
+    const noseY = isSuper ? -0.07 : isSport ? -0.02 : isSuv ? 0.16 : isVan ? 0.14 : 0.06;
+    const hoodY = isSuper ? 0.10 : isSport ? 0.15 : isSuv ? 0.29 : isVan ? 0.26 : 0.21;
+    const trunkY = isSuper ? 0.24 : isSport ? 0.22 : isSuv ? 0.32 : isVan ? 0.36 : isCompact ? 0.28 : 0.23;
 
     const s = new THREE.Shape();
     // Start at front bottom chin
@@ -94,15 +97,18 @@ function buildBodyGeometry(variant) {
  */
 function buildCabinGeometry(variant) {
   return getCachedGeo(`cabin_${variant}`, () => {
-    const isSport = variant === 'sport';
+    const isSport = variant === 'sport' || variant === 'supercar';
+    const isSuper = variant === 'supercar';
     const isCompact = variant === 'compact';
+    const isSuv = variant === 'suv';
+    const isVan = variant === 'van';
 
-    const baseY = isSport ? 0.13 : 0.19;
-    const roofY = isSport ? 0.56 : 0.68;
-    const frontBaseZ = isSport ? -0.78 : -0.82;
-    const frontRoofZ = isSport ? -0.18 : -0.32;
-    const rearRoofZ = isSport ? 0.72 : isCompact ? 1.15 : 0.88;
-    const rearBaseZ = isSport ? 1.56 : isCompact ? 1.76 : 1.44;
+    const baseY = isSuper ? 0.09 : isSport ? 0.13 : isSuv ? 0.27 : isVan ? 0.31 : 0.19;
+    const roofY = isSuper ? 0.48 : isSport ? 0.56 : isSuv ? 0.90 : isVan ? 1.08 : 0.68;
+    const frontBaseZ = isSuper ? -0.96 : isSport ? -0.78 : isVan ? -1.25 : -0.82;
+    const frontRoofZ = isSuper ? -0.26 : isSport ? -0.18 : isSuv ? -0.45 : isVan ? -0.88 : -0.32;
+    const rearRoofZ = isSuper ? 0.52 : isSport ? 0.72 : isSuv ? 1.62 : isVan ? 2.04 : isCompact ? 1.15 : 0.88;
+    const rearBaseZ = isSuper ? 1.72 : isSport ? 1.56 : isSuv ? 1.90 : isVan ? 2.14 : isCompact ? 1.76 : 1.44;
 
     const s = new THREE.Shape();
     s.moveTo(frontBaseZ, baseY);
@@ -147,17 +153,20 @@ function buildCabinGeometry(variant) {
  */
 function buildGlassGeometry(variant) {
   return getCachedGeo(`glass_${variant}`, () => {
-    const isSport = variant === 'sport';
+    const isSport = variant === 'sport' || variant === 'supercar';
+    const isSuper = variant === 'supercar';
     const isCompact = variant === 'compact';
+    const isSuv = variant === 'suv';
+    const isVan = variant === 'van';
 
     // Protrude cleanly past cabin bevel on front/rear slopes & sides so there is zero
     // z-fighting and dark reflective windshields are 100% visible from every angle.
-    const baseY = isSport ? 0.19 : 0.25;
-    const roofY = isSport ? 0.52 : 0.63;
-    const frontBaseZ = (isSport ? -0.78 : -0.82) - 0.055;
-    const frontRoofZ = (isSport ? -0.18 : -0.32) - 0.045;
-    const rearRoofZ = (isSport ? 0.72 : isCompact ? 1.15 : 0.88) + 0.045;
-    const rearBaseZ = (isSport ? 1.56 : isCompact ? 1.76 : 1.44) + 0.055;
+    const baseY = isSuper ? 0.14 : isSport ? 0.19 : isSuv ? 0.34 : isVan ? 0.38 : 0.25;
+    const roofY = isSuper ? 0.44 : isSport ? 0.52 : isSuv ? 0.82 : isVan ? 0.84 : 0.63;
+    const frontBaseZ = (isSuper ? -0.96 : isSport ? -0.78 : isVan ? -1.25 : -0.82) - 0.055;
+    const frontRoofZ = (isSuper ? -0.26 : isSport ? -0.18 : isSuv ? -0.45 : isVan ? -0.88 : -0.32) - 0.045;
+    const rearRoofZ = (isSuper ? 0.52 : isSport ? 0.72 : isSuv ? 1.62 : isVan ? 0.15 : isCompact ? 1.15 : 0.88) + 0.045;
+    const rearBaseZ = (isSuper ? 1.72 : isSport ? 1.56 : isSuv ? 1.90 : isVan ? 0.22 : isCompact ? 1.76 : 1.44) + 0.055;
 
     const s = new THREE.Shape();
     s.moveTo(frontBaseZ, baseY);
@@ -322,23 +331,42 @@ function getTrimGeometries() {
  * `car.glassMat`, `car.headlightMat`, `car.taillightMat`, and the 4 wheel groups.
  */
 export function buildHighPolyCarMesh(car, colorHex) {
+  const upperName = (car.name || 'KURUMA').toUpperCase();
+  if (upperName.includes('PANZER') || upperName.includes('TANK')) {
+    buildHighPolyTankMesh(car, colorHex);
+    return;
+  }
+
   car.mesh = new THREE.Group();
   car.proceduralGroup = new THREE.Group();
   car.mesh.add(car.proceduralGroup);
 
-  const upperName = (car.name || 'KURUMA').toUpperCase();
   const isPolice = upperName === 'POLICE';
-  const isSport = upperName === 'BANSHEE' || upperName === 'STALLION';
+  const isSuper = upperName === 'INFERNUS' || upperName === 'CHEETAH';
+  const isSport = isSuper || upperName === 'BANSHEE' || upperName === 'STALLION';
   const isTaxi = upperName === 'TAXI' || upperName === 'CABBIE';
   const isCompact = upperName === 'MANANA';
-  const variant = isSport ? 'sport' : isCompact ? 'compact' : 'sedan';
+  const isSuv = upperName === 'PATRIOT' || upperName === 'LANDSTALKER';
+  const isVan = upperName === 'AMBULANCE';
+  const isMafia = upperName === 'MAFIA';
+  const variant = isSuper
+    ? 'supercar'
+    : isSport
+      ? 'sport'
+      : isSuv
+        ? 'suv'
+        : isVan
+          ? 'van'
+          : isCompact
+            ? 'compact'
+            : 'sedan';
 
   // Automotive metallic paint & trims
   car.bodyMat = new THREE.MeshStandardMaterial({
-    color: isPolice ? '#151920' : colorHex,
-    roughness: 0.19,
-    metalness: 0.56,
-    envMapIntensity: 1.45,
+    color: isPolice ? '#151920' : isVan ? '#edf1f5' : isMafia ? '#111419' : colorHex,
+    roughness: isSuper ? 0.14 : 0.19,
+    metalness: isSuper ? 0.68 : 0.56,
+    envMapIntensity: isSuper ? 1.7 : 1.45,
   });
   const bodyMat = car.bodyMat;
 
@@ -598,6 +626,61 @@ export function buildHighPolyCarMesh(car, colorHex) {
     const stR = new THREE.Mesh(strutGeo, darkTrimMat);
     stR.position.set(0.56, 0.32, 1.92);
     pg.add(hoodScoop, wingBlade, epL, epR, stL, stR);
+    if (isSuper) {
+      // Mid-engine exotic side air scoops & rear louver deck
+      const intakeGeo = new THREE.BoxGeometry(0.14, 0.2, 0.62);
+      const inL = new THREE.Mesh(intakeGeo, grilleMat);
+      inL.position.set(-0.98, 0.04, 0.52);
+      const inR = new THREE.Mesh(intakeGeo, grilleMat);
+      inR.position.set(0.98, 0.04, 0.52);
+      pg.add(inL, inR);
+    }
+  } else if (isSuv) {
+    // Rugged SUV roof rack, off-road lightbar, chrome bullbar & rear spare tire
+    const rackL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.8), darkTrimMat);
+    rackL.position.set(-0.62, 0.96, 0.55);
+    const rackR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.8), darkTrimMat);
+    rackR.position.set(0.62, 0.96, 0.55);
+    const rackBar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.05, 0.08), darkTrimMat);
+    rackBar.position.set(0, 0.96, -0.25);
+    const offLights = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.09), car.headlightMat);
+    offLights.position.set(0, 1.02, -0.28);
+    const bullBar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.36, 0.14), chromeMat);
+    bullBar.position.set(0, 0.02, frontZ - 0.12);
+    const spareTire = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.32, 0.2, 18),
+      tireMat
+    );
+    spareTire.rotation.x = Math.PI / 2;
+    spareTire.position.set(0, 0.24, rearZ + 0.14);
+    pg.add(rackL, rackR, rackBar, offLights, bullBar, spareTire);
+  } else if (isVan) {
+    // Liberty City EMS Ambulance red side stripes, red cross & roof emergency lightbar
+    const emsRedMat = new THREE.MeshStandardMaterial({ color: '#d92121', roughness: 0.35 });
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.01, 0.2, 4.18), emsRedMat);
+    stripe.position.set(0, 0.12, 0);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(2.03, 0.12, 0.44), emsRedMat);
+    crossH.position.set(0, 0.62, 0.85);
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(2.03, 0.44, 0.12), emsRedMat);
+    crossV.position.set(0, 0.62, 0.85);
+    car.policeRedMat = new THREE.MeshBasicMaterial({ color: '#ff2424' });
+    car.policeBlueMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    const ambLightL = new THREE.Mesh(trim.lightbarDome, car.policeRedMat);
+    ambLightL.position.set(-0.36, 1.18, -0.58);
+    const ambLightR = new THREE.Mesh(trim.lightbarDome, car.policeBlueMat);
+    ambLightR.position.set(0.36, 1.18, -0.58);
+    pg.add(stripe, crossH, crossV, ambLightL, ambLightR);
+  } else if (isMafia) {
+    // Mafia Leone Sentinel: rear window louvers & subtle decklid spoiler
+    const louverMat = darkTrimMat;
+    for (let i = 0; i < 4; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.04, 0.1), louverMat);
+      slat.position.set(0, 0.56 - i * 0.08, 0.96 + i * 0.12);
+      pg.add(slat);
+    }
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.06, 0.18), bodyMat);
+    lip.position.set(0, 0.28, 1.98);
+    pg.add(lip);
   }
 
   // 12. Twin Recessed Round Projector Headlights & Wraparound Taillights (on car.mesh)
@@ -667,6 +750,222 @@ export function buildHighPolyCarMesh(car, colorHex) {
   car.frontRightWheel = makeWheel(wheelTrack, -1.28);
   car.rearLeftWheel = makeWheel(-wheelTrack, 1.28);
   car.rearRightWheel = makeWheel(wheelTrack, 1.28);
+
+  car.scene.add(car.mesh);
+}
+
+/**
+ * Builds a high-poly WWII Light Tank with 47mm Leichte Panzerabwehrkanone:
+ * sloped armored hull, dual steel tracks with 10 roadwheels, 360-degree rotating
+ * turret, recoiling 47mm high-velocity cannon with muzzle brake, and cupola.
+ */
+function buildHighPolyTankMesh(car, colorHex) {
+  car.mesh = new THREE.Group();
+  car.proceduralGroup = new THREE.Group();
+  car.mesh.add(car.proceduralGroup);
+  const pg = car.proceduralGroup;
+
+  car.bodyMat = new THREE.MeshStandardMaterial({
+    color: colorHex || '#474f48', // Authentic Feldgrau / Panzer Grey
+    roughness: 0.62,
+    metalness: 0.42,
+    envMapIntensity: 0.9,
+  });
+  const armorMat = car.bodyMat;
+  car.glassMat = new THREE.MeshStandardMaterial({
+    color: '#101418',
+    roughness: 0.25,
+    metalness: 0.8,
+  });
+  const darkSteelMat = new THREE.MeshStandardMaterial({
+    color: '#1b1f24',
+    roughness: 0.78,
+    metalness: 0.55,
+  });
+  const gunSteelMat = new THREE.MeshStandardMaterial({
+    color: '#2c3238',
+    roughness: 0.45,
+    metalness: 0.75,
+  });
+  const trackMat = new THREE.MeshStandardMaterial({
+    color: '#16181a',
+    roughness: 0.92,
+    metalness: 0.2,
+  });
+  car.headlightMat = new THREE.MeshStandardMaterial({
+    color: '#fff6cc',
+    emissive: '#ffe082',
+    emissiveIntensity: 2.0,
+  });
+  car.taillightMat = new THREE.MeshStandardMaterial({
+    color: '#ef2b2b',
+    emissive: '#d61818',
+    emissiveIntensity: 1.8,
+  });
+
+  // 1. Sloped Armored Hull (ExtrudeGeometry side silhouette)
+  const hullGeo = getCachedGeo('panzer47_hull', () => {
+    const s = new THREE.Shape();
+    s.moveTo(-2.15, -0.18);
+    s.lineTo(2.12, -0.18);
+    s.lineTo(2.22, 0.14);
+    s.lineTo(1.88, 0.46); // Rear engine deck
+    s.lineTo(-1.35, 0.46); // Top glacis hull
+    s.lineTo(-2.22, 0.12); // Sloped front armor plate
+    s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, {
+      depth: 1.62,
+      bevelEnabled: true,
+      bevelThickness: 0.06,
+      bevelSize: 0.04,
+      bevelSegments: 3,
+    });
+    g.translate(0, 0, -0.81);
+    g.rotateY(-Math.PI / 2);
+    g.computeVertexNormals();
+    return g;
+  });
+  car.chassis = new THREE.Mesh(hullGeo, armorMat);
+  car.chassis.castShadow = true;
+  car.chassis.receiveShadow = true;
+  pg.add(car.chassis);
+
+  // Dummy references for Car.js damage compatibility
+  car.hoodTrim = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 0.9), darkSteelMat);
+  car.hoodTrim.position.set(0, 0.48, 1.32); // Engine deck louvers
+  pg.add(car.hoodTrim);
+
+  car.frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.12, 0.14), darkSteelMat);
+  car.frontBumper.position.set(0, -0.02, -2.22);
+  pg.add(car.frontBumper);
+
+  // Driver's armored visor slit + Notek blackout headlight
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.09, 0.08), car.glassMat);
+  visor.position.set(-0.34, 0.34, -1.78);
+  const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 12), car.headlightMat);
+  hl.rotation.x = Math.PI / 2;
+  hl.position.set(-0.78, 0.32, -1.96);
+  const tlL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.06), car.taillightMat);
+  tlL.position.set(-0.76, 0.28, 2.2);
+  const tlR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.06), car.taillightMat);
+  tlR.position.set(0.76, 0.28, 2.2);
+  pg.add(visor, hl, tlL, tlR);
+
+  // Armored side mudguards / track fenders
+  const fenderGeo = new THREE.BoxGeometry(0.42, 0.06, 4.32);
+  const fenderL = new THREE.Mesh(fenderGeo, armorMat);
+  fenderL.position.set(-1.02, 0.24, 0);
+  const fenderR = new THREE.Mesh(fenderGeo, armorMat);
+  fenderR.position.set(1.02, 0.24, 0);
+  pg.add(fenderL, fenderR);
+
+  // 2. Dual Continuous Steel Tracks & 10 Roadwheels
+  const trackGeo = getCachedGeo('panzer47_track', () => {
+    const s = new THREE.Shape();
+    s.moveTo(-1.82, -0.54);
+    s.lineTo(1.82, -0.54);
+    s.lineTo(2.14, -0.14);
+    s.lineTo(1.92, 0.16);
+    s.lineTo(-1.92, 0.16);
+    s.lineTo(-2.14, -0.14);
+    s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, {
+      depth: 0.34,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.02,
+      bevelSegments: 2,
+    });
+    g.translate(0, 0, -0.17);
+    g.rotateY(-Math.PI / 2);
+    g.computeVertexNormals();
+    return g;
+  });
+  const roadWheelGeo = getCachedGeo('panzer47_roadwheel', () => {
+    const g = new THREE.CylinderGeometry(0.26, 0.26, 0.38, 16);
+    g.rotateZ(Math.PI / 2);
+    return g;
+  });
+
+  const roadWheels = [];
+  for (const side of [-1, 1]) {
+    const track = new THREE.Mesh(trackGeo, trackMat);
+    track.position.set(side * 1.0, 0, 0);
+    track.castShadow = true;
+    pg.add(track);
+
+    for (let w = 0; w < 5; w++) {
+      const zPos = -1.52 + w * 0.76;
+      const rw = new THREE.Mesh(roadWheelGeo, darkSteelMat);
+      rw.position.set(side * 1.0, -0.28, zPos);
+      pg.add(rw);
+      roadWheels.push(rw);
+    }
+  }
+  car.tankRoadWheels = roadWheels;
+
+  // 3. Rotating 360-degree Armored Turret + 47mm Leichte Panzerabwehrkanone
+  car.turretGroup = new THREE.Group();
+  car.turretGroup.position.set(0, 0.5, -0.12);
+
+  const turretGeo = getCachedGeo('panzer47_turret', () => {
+    const g = new THREE.CylinderGeometry(0.76, 0.92, 0.56, 8);
+    g.rotateY(Math.PI / 8);
+    return g;
+  });
+  const turretBody = new THREE.Mesh(turretGeo, armorMat);
+  turretBody.position.y = 0.28;
+  turretBody.castShadow = true;
+  car.turretGroup.add(turretBody);
+
+  // Rear turret bustle storage box
+  const bustle = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.34, 0.44), darkSteelMat);
+  bustle.position.set(0, 0.34, 0.88);
+  car.turretGroup.add(bustle);
+
+  // Commander's armored cupola hatch
+  const cupola = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.31, 0.16, 14), armorMat);
+  cupola.position.set(0.24, 0.62, 0.18);
+  const hatchLid = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.04, 14), darkSteelMat);
+  hatchLid.position.set(0.24, 0.71, 0.18);
+  car.turretGroup.add(cupola, hatchLid);
+
+  // Heavy armored gun mantlet
+  const mantlet = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.32), gunSteelMat);
+  mantlet.position.set(0, 0.29, -0.82);
+  car.turretGroup.add(mantlet);
+
+  // Recoiling 47mm Leichte Panzerabwehrkanone Cannon Barrel + Muzzle Brake
+  car.cannonRecoilGroup = new THREE.Group();
+  car.cannonRecoilGroup.position.set(0, 0.30, -0.92);
+
+  const barrelBase = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.098, 0.65, 14), gunSteelMat);
+  barrelBase.rotation.x = Math.PI / 2;
+  barrelBase.position.z = -0.32;
+
+  const barrelTube = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.068, 2.35, 14), gunSteelMat);
+  barrelTube.rotation.x = Math.PI / 2;
+  barrelTube.position.z = -1.72;
+  barrelTube.castShadow = true;
+
+  const muzzleBrake = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.078, 0.26, 12), darkSteelMat);
+  muzzleBrake.rotation.x = Math.PI / 2;
+  muzzleBrake.position.z = -2.96;
+
+  car.cannonMuzzle = new THREE.Object3D();
+  car.cannonMuzzle.position.set(0, 0, -3.15);
+
+  car.cannonRecoilGroup.add(barrelBase, barrelTube, muzzleBrake, car.cannonMuzzle);
+  car.turretGroup.add(car.cannonRecoilGroup);
+  pg.add(car.turretGroup);
+
+  // Dummy wheel pivots so Car.js wheel animation works seamlessly without errors
+  const dummyWheel = () => ({ steerPivot: new THREE.Group(), spinGroup: new THREE.Group() });
+  car.frontLeftWheel = dummyWheel();
+  car.frontRightWheel = dummyWheel();
+  car.rearLeftWheel = dummyWheel();
+  car.rearRightWheel = dummyWheel();
+  car.headlightBeam = null;
 
   car.scene.add(car.mesh);
 }

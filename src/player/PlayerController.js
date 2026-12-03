@@ -167,6 +167,70 @@ export class PlayerController {
     this.shotgunGroup.visible = false;
     this.rightArmPivot.add(this.shotgunGroup);
 
+    // 5. AK-47 Assault Rifle (curved banana mag + wooden handguard/stock + steel barrel)
+    this.ak47Group = new THREE.Group();
+    this.ak47Group.position.set(0, -0.45, 0.14);
+    const akRec = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.09, 0.34), gunMat);
+    akRec.position.set(0, 0.05, 0.08);
+    const akHandguard = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.072, 0.22), woodMat);
+    akHandguard.position.set(0, 0.05, 0.32);
+    const akBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 8), slideMat);
+    akBarrel.rotation.x = Math.PI / 2;
+    akBarrel.position.set(0, 0.06, 0.5);
+    const akMag = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.24, 0.072), gunMat);
+    akMag.position.set(0, -0.09, 0.18);
+    akMag.rotation.x = 0.28;
+    const akStock = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.11, 0.26), woodMat);
+    akStock.position.set(0, 0.01, -0.18);
+    akStock.rotation.x = -0.12;
+    this.ak47Muzzle = new THREE.Object3D();
+    this.ak47Muzzle.position.set(0, 0.06, 0.68);
+    this.ak47Group.add(akRec, akHandguard, akBarrel, akMag, akStock, this.ak47Muzzle);
+    this.ak47Group.visible = false;
+    this.rightArmPivot.add(this.ak47Group);
+
+    // 6. Bolt-Action Sniper Rifle (long fluted barrel + telescopic scope)
+    this.sniperGroup = new THREE.Group();
+    this.sniperGroup.position.set(0, -0.45, 0.14);
+    const snBody = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.08, 0.42), gunMat);
+    snBody.position.set(0, 0.04, 0.08);
+    const snBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.021, 0.66, 10), slideMat);
+    snBarrel.rotation.x = Math.PI / 2;
+    snBarrel.position.set(0, 0.06, 0.52);
+    const snScope = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.024, 0.28, 10), gunMat);
+    snScope.rotation.x = Math.PI / 2;
+    snScope.position.set(0, 0.125, 0.1);
+    const snStock = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.12, 0.3), gunMat);
+    snStock.position.set(0, 0.0, -0.22);
+    this.sniperMuzzle = new THREE.Object3D();
+    this.sniperMuzzle.position.set(0, 0.06, 0.86);
+    this.sniperGroup.add(snBody, snBarrel, snScope, snStock, this.sniperMuzzle);
+    this.sniperGroup.visible = false;
+    this.rightArmPivot.add(this.sniperGroup);
+
+    // 7. RPG-7 Rocket Launcher (olive tube + flared rear exhaust + conical warhead)
+    const oliveMat = new THREE.MeshStandardMaterial({
+      color: '#3e4f34',
+      roughness: 0.62,
+      metalness: 0.25,
+    });
+    this.rpgGroup = new THREE.Group();
+    this.rpgGroup.position.set(0.03, -0.42, 0.06);
+    const rpgTube = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.96, 12), oliveMat);
+    rpgTube.rotation.x = Math.PI / 2;
+    rpgTube.position.set(0, 0.08, 0.12);
+    const rpgFlare = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.068, 0.16, 12), gunMat);
+    rpgFlare.rotation.x = Math.PI / 2;
+    rpgFlare.position.set(0, 0.08, -0.4);
+    const rpgWarhead = new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.26, 12), oliveMat);
+    rpgWarhead.rotation.x = Math.PI / 2;
+    rpgWarhead.position.set(0, 0.08, 0.72);
+    this.rpgMuzzle = new THREE.Object3D();
+    this.rpgMuzzle.position.set(0, 0.08, 0.86);
+    this.rpgGroup.add(rpgTube, rpgFlare, rpgWarhead, this.rpgMuzzle);
+    this.rpgGroup.visible = false;
+    this.rightArmPivot.add(this.rpgGroup);
+
     this.scene.add(this.mesh);
   }
 
@@ -271,6 +335,9 @@ export class PlayerController {
     this.pistolGroup.visible = weapon === 'pistol';
     this.uziGroup.visible = weapon === 'uzi';
     this.shotgunGroup.visible = weapon === 'shotgun';
+    this.ak47Group.visible = weapon === 'ak47';
+    this.sniperGroup.visible = weapon === 'sniper';
+    this.rpgGroup.visible = weapon === 'rpg';
     if (weapon === 'fist') {
       this.isAiming = false;
     }
@@ -341,7 +408,13 @@ export class PlayerController {
         ? this.uziMuzzle
         : this.weapon === 'shotgun'
           ? this.shotgunMuzzle
-          : this.muzzlePoint;
+          : this.weapon === 'ak47'
+            ? this.ak47Muzzle
+            : this.weapon === 'sniper'
+              ? this.sniperMuzzle
+              : this.weapon === 'rpg'
+                ? this.rpgMuzzle
+                : this.muzzlePoint;
     return activeMuzzle.getWorldPosition(targetVec);
   }
 

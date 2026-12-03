@@ -57,6 +57,9 @@ const iconFist = document.getElementById('icon-fist');
 const iconPistol = document.getElementById('icon-pistol');
 const iconUzi = document.getElementById('icon-uzi');
 const iconShotgun = document.getElementById('icon-shotgun');
+const iconAk47 = document.getElementById('icon-ak47');
+const iconSniper = document.getElementById('icon-sniper');
+const iconRpg = document.getElementById('icon-rpg');
 const weaponAmmoEl = document.getElementById('weapon-ammo');
 const crosshair = document.getElementById('crosshair');
 const helpToggle = document.getElementById('help-toggle');
@@ -550,6 +553,18 @@ const cars = [
     name: 'KURUMA',
   }),
   new Car(scene, world, carMaterial, {
+    color: '#e85d1a', // Exotic orange Infernus supercar parked nearby
+    position: mapWorldPosition(6, 0.65, 15.3),
+    yaw: -Math.PI / 2,
+    name: 'INFERNUS',
+  }),
+  new Car(scene, world, carMaterial, {
+    color: '#4b593c', // Military olive Patriot 4x4 SUV
+    position: mapWorldPosition(-10, 0.65, 28),
+    yaw: 0,
+    name: 'PATRIOT',
+  }),
+  new Car(scene, world, carMaterial, {
     color: '#c49622', // Liberty taxi parked at northeast curb
     position: mapWorldPosition(15.3, 0.65, -16),
     yaw: 0,
@@ -561,74 +576,75 @@ const cars = [
     yaw: -Math.PI / 2,
     name: 'BANSHEE',
   }),
+  new Car(scene, world, carMaterial, {
+    color: '#edf1f5', // Liberty City EMS Ambulance parked near Hospital
+    position: mapWorldPosition(-24, 0.65, -18),
+    yaw: Math.PI / 2,
+    name: 'AMBULANCE',
+  }),
+  new Car(scene, world, carMaterial, {
+    color: '#474f48', // Light Tank 47mm Leichte Panzerabwehrkanone parked near spawn
+    position: mapWorldPosition(-3.5, 0.7, 27.5),
+    yaw: 0,
+    name: 'PANZER 47MM',
+  }),
+  new Car(scene, world, carMaterial, {
+    color: '#52584a', // Target Light Tank 47mm down the avenue
+    position: mapWorldPosition(2, 0.7, -6),
+    yaw: Math.PI,
+    name: 'PANZER 47MM',
+  }),
 ];
 
-// 5 AI Patrol Cars driving along fixed right-hand lanes of the 7x7 grid
+// 8 AI Traffic & Patrol Cars driving along real Portland roads
 const aiCars = [
   new AICar(scene, world, carMaterial, {
     color: '#5a636e',
     name: 'SENTINEL',
-    waypoints: mapWorldRoute(
-      createRoadLoop(
-        -CITY_GRID_STEP / 2,
-        CITY_GRID_STEP / 2,
-        -CITY_GRID_STEP / 2,
-        CITY_GRID_STEP / 2
-      )
-    ),
+    waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP / 2, CITY_GRID_STEP / 2, -CITY_GRID_STEP / 2, CITY_GRID_STEP / 2)),
     startIndex: 0,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#d4a11e',
     name: 'CABBIE',
-    waypoints: mapWorldRoute(
-      createRoadLoop(
-        -CITY_GRID_STEP * 1.5,
-        -CITY_GRID_STEP / 2,
-        -CITY_GRID_STEP / 2,
-        CITY_GRID_STEP / 2
-      )
-    ),
+    waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP * 1.5, -CITY_GRID_STEP / 2, -CITY_GRID_STEP / 2, CITY_GRID_STEP / 2)),
     startIndex: 1,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#4e6348',
     name: 'MANANA',
-    waypoints: mapWorldRoute(
-      createRoadLoop(
-        CITY_GRID_STEP / 2,
-        CITY_GRID_STEP * 1.5,
-        -CITY_GRID_STEP * 1.5,
-        CITY_GRID_STEP / 2
-      )
-    ),
+    waypoints: mapWorldRoute(createRoadLoop(CITY_GRID_STEP / 2, CITY_GRID_STEP * 1.5, -CITY_GRID_STEP * 1.5, CITY_GRID_STEP / 2)),
     startIndex: 2,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#9e2626',
     name: 'STALLION',
-    waypoints: mapWorldRoute(
-      createRoadLoop(
-        -CITY_GRID_STEP / 2,
-        CITY_GRID_STEP * 1.5,
-        CITY_GRID_STEP / 2,
-        CITY_GRID_STEP * 1.5
-      )
-    ),
+    waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP / 2, CITY_GRID_STEP * 1.5, CITY_GRID_STEP / 2, CITY_GRID_STEP * 1.5)),
     startIndex: 0,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#1b2636',
     name: 'POLICE',
-    waypoints: mapWorldRoute(
-      createRoadLoop(
-        -CITY_GRID_STEP * 1.5,
-        CITY_GRID_STEP / 2,
-        -CITY_GRID_STEP * 1.5,
-        -CITY_GRID_STEP / 2
-      )
-    ),
+    waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP * 1.5, CITY_GRID_STEP / 2, -CITY_GRID_STEP * 1.5, -CITY_GRID_STEP / 2)),
     startIndex: 3,
+  }),
+  new AICar(scene, world, carMaterial, {
+    color: '#e6b800',
+    name: 'CHEETAH',
+    waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP / 2, CITY_GRID_STEP * 1.5, -CITY_GRID_STEP / 2, CITY_GRID_STEP / 2)),
+    startIndex: 1,
+  }),
+  new AICar(scene, world, carMaterial, {
+    color: '#2d4739',
+    name: 'LANDSTALKER',
+    waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP, CITY_GRID_STEP, -CITY_GRID_STEP, CITY_GRID_STEP)),
+    startIndex: 2,
+  }),
+  new AICar(scene, world, carMaterial, {
+    color: '#12151a',
+    name: 'MAFIA',
+    waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP, CITY_GRID_STEP / 2, -CITY_GRID_STEP / 2, CITY_GRID_STEP)),
+    startIndex: 0,
   }),
 ];
 
@@ -1015,9 +1031,14 @@ const reportMapProgress = (message) => {
     player.mesh.position.set(0, spawnY + 1.05, 20);
 
     const starterRoadOffsets = [
-      { x: -4.5, z: 16.5 },
+      { x: -4.5, z: 16.5 }, // KURUMA right near spawn
+      { x: 5.5, z: 14.5 },  // INFERNUS supercar across street
       missionRoads[2] ? { x: missionRoads[2].worldX, z: missionRoads[2].worldZ } : { x: 12, z: 16 },
       missionRoads[4] ? { x: missionRoads[4].worldX, z: missionRoads[4].worldZ } : { x: -12, z: 26 },
+      missionRoads[7] ? { x: missionRoads[7].worldX, z: missionRoads[7].worldZ } : { x: 18, z: 28 },
+      { x: HOSPITAL_POS.x + 4.5, z: HOSPITAL_POS.z - 2.5 }, // AMBULANCE at Sweeney Hospital
+      { x: -4.2, z: 26.5 }, // PANZER 47MM right behind spawn
+      missionRoads[5] ? { x: missionRoads[5].worldX, z: missionRoads[5].worldZ } : { x: 2, z: -8 }, // Target PANZER 47MM down the road
     ];
     cars.forEach((car, i) => {
       const spot = starterRoadOffsets[i % starterRoadOffsets.length];
@@ -1248,8 +1269,8 @@ function showBanner(title, sub, duration = 3.5) {
   bannerTimer = duration;
 }
 
-const WEAPONS = ['fist', 'pistol', 'uzi', 'shotgun'];
-const ammo = { pistol: 60, uzi: 120, shotgun: 24 };
+const WEAPONS = ['fist', 'pistol', 'uzi', 'shotgun', 'ak47', 'sniper', 'rpg'];
+const ammo = { pistol: 60, uzi: 120, shotgun: 24, ak47: 90, sniper: 15, rpg: 6 };
 let fireCooldown = 0;
 let mouseFireHeld = false;
 
@@ -1265,6 +1286,9 @@ function selectWeapon(weapon) {
   iconPistol.classList.toggle('hidden', weapon !== 'pistol');
   if (iconUzi) iconUzi.classList.toggle('hidden', weapon !== 'uzi');
   if (iconShotgun) iconShotgun.classList.toggle('hidden', weapon !== 'shotgun');
+  if (iconAk47) iconAk47.classList.toggle('hidden', weapon !== 'ak47');
+  if (iconSniper) iconSniper.classList.toggle('hidden', weapon !== 'sniper');
+  if (iconRpg) iconRpg.classList.toggle('hidden', weapon !== 'rpg');
   updateAmmoHud();
 }
 
@@ -1283,14 +1307,89 @@ function tryAmmuNationPurchase() {
   ammo.pistol = 90;
   ammo.uzi = 180;
   ammo.shotgun = 36;
+  ammo.ak47 = 120;
+  ammo.sniper = 25;
+  ammo.rpg = 10;
   updateAmmoHud();
   soundEngine.playPickup();
-  showBanner('AMMU-NATION', 'ĐẦY GIÁP & ĐẠN LỤC • UZI • SHOTGUN (-$150)', 3.0);
+  showBanner('AMMU-NATION', 'ĐẦY GIÁP & 6 LOẠI VŨ KHÍ (-$150)', 3.0);
   return true;
 }
 
-// Combat effects (muzzle flash & bullet tracers)
+// Combat effects (muzzle flash, bullet tracers & flying RPG rockets)
 const activeEffects = [];
+const activeRockets = [];
+const rocketGeo = new THREE.ConeGeometry(0.08, 0.42, 8);
+rocketGeo.rotateX(Math.PI / 2);
+const rocketMat = new THREE.MeshStandardMaterial({ color: '#d96226', emissive: '#ff6600', emissiveIntensity: 1.2 });
+
+function detonateRocket(pos, is47mm = false, directBody = null, ownerBody = null) {
+  fx.spawnExplosion(pos);
+  soundEngine.playExplosion();
+  shakeTimer = is47mm ? 0.65 : 0.55;
+  const npcRadius = is47mm ? 9.5 : 8.5;
+  const carRadius = is47mm ? 7.5 : 9.5;
+  for (const npc of npcs) {
+    if (npc.isDead) continue;
+    const d = Math.hypot(npc.mesh.position.x - pos.x, npc.mesh.position.z - pos.z);
+    if (d < npcRadius) {
+      fx.spawnBlood(new THREE.Vector3(npc.mesh.position.x, npc.mesh.position.y + 1, npc.mesh.position.z));
+      if (npc.takeDamage(150, pos)) {
+        spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
+        addWantedStar();
+      }
+    }
+  }
+  for (const c of [...cars, ...aiCars.map((a) => a.car)]) {
+    if (c.exploded || c.body === ownerBody) continue;
+    const d = Math.hypot(c.body.position.x - pos.x, c.body.position.z - pos.z);
+    if (c.body === directBody || d < carRadius) {
+      // 47mm Leichte Panzerabwehrkanone 1-shot destroys ANY car (100 HP) and ANY other tank (450 HP)
+      const dmg = is47mm ? 600 : Math.round(110 * (1 - d / 10.5));
+      c.takeDamage(dmg, pos);
+      addWantedStar();
+    }
+  }
+}
+
+const shell47Geo = new THREE.CylinderGeometry(0.055, 0.06, 0.38, 8);
+shell47Geo.rotateX(Math.PI / 2);
+const shell47Mat = new THREE.MeshBasicMaterial({ color: '#ffdf6b' });
+
+function fireTank47mm(tank) {
+  if (!tank || !tank.isTank || tank.exploded || tank.cannonCooldown > 0) return;
+  tank.triggerCannonFire();
+  soundEngine.playGunshot();
+  soundEngine.playExplosion();
+  shakeTimer = 0.22;
+
+  const muzzlePos = tank.getCannonMuzzleWorldPosition(new THREE.Vector3());
+  const dir = tank.getCannonForwardDirection(new THREE.Vector3());
+
+  // Fiery 47mm muzzle blast
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.45, 8, 8),
+    muzzleFlashMat
+  );
+  flash.position.copy(muzzlePos);
+  flash.userData.isEffect = true;
+  scene.add(flash);
+  activeEffects.push({ obj: flash, ttl: 0.09 });
+  fx.spawnSmoke(muzzlePos);
+
+  const shellMesh = new THREE.Mesh(shell47Geo, shell47Mat);
+  shellMesh.position.copy(muzzlePos);
+  shellMesh.lookAt(muzzlePos.clone().add(dir));
+  shellMesh.userData.isEffect = true;
+  scene.add(shellMesh);
+  activeRockets.push({
+    mesh: shellMesh,
+    vel: dir.multiplyScalar(82),
+    ttl: 2.6,
+    is47mm: true,
+    ownerBody: tank.body,
+  });
+}
 const raycaster = new THREE.Raycaster();
 const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: '#ffcf54' });
 const tracerMat = new THREE.LineBasicMaterial({ color: '#ffe484' });
@@ -1336,12 +1435,34 @@ function fireWeapon() {
     return;
   }
 
+  if (w === 'rpg') {
+    ammo.rpg = Math.max(0, ammo.rpg - 1);
+    updateAmmoHud();
+    fireCooldown = 1.25;
+    player.triggerRecoil();
+    soundEngine.playGunshot();
+    const muzzlePos = player.getMuzzleWorldPosition(new THREE.Vector3());
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    const dir = raycaster.ray.direction.clone().normalize();
+    const mesh = new THREE.Mesh(rocketGeo, rocketMat);
+    mesh.position.copy(muzzlePos);
+    mesh.lookAt(muzzlePos.clone().add(dir));
+    mesh.userData.isEffect = true;
+    scene.add(mesh);
+    activeRockets.push({ mesh, vel: dir.multiplyScalar(38), ttl: 3.5 });
+    return;
+  }
+
   const stats =
     w === 'uzi'
       ? { cooldown: 0.1, pellets: 1, spread: 0.025, npcDmg: 22, carDmg: 11, range: 58 }
       : w === 'shotgun'
         ? { cooldown: 0.78, pellets: 6, spread: 0.068, npcDmg: 26, carDmg: 12, range: 36 }
-        : { cooldown: 0.26, pellets: 1, spread: 0.008, npcDmg: 42, carDmg: 18, range: 68 };
+        : w === 'ak47'
+          ? { cooldown: 0.13, pellets: 1, spread: 0.014, npcDmg: 34, carDmg: 16, range: 95 }
+          : w === 'sniper'
+            ? { cooldown: 1.05, pellets: 1, spread: 0.001, npcDmg: 100, carDmg: 45, range: 180 }
+            : { cooldown: 0.26, pellets: 1, spread: 0.008, npcDmg: 42, carDmg: 18, range: 68 };
 
   ammo[w] = Math.max(0, ammo[w] - 1);
   updateAmmoHud();
@@ -1495,6 +1616,9 @@ function enterVehicle(car) {
   vehicleNameHud.textContent = car.name || 'KURUMA';
   vehicleNameHud.classList.remove('hidden');
   vehicleNameTimer = 2.8;
+  if (car.isTank) {
+    showBanner('PANZER 47MM', 'CHUỘT TRÁI: BẮN PHÁO CHỐNG TĂNG 47MM (1 PHÁT NỔ XE)', 3.2);
+  }
   soundEngine.startRadio();
 }
 
@@ -1669,6 +1793,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Digit2') selectWeapon('pistol');
   if (e.code === 'Digit3') selectWeapon('uzi');
   if (e.code === 'Digit4') selectWeapon('shotgun');
+  if (e.code === 'Digit5') selectWeapon('ak47');
+  if (e.code === 'Digit6') selectWeapon('sniper');
+  if (e.code === 'Digit7') selectWeapon('rpg');
   if (e.code === 'KeyV' && !e.repeat) {
     const mode = player.cycleCameraMode();
     const labels = ['CAMERA TIÊU CHUẨN', 'CAMERA GẦN', 'CAMERA TOÀN CẢNH'];
@@ -1711,6 +1838,8 @@ window.addEventListener('mousedown', (e) => {
   if (!overlay.classList.contains('hidden')) return;
   if (e.button === 2 && !activeVehicle && player.weapon !== 'fist') {
     player.isAiming = true;
+  } else if (e.button === 0 && activeVehicle && activeVehicle.isTank && !isWasted) {
+    fireTank47mm(activeVehicle);
   } else if (e.button === 0 && !activeVehicle) {
     mouseFireHeld = true;
     fireWeapon();
@@ -1951,10 +2080,52 @@ function animate() {
     nextSkyUpdate = clock.elapsedTime + 0.25;
   }
 
-  // Automatic weapon fire cooldown & continuous Uzi fire while holding Left Click
+  // Automatic weapon fire cooldown & continuous Uzi / AK-47 fire while holding Left Click
   if (fireCooldown > 0) fireCooldown = Math.max(0, fireCooldown - dt);
-  if (mouseFireHeld && !activeVehicle && player.weapon === 'uzi' && fireCooldown <= 0) {
+  if (
+    mouseFireHeld &&
+    !activeVehicle &&
+    (player.weapon === 'uzi' || player.weapon === 'ak47') &&
+    fireCooldown <= 0
+  ) {
     fireWeapon();
+  }
+
+  // Smooth Sniper scope FOV zoom (65° -> 24°) when aiming Sniper Rifle on foot
+  if (!activeVehicle && !isWasted) {
+    const targetFov = player.weapon === 'sniper' && player.isAiming ? 24 : 65;
+    if (Math.abs(camera.fov - targetFov) > 0.1) {
+      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-10 * dt));
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  // Update flying RPG rockets & detonate on impact
+  for (let i = activeRockets.length - 1; i >= 0; i--) {
+    const r = activeRockets[i];
+    r.ttl -= dt;
+    const prevPos = r.mesh.position.clone();
+    r.mesh.position.addScaledVector(r.vel, dt);
+    if (emitSmokeNow) fx.spawnSmoke(r.mesh.position);
+    const hitRay = new CANNON.RaycastResult();
+    world.raycastClosest(
+      new CANNON.Vec3(prevPos.x, prevPos.y, prevPos.z),
+      new CANNON.Vec3(r.mesh.position.x, r.mesh.position.y, r.mesh.position.z),
+      { skipBackfaces: true },
+      hitRay
+    );
+    const hitSomething =
+      hitRay.hasHit &&
+      hitRay.body !== player.body &&
+      hitRay.body !== r.ownerBody;
+    if (hitSomething || r.ttl <= 0) {
+      const impactPos = hitSomething
+        ? new THREE.Vector3(hitRay.hitPointWorld.x, hitRay.hitPointWorld.y, hitRay.hitPointWorld.z)
+        : r.mesh.position.clone();
+      scene.remove(r.mesh);
+      activeRockets.splice(i, 1);
+      detonateRocket(impactPos, Boolean(r.is47mm), hitSomething ? hitRay.body : null, r.ownerBody || null);
+    }
   }
 
   // Natural Wanted Level decay when staying out of sight of police
@@ -1988,6 +2159,7 @@ function animate() {
           right: player.keys.right,
           handbrake: player.keys.jump,
           boost: player.keys.sprint,
+          turretWorldYaw: car.isTank ? player.cameraYaw : undefined,
         }
       : null;
     car.update(dt, carInput);

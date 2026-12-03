@@ -50,7 +50,7 @@
       <div id="hud-top-right">
         <div class="gta-row-1">
           <div id="hud-clock">21:30</div>
-          <div id="weapon-box" title="Vũ khí (1: Nắm đấm | 2: Súng lục | 3: Tiểu liên Uzi | 4: Shotgun)">
+          <div id="weapon-box" title="Vũ khí (1: Đấm | 2: Lục | 3: Uzi | 4: Shotgun | 5: AK-47 | 6: Sniper | 7: RPG)">
             <svg id="icon-fist" viewBox="0 0 64 64" width="44" height="44" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M18 28V20C18 17.8 19.8 16 22 16C23.5 16 24.8 16.8 25.5 18C26.2 16.5 27.7 15.5 29.5 15.5C31.3 15.5 32.8 16.5 33.5 18C34.2 16.8 35.5 16 37 16C39.2 16 41 17.8 41 20V22C42.7 22 44 23.3 44 25V37C44 43.6 38.6 49 32 49H28C21.9 49 17 44.1 17 38V31C17 29.3 17.4 28.5 18 28Z" fill="#d99b26" stroke="#0b0d10" stroke-width="2.5"/>
               <path d="M25 20V29M33 19V29M40 22V30" stroke="#0b0d10" stroke-width="2.5" stroke-linecap="round"/>
@@ -70,6 +70,22 @@
               <path d="M6 34L19 26H56V31H34L27 36H17L10 41L6 34Z" fill="#9a643d" stroke="#0b0d10" stroke-width="2.4" stroke-linejoin="round"/>
               <path d="M24 25H56V29H24V25Z" fill="#cfd6de" stroke="#0b0d10" stroke-width="2"/>
               <path d="M35 29H48V34H35V29Z" fill="#7c4a26" stroke="#0b0d10" stroke-width="2"/>
+            </svg>
+            <svg id="icon-ak47" class="hidden" viewBox="0 0 64 64" width="48" height="48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M5 33L18 26H43V32H25L20 39H12L5 33Z" fill="#a46636" stroke="#0b0d10" stroke-width="2.2" stroke-linejoin="round"/>
+              <path d="M22 24H58V28H22V24Z" fill="#b8c2cc" stroke="#0b0d10" stroke-width="2"/>
+              <path d="M33 32L39 46L33 48L27 32H33Z" fill="#3a424c" stroke="#0b0d10" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+            <svg id="icon-sniper" class="hidden" viewBox="0 0 64 64" width="48" height="48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M5 35L19 28H40V33H24L17 40H9L5 35Z" fill="#4f5a66" stroke="#0b0d10" stroke-width="2.2" stroke-linejoin="round"/>
+              <path d="M22 27H60V30H22V27Z" fill="#d0d8e0" stroke="#0b0d10" stroke-width="2"/>
+              <path d="M22 20H39V25H22V20Z" fill="#232930" stroke="#d99b26" stroke-width="1.8"/>
+            </svg>
+            <svg id="icon-rpg" class="hidden" viewBox="0 0 64 64" width="48" height="48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M8 29H44V35H8V29Z" fill="#5e784b" stroke="#0b0d10" stroke-width="2.2"/>
+              <path d="M44 26L58 32L44 38V26Z" fill="#d96226" stroke="#0b0d10" stroke-width="2.2" stroke-linejoin="round"/>
+              <path d="M6 27L11 29V35L6 37V27Z" fill="#343b42" stroke="#0b0d10" stroke-width="2"/>
+              <path d="M26 35V43H31V35" fill="#23282e" stroke="#0b0d10" stroke-width="2"/>
             </svg>
             <span id="weapon-ammo">∞</span>
           </div>
@@ -126,7 +142,7 @@
           <div><b>H</b> Còi xe &nbsp;|&nbsp; <b>R</b> Đổi Radio &nbsp;|&nbsp; <b>V</b> Đổi Camera</div>
           <div><b>M</b> Mở / đóng bản đồ thành phố</div>
           <div><b>T</b> Chat Online &nbsp;|&nbsp; <b>TAB</b> Bảng người chơi</div>
-          <div><b>1–4 / Cuộn</b> Nắm đấm • Lục • Uzi • Shotgun</div>
+          <div><b>1–7 / Cuộn</b> Đấm • Lục • Uzi • Shotgun • AK-47 • Sniper • RPG</div>
           <div><b>Chuột P / T</b> Ngắm / Đấm &amp; Bắn</div>
         </div>
         <button id="help-toggle" type="button" title="Hướng dẫn phím">?</button>
@@ -291,7 +307,7 @@
           <div><b>Shift / Space</b> : Chạy • Turbo xe / Nhảy &amp; Drift</div>
           <div><b>F / N / V</b> : Lên xe / Gỡ kẹt xe / Đổi Camera</div>
           <div><b>E / H / R / M</b> : Nhiệm vụ • Ammu-Nation / Còi / Radio / Map</div>
-          <div><b>1–4 / Cuộn + T</b> : Vũ khí &amp; Chat Online</div>
+          <div><b>1–7 / Cuộn + T</b> : 7 Vũ khí &amp; Chat Online</div>
         </div>
       </div>
     </div>

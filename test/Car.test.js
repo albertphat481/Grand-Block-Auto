@@ -76,3 +76,23 @@ test('parseIpl conjugates RenderWare IPL quaternions so asymmetric traffic light
   const [inst] = parseIpl(ipl);
   assert.deepEqual(inst.quat, [-0, -0, -0.707107, 0.707107]);
 });
+
+test('PANZER 47MM tank spawns with heavy armor and 47mm 600-dmg hit one-shots cars and other tanks', () => {
+  const scene = new THREE.Scene();
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, 0, 0) });
+  const tank = new Car(scene, world, new CANNON.Material(), {
+    color: '#474f48',
+    position: new THREE.Vector3(),
+    name: 'PANZER 47MM',
+  });
+  const enemyTank = new Car(scene, world, new CANNON.Material(), {
+    color: '#52584a',
+    position: new THREE.Vector3(0, 0, -10),
+    name: 'PANZER 47MM',
+  });
+  assert.equal(tank.isTank, true);
+  assert.equal(tank.health, 450);
+  enemyTank.takeDamage(600);
+  assert.equal(enemyTank.exploded, true);
+  assert.equal(enemyTank.health, 0);
+});

@@ -33,8 +33,9 @@ export class Car {
     this.smoothedSteer = 0;
     this.wheelSpin = 0;
     this.speed = 0;
-    this.health = 100;
-    this.maxHealth = 100;
+    this.isTank = name.toUpperCase().includes('PANZER') || name.toUpperCase().includes('TANK');
+    this.health = this.isTank ? 450 : 100;
+    this.maxHealth = this.isTank ? 450 : 100;
     this.exploded = false;
     this.lastCollideDmgTime = 0;
     this.onSparks = null;
@@ -42,6 +43,8 @@ export class Car {
     this.gtaWrapper = null;
     this.sirenActive = false;
     this.sirenClock = 0;
+    this.cannonRecoil = 0;
+    this.cannonCooldown = 0;
 
     this.initPhysics(carMaterial, position, yaw);
     this.initMesh(color);
@@ -287,9 +290,10 @@ export class Car {
       : 0;
     const handbrake = Boolean(input && input.handbrake);
     const boostMult = input && input.boost ? 1.4 : 1.0;
-    const isSport = this.name === 'BANSHEE' || this.name === 'STALLION';
-    const isPolice = this.name === 'POLICE';
-    const powerMult = isSport ? 1.15 : isPolice ? 1.08 : 1.0;
+    const isSuper = this.name === 'INFERNUS' || this.name === 'CHEETAH';
+    const isSport = isSuper || this.name === 'BANSHEE' || this.name === 'STALLION';
+    const isPolice = this.name === 'POLICE' || this.name === 'MAFIA';
+    const powerMult = isSuper ? 1.28 : isSport ? 1.15 : isPolice ? 1.1 : 1.0;
 
     // Progressive torque curve: strong planted launch, smooth pull, aerodynamic drag at top speed
     const speedRatio = Math.min(1, Math.max(0, forwardSpeed) / MAX_FORWARD_SPEED);
@@ -374,6 +378,32 @@ export class Car {
     this.rearLeftWheel.spinGroup.rotation.x = this.wheelSpin;
     this.rearRightWheel.spinGroup.rotation.x = this.wheelSpin;
 
+    // Tank roadwheels, 360-degree turret aiming & 47mm barrel recoil recovery
+    if (this.isTank) {
+      if (this.cannonCooldown > 0) this.cannonCooldown = Math.max(0, this.cannonCooldown - dt);
+      if (this.tankRoadWheels) {
+        for (let i = 0; i < this.tankRoadWheels.length; i++) {
+          this.tankRoadWheels[i].rotation.x = this.wheelSpin;
+        }
+      }
+      if (this.turretGroup && input && typeof input.turretWorldYaw === 'number') {
+        const hullYaw = Math.atan2(-forward.x, -forward.z);
+        let desiredLocal = input.turretWorldYaw - hullYaw;
+        while (desiredLocal > Math.PI) desiredLocal -= Math.PI * 2;
+        while (desiredLocal < -Math.PI) desiredLocal += Math.PI * 2;
+        let diff = desiredLocal - this.turretGroup.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.turretGroup.rotation.y += diff * Math.min(1, dt * 6.5);
+      }
+      if (this.cannonRecoilGroup) {
+        if (this.cannonRecoil > 0) {
+          this.cannonRecoil = Math.max(0, this.cannonRecoil - dt * 2.2);
+        }
+        this.cannonRecoilGroup.position.z = -0.92 + this.cannonRecoil * 0.42;
+      }
+    }
+
     // Weighted chassis suspension: squat on launch, nose-dive on brake, body roll on corners
     const bodyTiltTarget = this.gtaWrapper || this.proceduralGroup;
     if (bodyTiltTarget) {
@@ -423,6 +453,26 @@ export class Car {
     this.body.angularVelocity.set(0, 0, 0);
     this.body.wakeUp();
     this.syncMesh();
+  }
+
+  getCannonMuzzleWorldPosition(targetVec) {
+    this.mesh.updateMatrixWorld(true);
+    if (this.cannonMuzzle) {
+      return this.cannonMuzzle.getWorldPosition(targetVec);
+    }
+    return this.getHoodWorldPosition();
+  }
+
+  getCannonForwardDirection(targetVec) {
+    this.mesh.updateMatrixWorld(true);
+    const q = new THREE.Quaternion();
+    (this.turretGroup || this.mesh).getWorldQuaternion(q);
+    return targetVec.set(0, 0, -1).applyQuaternion(q).normalize();
+  }
+
+  triggerCannonFire() {
+    this.cannonRecoil = 1.0;
+    this.cannonCooldown = 1.35;
   }
 
   syncMesh() {
