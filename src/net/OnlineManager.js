@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { buildHighPolyHumanoid } from '../world/HumanModel.js';
 import { buildHighPolyCarMesh } from '../vehicles/CarModels.js';
 
-const MQTT_WSS_URL = 'wss://broker.emqx.io:8084/mqtt';
+const MQTT_BROKERS = [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+];
 const STALE_PLAYER_MS = 12000;
 
 function encodeMqttString(str) {
@@ -61,6 +64,11 @@ function buildMqttPublishPacket(topic, message) {
 }
 
 function createNameplateSprite(name, color = '#4ce0b3') {
+  if (typeof document === 'undefined') {
+    const placeholder = new THREE.Object3D();
+    placeholder.position.y = 2.05;
+    return placeholder;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 56;
@@ -110,10 +118,14 @@ export class OnlineManager {
     this.bc = null;
     this.ws = null;
     this.wsReady = false;
+    this.brokerIndex = 0;
+    this.pingMs = null;
+    this.lastPingSentAt = 0;
     this.pingTimer = null;
     this.reconnectTimer = null;
     this.sendAccum = 0;
     this.remotes = new Map();
+    this.seenMsgIds = new Set();
     this._blipsBuf = [];
 
     if (typeof window !== 'undefined') {
@@ -146,8 +158,9 @@ export class OnlineManager {
 
   _connectWss() {
     if (typeof WebSocket === 'undefined' || !this.enabled) return;
+    const brokerUrl = MQTT_BROKERS[this.brokerIndex % MQTT_BROKERS.length];
     try {
-      const ws = new WebSocket(MQTT_WSS_URL, 'mqtt');
+      const ws = new WebSocket(brokerUrl, 'mqtt');
       ws.binaryType = 'arraybuffer';
       this.ws = ws;
 
@@ -177,13 +190,22 @@ export class OnlineManager {
           if (packetType === 2) {
             this.wsReady = true;
             ws.send(buildMqttSubscribePacket(1, `grandblockauto/${this.roomId}/state`));
+            this.lastPingSentAt = performance.now();
+            ws.send(new Uint8Array([0xc0, 0x00]));
             this._emitStatus('ONLINE • KẾT NỐI TOÀN CẦU');
             this._broadcast({ type: 'join', id: this.playerId, name: this.nickname });
             this.pingTimer = setInterval(() => {
               if (this.wsReady && ws.readyState === WebSocket.OPEN) {
+                this.lastPingSentAt = performance.now();
                 ws.send(new Uint8Array([0xc0, 0x00]));
               }
-            }, 22000);
+            }, 15000);
+          } else if (packetType === 13) {
+            // PINGRESP -> measure real RTT ping
+            if (this.lastPingSentAt > 0) {
+              this.pingMs = Math.max(1, Math.round(performance.now() - this.lastPingSentAt));
+              this._emitStatus('ONLINE • KẾT NỐI TOÀN CẦU');
+            }
           } else if (packetType === 3 && idx + 2 <= bodyEnd) {
             const topicLen = (buf[idx] << 8) | buf[idx + 1];
             const payloadStart = idx + 2 + topicLen;
@@ -210,10 +232,11 @@ export class OnlineManager {
           this.pingTimer = null;
         }
         if (this.enabled && !this.reconnectTimer) {
+          this.brokerIndex = (this.brokerIndex + 1) % MQTT_BROKERS.length;
           this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
             if (this.enabled && !this.wsReady) this._connectWss();
-          }, 5000);
+          }, 3500);
         }
       };
     } catch {
@@ -255,6 +278,9 @@ export class OnlineManager {
 
   _broadcast(payload) {
     if (!this.enabled) return;
+    if (payload.type !== 'state' && !payload.mid) {
+      payload.mid = `${this.playerId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    }
     if (this.bc) {
       try {
         this.bc.postMessage(payload);
@@ -306,6 +332,16 @@ export class OnlineManager {
 
   _handleMessage(msg) {
     if (!msg || msg.id === this.playerId) return;
+
+    // Deduplicate event packets arriving over both BroadcastChannel & WSS
+    if (msg.mid) {
+      if (this.seenMsgIds.has(msg.mid)) return;
+      this.seenMsgIds.add(msg.mid);
+      if (this.seenMsgIds.size > 240) {
+        const first = this.seenMsgIds.values().next().value;
+        this.seenMsgIds.delete(first);
+      }
+    }
 
     if (msg.type === 'chat') {
       this.onChat?.(msg.name || 'Player', msg.text || '');
@@ -375,6 +411,7 @@ export class OnlineManager {
       proceduralGroup: null,
     };
     buildHighPolyCarMesh(fakeCar, carColor);
+    remote.carObj = fakeCar;
     remote.carGroup = fakeCar.mesh;
     remote.carGroup.visible = remote.inCar;
     // Tag all remote car meshes for PvP hit detection
@@ -435,7 +472,8 @@ export class OnlineManager {
   }
 
   _emitStatus(label) {
-    this.onStatus?.(label, 1 + this.remotes.size);
+    const pingText = this.pingMs ? ` • ${this.pingMs}ms` : '';
+    this.onStatus?.(`${label}${pingText}`, 1 + this.remotes.size);
   }
 
   update(dt, localState) {
@@ -487,21 +525,29 @@ export class OnlineManager {
         (remote.root.position.z - localState.z) ** 2;
       remote.root.visible = distSq <= 260 * 260;
 
-      if (remote.root.visible && !remote.inCar) {
-        if (remote.speed > 0.4) {
-          remote.walkCycle += dt * remote.speed * 1.55;
-          const swing = Math.sin(remote.walkCycle) * 0.6;
-          remote.human.leftLegPivot.rotation.x = swing;
-          remote.human.rightLegPivot.rotation.x = -swing;
-          remote.human.leftArmPivot.rotation.x = -swing * 0.75;
-          remote.human.rightArmPivot.rotation.x = remote.isAiming ? -Math.PI / 2 : swing * 0.75;
-        } else {
-          remote.human.leftLegPivot.rotation.x *= 0.85;
-          remote.human.rightLegPivot.rotation.x *= 0.85;
-          remote.human.leftArmPivot.rotation.x *= 0.85;
-          remote.human.rightArmPivot.rotation.x = remote.isAiming
-            ? -Math.PI / 2
-            : remote.human.rightArmPivot.rotation.x * 0.85;
+      if (remote.root.visible) {
+        if (!remote.inCar) {
+          if (remote.speed > 0.4) {
+            remote.walkCycle += dt * remote.speed * 1.55;
+            const swing = Math.sin(remote.walkCycle) * 0.6;
+            remote.human.leftLegPivot.rotation.x = swing;
+            remote.human.rightLegPivot.rotation.x = -swing;
+            remote.human.leftArmPivot.rotation.x = -swing * 0.75;
+            remote.human.rightArmPivot.rotation.x = remote.isAiming ? -Math.PI / 2 : swing * 0.75;
+          } else {
+            remote.human.leftLegPivot.rotation.x *= 0.85;
+            remote.human.rightLegPivot.rotation.x *= 0.85;
+            remote.human.leftArmPivot.rotation.x *= 0.85;
+            remote.human.rightArmPivot.rotation.x = remote.isAiming
+              ? -Math.PI / 2
+              : remote.human.rightArmPivot.rotation.x * 0.85;
+          }
+        } else if (remote.carObj) {
+          remote.wheelSpin = (remote.wheelSpin || 0) - (remote.speed * dt) / 0.34;
+          remote.carObj.frontLeftWheel.spinGroup.rotation.x = remote.wheelSpin;
+          remote.carObj.frontRightWheel.spinGroup.rotation.x = remote.wheelSpin;
+          remote.carObj.rearLeftWheel.spinGroup.rotation.x = remote.wheelSpin;
+          remote.carObj.rearRightWheel.spinGroup.rotation.x = remote.wheelSpin;
         }
       }
     }

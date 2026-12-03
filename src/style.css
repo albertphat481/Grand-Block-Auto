@@ -734,14 +734,22 @@ body {
   flex: 1;
 }
 
-#lobby-random-room {
-  padding: 0 12px;
+#lobby-random-room,
+#lobby-copy-link {
+  padding: 0 11px;
   border: 1px solid #34e89e;
   border-radius: 4px;
   background: rgba(52, 232, 158, 0.18);
   color: #34e89e;
   font: 700 11px 'Roboto Mono', monospace;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+#lobby-copy-link {
+  border-color: #f0b949;
+  background: rgba(240, 185, 73, 0.16);
+  color: #f0b949;
 }
 
 .lobby-online-hint {

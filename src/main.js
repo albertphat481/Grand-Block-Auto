@@ -85,6 +85,7 @@ const lobbyOnlinePanel = document.getElementById('lobby-online-panel');
 const lobbyNicknameInput = document.getElementById('lobby-nickname');
 const lobbyRoomInput = document.getElementById('lobby-room');
 const lobbyRandomRoomBtn = document.getElementById('lobby-random-room');
+const lobbyCopyLinkBtn = document.getElementById('lobby-copy-link');
 const lobbyQualitySelect = document.getElementById('lobby-quality');
 const onlineBadge = document.getElementById('online-badge');
 const onlineStatusText = document.getElementById('online-status-text');
@@ -128,6 +129,26 @@ lobbyRandomRoomBtn?.addEventListener('click', () => {
     lobbyRoomInput.value = `LIBERTY-${Math.floor(100 + Math.random() * 900)}`;
   }
 });
+lobbyCopyLinkBtn?.addEventListener('click', async () => {
+  const room = (lobbyRoomInput?.value || 'LIBERTY-1').trim().toUpperCase();
+  const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(room)}`;
+  try {
+    await navigator.clipboard?.writeText(url);
+    lobbyCopyLinkBtn.textContent = 'ĐÃ CHÉP!';
+    setTimeout(() => {
+      lobbyCopyLinkBtn.textContent = 'MỜI BẠN';
+    }, 1800);
+  } catch {
+    if (startStatus) startStatus.textContent = `LINK PHÒNG: ${url}`;
+  }
+});
+
+// Auto-switch to Online Mode if opened via ?room=INVITE_CODE
+const urlRoomParam = new URLSearchParams(window.location.search).get('room');
+if (urlRoomParam && lobbyRoomInput) {
+  lobbyRoomInput.value = urlRoomParam.trim().toUpperCase().slice(0, 20);
+  setLobbyMode('online');
+}
 
 function appendChatMessage(sender, text) {
   if (!onlineChatLog) return;
