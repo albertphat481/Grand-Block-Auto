@@ -13,6 +13,7 @@ import { ParticleFX } from './world/ParticleFX.js';
 import { Gta3MapLoader, MAP_WORLD_SCALE } from './world/Gta3MapLoader.js';
 import { Minimap } from './ui/Minimap.js';
 import { SoundEngine } from './audio/SoundEngine.js';
+import { OnlineManager } from './net/OnlineManager.js';
 
 function mapWorldPosition(x, y, z) {
   return new THREE.Vector3(
@@ -76,6 +77,66 @@ const soundEngine = new SoundEngine();
 let worldMapOpen = false;
 let nextWorldMapRender = 0;
 let gpsWaypoint = null;
+
+// Lobby & Online UI elements
+const modeSoloBtn = document.getElementById('mode-solo-btn');
+const modeOnlineBtn = document.getElementById('mode-online-btn');
+const lobbyOnlinePanel = document.getElementById('lobby-online-panel');
+const lobbyNicknameInput = document.getElementById('lobby-nickname');
+const lobbyRoomInput = document.getElementById('lobby-room');
+const lobbyRandomRoomBtn = document.getElementById('lobby-random-room');
+const lobbyQualitySelect = document.getElementById('lobby-quality');
+const onlineBadge = document.getElementById('online-badge');
+const onlineStatusText = document.getElementById('online-status-text');
+const onlineChatPanel = document.getElementById('online-chat-panel');
+const onlineChatLog = document.getElementById('online-chat-log');
+const onlineChatInput = document.getElementById('online-chat-input');
+
+let lobbyMode = 'solo'; // 'solo' | 'online'
+let graphicsQuality = localStorage.getItem('gba-quality') || 'high';
+if (lobbyNicknameInput) {
+  lobbyNicknameInput.value = localStorage.getItem('gba-nickname') || 'Claude';
+}
+if (lobbyRoomInput) {
+  lobbyRoomInput.value = localStorage.getItem('gba-room') || 'LIBERTY-1';
+}
+if (lobbyQualitySelect) {
+  lobbyQualitySelect.value = graphicsQuality;
+}
+
+function setLobbyMode(mode) {
+  lobbyMode = mode;
+  modeSoloBtn?.classList.toggle('active', mode === 'solo');
+  modeSoloBtn?.setAttribute('aria-selected', String(mode === 'solo'));
+  modeOnlineBtn?.classList.toggle('active', mode === 'online');
+  modeOnlineBtn?.setAttribute('aria-selected', String(mode === 'online'));
+  lobbyOnlinePanel?.classList.toggle('hidden', mode !== 'online');
+  if (gameReady) {
+    startBtn.textContent = mode === 'online' ? 'VÀO PHÒNG ONLINE' : 'BẮT ĐẦU CHƠI';
+  }
+}
+
+modeSoloBtn?.addEventListener('click', () => setLobbyMode('solo'));
+modeOnlineBtn?.addEventListener('click', () => setLobbyMode('online'));
+lobbyRandomRoomBtn?.addEventListener('click', () => {
+  if (lobbyRoomInput) {
+    lobbyRoomInput.value = `LIBERTY-${Math.floor(100 + Math.random() * 900)}`;
+  }
+});
+
+function appendChatMessage(sender, text) {
+  if (!onlineChatLog) return;
+  const line = document.createElement('div');
+  line.className = 'chat-msg';
+  const b = document.createElement('b');
+  b.textContent = `${sender}: `;
+  line.appendChild(b);
+  line.appendChild(document.createTextNode(text));
+  onlineChatLog.appendChild(line);
+  while (onlineChatLog.children.length > 6) {
+    onlineChatLog.removeChild(onlineChatLog.firstChild);
+  }
+}
 
 function updateMapGpsUi(px = 0, pz = 20) {
   if (!mapGpsStatus) return;
@@ -301,6 +362,41 @@ const streetServices = new StreetServices(
 );
 const rainSystem = new RainSystem(scene);
 const fx = new ParticleFX(scene);
+const onlineManager = new OnlineManager(scene, {
+  onStatus: (label, count) => {
+    if (onlineStatusText) {
+      onlineStatusText.textContent = `${label} • ${count} NGƯỜI CHƠI`;
+    }
+  },
+  onChat: (sender, text) => appendChatMessage(sender, text),
+});
+
+function applyQualityPreset(quality) {
+  graphicsQuality = quality;
+  localStorage.setItem('gba-quality', quality);
+  if (quality === 'low') {
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = false;
+    rainSystem.lines.visible = false;
+    camera.far = 260;
+  } else if (quality === 'medium') {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.1));
+    renderer.shadowMap.enabled = true;
+    rainSystem.lines.visible = true;
+    camera.far = 320;
+  } else {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    renderer.shadowMap.enabled = true;
+    rainSystem.lines.visible = true;
+    camera.far = 380;
+  }
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+applyQualityPreset(graphicsQuality);
+lobbyQualitySelect?.addEventListener('change', (e) => {
+  applyQualityPreset(e.target.value);
+});
 
 let missionDirector = null;
 
@@ -659,16 +755,16 @@ const reportMapProgress = (message) => {
         return da - db;
       });
 
-    // Snap AI cars onto real Portland roads AND replace old fake 7x7 grid waypoints with real road routes
+    // Snap AI cars onto distinct real Portland roads (>= 18m apart from spawn & each other)
     const localRoadsForAi = missionRoads.filter(
-      (r) => Math.hypot(r.worldX, r.worldZ - 20) <= 150
+      (r) => Math.hypot(r.worldX, r.worldZ - 20) > 18 && Math.hypot(r.worldX, r.worldZ - 20) <= 150
     );
     aiCars.forEach((ai, i) => {
       if (localRoadsForAi.length >= 4) {
         const step = Math.max(1, Math.floor(localRoadsForAi.length / 4));
         const routePts = [];
         for (let k = 0; k < 4; k++) {
-          const r = localRoadsForAi[(i * 2 + k * step) % localRoadsForAi.length];
+          const r = localRoadsForAi[(i * 3 + k * step) % localRoadsForAi.length];
           routePts.push(new THREE.Vector2(r.worldX, r.worldZ));
         }
         ai.waypoints = routePts;
@@ -805,7 +901,7 @@ const reportMapProgress = (message) => {
     }
     gameReady = true;
     startBtn.disabled = false;
-    startBtn.textContent = 'BẮT ĐẦU CHƠI';
+    startBtn.textContent = lobbyMode === 'online' ? 'VÀO PHÒNG ONLINE' : 'BẮT ĐẦU CHƠI';
     if (startStatus) startStatus.textContent = 'BẢN ĐỒ LIBERTY CITY ĐÃ SẴN SÀNG';
     if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // GTA III EDITION';
   } catch (err) {
@@ -1368,7 +1464,29 @@ function maintainPlayableSurface(dt) {
 }
 
 let hornPressed = false;
+onlineChatInput?.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.code === 'Enter') {
+    e.preventDefault();
+    onlineManager.sendChat(onlineChatInput.value);
+    onlineChatInput.value = '';
+    onlineChatInput.classList.add('hidden');
+    onlineChatInput.blur();
+  } else if (e.code === 'Escape') {
+    e.preventDefault();
+    onlineChatInput.value = '';
+    onlineChatInput.classList.add('hidden');
+    onlineChatInput.blur();
+  }
+});
+
 window.addEventListener('keydown', (e) => {
+  if (
+    e.target &&
+    (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')
+  ) {
+    return;
+  }
   soundEngine.unlock();
   if (e.code === 'Escape' && worldMapOpen) {
     e.preventDefault();
@@ -1378,6 +1496,19 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) {
     e.preventDefault();
     setWorldMapOpen(!worldMapOpen);
+    return;
+  }
+  if (e.code === 'KeyT' && !e.repeat && onlineManager.enabled && overlay.classList.contains('hidden')) {
+    e.preventDefault();
+    document.exitPointerLock?.();
+    if (onlineChatInput) {
+      onlineChatInput.value = '';
+      onlineChatInput.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        onlineChatInput.value = '';
+        onlineChatInput.focus();
+      });
+    }
     return;
   }
   if (e.code === 'KeyH') hornPressed = true;
@@ -1504,7 +1635,27 @@ async function requestLock() {
   if (!gameReady) return;
   soundEngine.unlock();
   startBtn.blur();
+  const isFromLobby = !overlay.classList.contains('hidden');
   overlay.classList.add('hidden');
+
+  if (isFromLobby) {
+    const nick = lobbyNicknameInput?.value?.trim() || 'Claude';
+    const room = lobbyRoomInput?.value?.trim().toUpperCase() || 'LIBERTY-1';
+    localStorage.setItem('gba-nickname', nick);
+    localStorage.setItem('gba-room', room);
+    if (lobbyQualitySelect) applyQualityPreset(lobbyQualitySelect.value);
+
+    if (lobbyMode === 'online') {
+      onlineManager.connect(nick, room);
+      onlineBadge?.classList.remove('hidden');
+      onlineChatPanel?.classList.remove('hidden');
+      appendChatMessage('Hệ thống', `Đã tham gia phòng ${room} với tên ${nick}`);
+    } else {
+      onlineManager.disconnect();
+      onlineBadge?.classList.add('hidden');
+      onlineChatPanel?.classList.add('hidden');
+    }
+  }
   try {
     const maybePromise = renderer.domElement.requestPointerLock?.();
     if (maybePromise && typeof maybePromise.catch === 'function') {
@@ -1700,7 +1851,8 @@ function animate() {
           (inst) =>
             inst.modelName.toLowerCase().includes('road') &&
             Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) > 32 &&
-            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) < 90
+            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) < 90 &&
+            cars.every((c) => Math.hypot(c.body.position.x - inst.worldX, c.body.position.z - inst.worldZ) > 10)
         );
         if (nearRoad) {
           const ry = gta3Loader.getSurfaceY(nearRoad.worldX, nearRoad.worldZ, focusP.y);
@@ -2018,7 +2170,28 @@ function animate() {
     : player.body.position;
   maintainCityPedestrians(dt, focusPos);
   gta3Loader.updateStreaming(focusPos.x, focusPos.z, reportMapProgress);
-  rainSystem.update(dt, focusPos.x, focusPos.z);
+  if (rainSystem.lines.visible) {
+    rainSystem.update(dt, focusPos.x, focusPos.z);
+  }
+  if (onlineManager.enabled) {
+    let yaw = player.characterYaw;
+    if (activeVehicle) {
+      const fwd = new CANNON.Vec3(0, 0, -1);
+      activeVehicle.body.quaternion.vmult(fwd, fwd);
+      yaw = Math.atan2(-fwd.x, -fwd.z);
+    }
+    onlineManager.update(dt, {
+      x: focusPos.x,
+      y: focusPos.y,
+      z: focusPos.z,
+      yaw,
+      speed: activeVehicle
+        ? activeVehicle.speed
+        : Math.hypot(player.body.velocity.x, player.body.velocity.z),
+      inCar: Boolean(activeVehicle),
+      carName: activeVehicle?.name || 'KURUMA',
+    });
+  }
   // Clear GPS Waypoint automatically upon arrival
   if (gpsWaypoint && Math.hypot(focusPos.x - gpsWaypoint.x, focusPos.z - gpsWaypoint.z) < 12) {
     gpsWaypoint = null;
@@ -2095,6 +2268,7 @@ function animate() {
             color: '#4da3ff',
             icon: 'T', // Taxi mission start
           },
+      ...onlineManager.getRemoteBlips(),
     ];
     if (nowSec >= nextMinimapRender) {
       minimap.render(focusPos.x, focusPos.z, player.cameraYaw, blips, gpsWaypoint);

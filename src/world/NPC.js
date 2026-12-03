@@ -1,21 +1,7 @@
 import * as THREE from 'three';
+import { buildHighPolyHumanoid } from './HumanModel.js';
 
 const SIDEWALK_Y = 0.16;
-
-// Shared geometries across all NPC instances (never disposed on individual NPC removal)
-const NPC_GEO = {
-  torso: new THREE.CylinderGeometry(0.21, 0.18, 0.56, 8),
-  neck: new THREE.CylinderGeometry(0.065, 0.075, 0.1, 6),
-  head: new THREE.SphereGeometry(0.145, 10, 8),
-  hair: new THREE.SphereGeometry(0.152, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  shades: new THREE.BoxGeometry(0.22, 0.045, 0.06),
-  hatBrim: new THREE.CylinderGeometry(0.21, 0.21, 0.025, 10),
-  hatCrown: new THREE.CylinderGeometry(0.13, 0.145, 0.1, 8),
-  leg: new THREE.CylinderGeometry(0.088, 0.07, 0.6, 6),
-  shoe: new THREE.BoxGeometry(0.13, 0.1, 0.21),
-  sleeve: new THREE.CylinderGeometry(0.072, 0.056, 0.42, 6),
-  hand: new THREE.SphereGeometry(0.052, 6, 6),
-};
 
 export class NPC {
   /**
@@ -79,98 +65,26 @@ export class NPC {
     const skinTones = ['#d6a684', '#c48f6b', '#8d5b3c', '#e0b799'];
     const skinHex = skinTones[Math.floor(Math.random() * skinTones.length)];
 
-    this.shirtMat = new THREE.MeshStandardMaterial({
-      color: style.shirt,
-      roughness: 0.72,
-      metalness: 0.1,
+    const human = buildHighPolyHumanoid({
+      jacketColor: style.shirt,
+      pantsColor: style.pants,
+      skinColor: skinHex,
+      hairColor: style.hair,
+      hat: style.hat,
+      shades: style.shades,
+      hasJacketDetails: style.hat === 'fedora' || style.hat === null,
+      castShadow: false,
     });
-    this.pantsMat = new THREE.MeshStandardMaterial({
-      color: style.pants,
-      roughness: 0.85,
-    });
-    this.skinMat = new THREE.MeshStandardMaterial({
-      color: skinHex,
-      roughness: 0.75,
-    });
-    const hairMat = new THREE.MeshStandardMaterial({
-      color: style.hair,
-      roughness: 0.85,
-    });
-    const shoeMat = new THREE.MeshStandardMaterial({
-      color: '#15171a',
-      roughness: 0.7,
-    });
-    const shirtMat = this.shirtMat;
-    const pantsMat = this.pantsMat;
-    const skinMat = this.skinMat;
-
-    // Tapered sculpted torso
-    const torso = new THREE.Mesh(NPC_GEO.torso, shirtMat);
-    torso.scale.set(1.15, 1, 0.68);
-    torso.position.y = 0.99;
-    torso.castShadow = true;
-    this.mesh.add(torso);
-
-    // Neck + Rounded Head
-    const neck = new THREE.Mesh(NPC_GEO.neck, skinMat);
-    neck.position.y = 1.3;
-    this.mesh.add(neck);
-
-    const head = new THREE.Mesh(NPC_GEO.head, skinMat);
-    head.scale.set(0.95, 1.1, 1);
-    head.position.y = 1.46;
-    this.mesh.add(head);
-
-    const hair = new THREE.Mesh(NPC_GEO.hair, hairMat);
-    hair.position.set(0, 1.48, -0.01);
-    this.mesh.add(hair);
-
-    if (style.shades) {
-      const shades = new THREE.Mesh(NPC_GEO.shades, shoeMat);
-      shades.position.set(0, 1.47, 0.12);
-      this.mesh.add(shades);
+    this.shirtMat = human.shirtMat;
+    this.pantsMat = human.pantsMat;
+    this.skinMat = human.skinMat;
+    this.leftLeg = human.leftLegPivot;
+    this.rightLeg = human.rightLegPivot;
+    this.leftArm = human.leftArmPivot;
+    this.rightArm = human.rightArmPivot;
+    for (const child of [...human.root.children]) {
+      this.mesh.add(child);
     }
-    if (style.hat === 'fedora' || style.hat === 'cop') {
-      const hatMat = new THREE.MeshStandardMaterial({
-        color: style.hat === 'cop' ? '#182436' : '#1b1d22',
-        roughness: 0.75,
-      });
-      const brim = new THREE.Mesh(NPC_GEO.hatBrim, hatMat);
-      brim.position.set(0, 1.56, 0.02);
-      const crown = new THREE.Mesh(NPC_GEO.hatCrown, hatMat);
-      crown.position.set(0, 1.61, 0);
-      this.mesh.add(brim, crown);
-    }
-
-    // Articulated Legs
-    const buildLeg = (side) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.11, 0.7, 0);
-      const leg = new THREE.Mesh(NPC_GEO.leg, pantsMat);
-      leg.position.y = -0.3;
-      const shoe = new THREE.Mesh(NPC_GEO.shoe, shoeMat);
-      shoe.position.set(0, -0.63, 0.03);
-      pivot.add(leg, shoe);
-      return pivot;
-    };
-    this.leftLeg = buildLeg(-1);
-    this.rightLeg = buildLeg(1);
-    this.mesh.add(this.leftLeg, this.rightLeg);
-
-    // Articulated Arms
-    const buildArm = (side) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.28, 1.22, 0);
-      const sleeve = new THREE.Mesh(NPC_GEO.sleeve, shirtMat);
-      sleeve.position.y = -0.21;
-      const hand = new THREE.Mesh(NPC_GEO.hand, skinMat);
-      hand.position.y = -0.44;
-      pivot.add(sleeve, hand);
-      return pivot;
-    };
-    this.leftArm = buildArm(-1);
-    this.rightArm = buildArm(1);
-    this.mesh.add(this.leftArm, this.rightArm);
 
     // Tag all child meshes for raycast hit detection (keep shared geometries intact on remove)
     this.placeholderGeometries = new Set();

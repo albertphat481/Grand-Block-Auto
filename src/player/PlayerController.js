@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { buildHighPolyHumanoid } from '../world/HumanModel.js';
 
 const WALK_SPEED = 6.2;
 const SPRINT_SPEED = 11.2;
@@ -80,157 +81,6 @@ export class PlayerController {
   initMesh() {
     this.mesh = new THREE.Group();
 
-    const jacketMat = new THREE.MeshStandardMaterial({
-      color: '#1b1f26', // Sleek black leather jacket (Claude Speed)
-      roughness: 0.42,
-      metalness: 0.18,
-    });
-    const teeMat = new THREE.MeshStandardMaterial({
-      color: '#2c313a',
-      roughness: 0.85,
-    });
-    const pantsMat = new THREE.MeshStandardMaterial({
-      color: '#43513e', // Classic olive cargo pants
-      roughness: 0.88,
-    });
-    const beltMat = new THREE.MeshStandardMaterial({
-      color: '#141518',
-      roughness: 0.5,
-      metalness: 0.3,
-    });
-    const buckleMat = new THREE.MeshStandardMaterial({
-      color: '#b8c0c8',
-      roughness: 0.3,
-      metalness: 0.85,
-    });
-    const skinMat = new THREE.MeshStandardMaterial({
-      color: '#d4a380',
-      roughness: 0.72,
-    });
-    const hairMat = new THREE.MeshStandardMaterial({
-      color: '#1c1613',
-      roughness: 0.82,
-    });
-    const shoeMat = new THREE.MeshStandardMaterial({
-      color: '#16181c',
-      roughness: 0.65,
-      metalness: 0.15,
-    });
-
-    // Feet at local y = 0 relative to visualRoot; visualRoot sits at -0.90 from body center
-    this.visualRoot = new THREE.Group();
-    this.visualRoot.position.y = -0.9;
-    this.mesh.add(this.visualRoot);
-
-    // Sculpted Torso (tapered leather jacket + open front tee + popped collar + belt)
-    const torsoGroup = new THREE.Group();
-    const chest = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.2, 0.58, 12),
-      jacketMat
-    );
-    chest.scale.set(1.18, 1, 0.68);
-    chest.position.y = 1.06;
-    chest.castShadow = true;
-    torsoGroup.add(chest);
-
-    const innerTee = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.1, 0.52, 8),
-      teeMat
-    );
-    innerTee.scale.set(1.0, 1, 0.75);
-    innerTee.position.set(0, 1.07, 0.11);
-    torsoGroup.add(innerTee);
-
-    const collar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.18, 0.11, 12, 1, true, Math.PI * 0.15, Math.PI * 1.7),
-      jacketMat
-    );
-    collar.position.set(0, 1.36, -0.01);
-    torsoGroup.add(collar);
-
-    const belt = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.205, 0.205, 0.07, 12),
-      beltMat
-    );
-    belt.scale.set(1.18, 1, 0.7);
-    belt.position.y = 0.77;
-    torsoGroup.add(belt);
-
-    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.04), buckleMat);
-    buckle.position.set(0, 0.77, 0.145);
-    torsoGroup.add(buckle);
-    this.visualRoot.add(torsoGroup);
-
-    // Neck & Sculpted Head
-    const neck = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.075, 0.085, 0.12, 10),
-      skinMat
-    );
-    neck.position.y = 1.38;
-    this.visualRoot.add(neck);
-
-    const headGroup = new THREE.Group();
-    headGroup.position.y = 1.54;
-    const cranium = new THREE.Mesh(
-      new THREE.SphereGeometry(0.155, 16, 14),
-      skinMat
-    );
-    cranium.scale.set(0.95, 1.12, 1.0);
-    cranium.castShadow = true;
-    headGroup.add(cranium);
-
-    const hairTop = new THREE.Mesh(
-      new THREE.SphereGeometry(0.162, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
-      hairMat
-    );
-    hairTop.scale.set(0.97, 1.1, 1.04);
-    hairTop.position.set(0, 0.02, -0.01);
-    hairTop.castShadow = true;
-    headGroup.add(hairTop);
-
-    const bangs = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.06, 0.1),
-      hairMat
-    );
-    bangs.position.set(0, 0.11, 0.11);
-    bangs.rotation.x = 0.18;
-    headGroup.add(bangs);
-    this.visualRoot.add(headGroup);
-
-    // Articulated Arms (shoulder cap + tapered sleeve + rounded hand)
-    const buildArm = (side) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.31, 1.3, 0);
-
-      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), jacketMat);
-      shoulder.castShadow = true;
-      pivot.add(shoulder);
-
-      const sleeve = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.082, 0.064, 0.44, 10),
-        jacketMat
-      );
-      sleeve.position.y = -0.22;
-      sleeve.castShadow = true;
-      pivot.add(sleeve);
-
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 10), skinMat);
-      hand.scale.set(0.85, 1.15, 0.85);
-      hand.position.y = -0.47;
-      hand.castShadow = true;
-      pivot.add(hand);
-
-      return pivot;
-    };
-
-    this.leftArmPivot = buildArm(-1);
-    this.visualRoot.add(this.leftArmPivot);
-
-    this.rightArmPivot = buildArm(1);
-
-    // Detailed Low-Poly Pistol attached to right hand (visible when weapon === 'pistol')
-    this.pistolGroup = new THREE.Group();
-    this.pistolGroup.position.set(0, -0.46, 0.12);
     const gunMat = new THREE.MeshStandardMaterial({
       color: '#1b1e24',
       roughness: 0.32,
@@ -241,6 +91,29 @@ export class PlayerController {
       roughness: 0.25,
       metalness: 0.85,
     });
+
+    // Feet at local y = 0 relative to visualRoot; visualRoot sits at -0.90 from body center
+    const human = buildHighPolyHumanoid({
+      jacketColor: '#1b1f26',
+      teeColor: '#2c313a',
+      pantsColor: '#43513e',
+      skinColor: '#d4a380',
+      hairColor: '#1c1613',
+      shoeColor: '#16181c',
+      hasJacketDetails: true,
+      castShadow: true,
+    });
+    this.visualRoot = human.root;
+    this.visualRoot.position.y = -0.9;
+    this.leftArmPivot = human.leftArmPivot;
+    this.rightArmPivot = human.rightArmPivot;
+    this.leftLegPivot = human.leftLegPivot;
+    this.rightLegPivot = human.rightLegPivot;
+    this.mesh.add(this.visualRoot);
+
+    // Detailed Pistol attached to right hand (visible when weapon === 'pistol')
+    this.pistolGroup = new THREE.Group();
+    this.pistolGroup.position.set(0, -0.46, 0.12);
     const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.075, 0.27), slideMat);
     barrel.position.set(0, 0.04, 0.1);
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.15, 0.085), gunMat);
@@ -294,42 +167,17 @@ export class PlayerController {
     this.shotgunGroup.visible = false;
     this.rightArmPivot.add(this.shotgunGroup);
 
-    this.visualRoot.add(this.rightArmPivot);
-
-    // Articulated Legs (tapered cargo pants + pockets + chunky boots)
-    const buildLeg = (side) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.125, 0.74, 0);
-
-      const thigh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.102, 0.082, 0.62, 10),
-        pantsMat
-      );
-      thigh.position.y = -0.31;
-      thigh.castShadow = true;
-      pivot.add(thigh);
-
-      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.12), pantsMat);
-      pocket.position.set(side * 0.085, -0.22, 0.01);
-      pivot.add(pocket);
-
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.13, 0.25), shoeMat);
-      boot.position.set(0, -0.67, 0.04);
-      boot.castShadow = true;
-      pivot.add(boot);
-
-      return pivot;
-    };
-
-    this.leftLegPivot = buildLeg(-1);
-    this.rightLegPivot = buildLeg(1);
-    this.visualRoot.add(this.leftLegPivot, this.rightLegPivot);
-
     this.scene.add(this.mesh);
   }
 
   initInput() {
     window.addEventListener('keydown', (e) => {
+      if (
+        e.target &&
+        (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')
+      ) {
+        return;
+      }
       switch (e.code) {
         case 'KeyW':
         case 'ArrowUp':

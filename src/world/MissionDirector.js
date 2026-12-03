@@ -185,10 +185,11 @@ export class MissionDirector {
   }
 
   update(dt, playerPosition, activeVehicle, money) {
-    for (const marker of [...this.givers, ...this.markers, ...this.targets]) {
-      const pulse = 1 + Math.sin(performance.now() * 0.004) * 0.035;
-      marker.scale.set(pulse, 1, pulse);
-    }
+    this.lastMoney = money;
+    const pulse = 1 + Math.sin(performance.now() * 0.004) * 0.035;
+    for (let i = 0; i < this.givers.length; i++) this.givers[i].scale.set(pulse, 1, pulse);
+    for (let i = 0; i < this.markers.length; i++) this.markers[i].scale.set(pulse, 1, pulse);
+    for (let i = 0; i < this.targets.length; i++) this.targets[i].scale.set(pulse, 1, pulse);
     const focus = activeVehicle ? activeVehicle.body.position : playerPosition;
     if (this.updateCutscene(dt, focus)) return;
 
@@ -302,6 +303,7 @@ export class MissionDirector {
     for (const target of this.targets) this.scene.remove(target);
     this.targets = [];
     this.onMoney?.(mission.reward ?? 0);
+    this.save((this.lastMoney ?? 0) + (mission.reward ?? 0));
     this.makeCutscene('MISSION PASSED', [
       { speaker: mission.giverName, text: mission.completeLine, duration: 4.2 },
       { speaker: 'Thưởng', text: `+$${mission.reward ?? 0}`, duration: 3.2 },

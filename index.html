@@ -20,6 +20,21 @@
       <div id="hud-top-left">
         <div class="brand-title">GRAND BLOCK AUTO</div>
         <div class="brand-sub">LIBERTY CITY // GTA III EDITION</div>
+        <div id="online-badge" class="hidden">
+          <span class="online-dot"></span>
+          <span id="online-status-text">ONLINE • 1 NGƯỜI CHƠI</span>
+        </div>
+      </div>
+
+      <div id="online-chat-panel" class="hidden">
+        <div id="online-chat-log"></div>
+        <input
+          id="online-chat-input"
+          class="hidden"
+          type="text"
+          maxlength="100"
+          placeholder="Nhấn Enter để gửi tin nhắn (Esc hủy)..."
+        />
       </div>
 
       <div id="radio-hud" class="hidden">HEAD RADIO - LO-FI BEAT</div>
@@ -102,6 +117,7 @@
           <div><b>E</b> Nhiệm vụ / Safehouse / Ammu-Nation</div>
           <div><b>H</b> Còi xe &nbsp;|&nbsp; <b>R</b> Đổi Radio &nbsp;|&nbsp; <b>V</b> Đổi Camera</div>
           <div><b>M</b> Mở / đóng bản đồ thành phố</div>
+          <div><b>T</b> Chat Online (trong chế độ Online)</div>
           <div><b>1–4 / Cuộn</b> Nắm đấm • Lục • Uzi • Shotgun</div>
           <div><b>Chuột P / T</b> Ngắm / Đấm &amp; Bắn</div>
         </div>
@@ -206,18 +222,58 @@
       </section>
     </div>
 
-    <!-- Title Screen Overlay -->
+    <!-- Lobby Menu Overlay -->
     <div id="overlay">
-      <div class="overlay-card">
+      <div class="overlay-card lobby-card">
+        <div class="lobby-badge">LIBERTY CITY // HIGH-POLY EDITION</div>
         <h1>GRAND BLOCK AUTO</h1>
         <p class="subtitle" id="start-status">ĐANG TẢI LIBERTY CITY...</p>
+
+        <div class="lobby-tabs" role="tablist" aria-label="Chế độ chơi">
+          <button id="mode-solo-btn" class="lobby-tab active" type="button" role="tab" aria-selected="true">
+            CHƠI ĐƠN (SOLO)
+          </button>
+          <button id="mode-online-btn" class="lobby-tab" type="button" role="tab" aria-selected="false">
+            CHƠI ONLINE (PHÒNG)
+          </button>
+        </div>
+
+        <div class="lobby-form">
+          <label class="lobby-field">
+            <span>TÊN NHÂN VẬT</span>
+            <input id="lobby-nickname" type="text" maxlength="16" value="Claude" placeholder="Nhập tên..." />
+          </label>
+          <label class="lobby-field">
+            <span>CHẤT LƯỢNG ĐỒ HỌA</span>
+            <select id="lobby-quality">
+              <option value="high" selected>Cao (Đẹp + Bóng đổ)</option>
+              <option value="medium">Trung bình (60 FPS Ổn định)</option>
+              <option value="low">Siêu mượt (Tối đa FPS)</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="lobby-online-panel" class="lobby-online-panel hidden">
+          <label class="lobby-field">
+            <span>MÃ PHÒNG ONLINE</span>
+            <div class="lobby-room-row">
+              <input id="lobby-room" type="text" maxlength="20" value="LIBERTY-1" placeholder="VD: LIBERTY-1" />
+              <button id="lobby-random-room" type="button" title="Tạo mã phòng ngẫu nhiên">TẠO MÃ</button>
+            </div>
+          </label>
+          <div class="lobby-online-hint">
+            Đồng bộ vị trí nhân vật, xe hơi, Radar &amp; Chat thời gian thực giữa nhiều người chơi cùng mã phòng!
+          </div>
+        </div>
+
         <button id="start-btn" disabled>ĐANG TẢI BẢN ĐỒ...</button>
+
         <div class="overlay-keys">
           <div><b>W A S D</b> : Di chuyển / Lái xe</div>
           <div><b>Shift / Space</b> : Chạy • Turbo xe / Nhảy &amp; Drift</div>
           <div><b>F / N / V</b> : Lên xe / Gỡ kẹt xe / Đổi Camera</div>
           <div><b>E / H / R / M</b> : Nhiệm vụ • Ammu-Nation / Còi / Radio / Map</div>
-          <div><b>1–4 / Cuộn + Chuột</b> : Nắm đấm • Lục • Uzi • Shotgun</div>
+          <div><b>1–4 / Cuộn + T</b> : Vũ khí &amp; Chat Online</div>
         </div>
       </div>
     </div>

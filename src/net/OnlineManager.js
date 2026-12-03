@@ -1,0 +1,419 @@
+import * as THREE from 'three';
+import { buildHighPolyHumanoid } from '../world/HumanModel.js';
+import { buildHighPolyCarMesh } from '../vehicles/CarModels.js';
+
+const MQTT_WSS_URL = 'wss://broker.emqx.io:8084/mqtt';
+const STALE_PLAYER_MS = 12000;
+
+function encodeMqttString(str) {
+  const utf8 = new TextEncoder().encode(str);
+  const out = new Uint8Array(2 + utf8.length);
+  out[0] = (utf8.length >> 8) & 0xff;
+  out[1] = utf8.length & 0xff;
+  out.set(utf8, 2);
+  return out;
+}
+
+function encodeRemainingLength(len) {
+  const bytes = [];
+  let x = len;
+  do {
+    let digit = x % 128;
+    x = Math.floor(x / 128);
+    if (x > 0) digit |= 0x80;
+    bytes.push(digit);
+  } while (x > 0);
+  return new Uint8Array(bytes);
+}
+
+function concatBytes(...arrays) {
+  const total = arrays.reduce((s, a) => s + a.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const a of arrays) {
+    out.set(a, offset);
+    offset += a.length;
+  }
+  return out;
+}
+
+function buildMqttConnectPacket(clientId) {
+  const proto = encodeMqttString('MQTT');
+  const flags = new Uint8Array([4, 0x02, 0, 30]); // v3.1.1, CleanSession, KeepAlive 30s
+  const idBytes = encodeMqttString(clientId);
+  const payload = concatBytes(proto, flags, idBytes);
+  return concatBytes(new Uint8Array([0x10]), encodeRemainingLength(payload.length), payload);
+}
+
+function buildMqttSubscribePacket(packetId, topic) {
+  const pid = new Uint8Array([(packetId >> 8) & 0xff, packetId & 0xff]);
+  const tBytes = encodeMqttString(topic);
+  const qos = new Uint8Array([0]);
+  const payload = concatBytes(pid, tBytes, qos);
+  return concatBytes(new Uint8Array([0x82]), encodeRemainingLength(payload.length), payload);
+}
+
+function buildMqttPublishPacket(topic, message) {
+  const tBytes = encodeMqttString(topic);
+  const mBytes = new TextEncoder().encode(message);
+  const payload = concatBytes(tBytes, mBytes);
+  return concatBytes(new Uint8Array([0x30]), encodeRemainingLength(payload.length), payload);
+}
+
+function createNameplateSprite(name, color = '#4ce0b3') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 56;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(10, 14, 20, 0.82)';
+  ctx.fillRect(8, 8, 240, 40);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(8, 8, 240, 40);
+  ctx.fillStyle = '#f2f6fa';
+  ctx.font = 'bold 22px "Roboto Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name.slice(0, 14), 128, 29);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })
+  );
+  sprite.scale.set(1.85, 0.42, 1);
+  sprite.position.y = 2.05;
+  return sprite;
+}
+
+export class OnlineManager {
+  /**
+   * @param {THREE.Scene} scene
+   * @param {{ onStatus?: (text: string, count: number) => void, onChat?: (sender: string, text: string) => void }} callbacks
+   */
+  constructor(scene, callbacks = {}) {
+    this.scene = scene;
+    this.onStatus = callbacks.onStatus || null;
+    this.onChat = callbacks.onChat || null;
+
+    this.enabled = false;
+    this.playerId = `p_${Math.random().toString(36).slice(2, 9)}`;
+    this.nickname = 'Claude';
+    this.roomId = 'LIBERTY-1';
+
+    this.bc = null;
+    this.ws = null;
+    this.wsReady = false;
+    this.pingTimer = null;
+    this.sendAccum = 0;
+    this.remotes = new Map();
+  }
+
+  connect(nickname, roomId) {
+    this.disconnect();
+    this.enabled = true;
+    this.nickname = (nickname || 'Claude').trim().slice(0, 16) || 'Claude';
+    this.roomId = (roomId || 'LIBERTY-1').trim().toUpperCase().slice(0, 20) || 'LIBERTY-1';
+
+    // 1. Instant local multi-tab sync via BroadcastChannel
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        this.bc = new BroadcastChannel(`gba_online_${this.roomId}`);
+        this.bc.onmessage = (ev) => this._handleMessage(ev.data);
+      } catch {
+        this.bc = null;
+      }
+    }
+
+    // 2. Cross-device WebSocket MQTT relay (graceful fallback if blocked/offline)
+    this._connectWss();
+    this._emitStatus('ONLINE • ĐÃ VÀO PHÒNG');
+  }
+
+  _connectWss() {
+    if (typeof WebSocket === 'undefined') return;
+    try {
+      const ws = new WebSocket(MQTT_WSS_URL, 'mqtt');
+      ws.binaryType = 'arraybuffer';
+      this.ws = ws;
+
+      ws.onopen = () => {
+        if (this.ws !== ws || !this.enabled) return;
+        ws.send(buildMqttConnectPacket(`gba_${this.playerId}`));
+      };
+
+      ws.onmessage = (ev) => {
+        if (this.ws !== ws || !this.enabled) return;
+        const buf = new Uint8Array(ev.data);
+        let idx = 0;
+        while (idx < buf.length) {
+          const packetType = buf[idx] >> 4;
+          idx++;
+          let mult = 1;
+          let remLen = 0;
+          let b = 0;
+          do {
+            if (idx >= buf.length) return;
+            b = buf[idx++];
+            remLen += (b & 0x7f) * mult;
+            mult *= 128;
+          } while ((b & 0x80) !== 0);
+
+          const bodyEnd = Math.min(buf.length, idx + remLen);
+          if (packetType === 2) {
+            // CONNACK -> subscribe to room topic
+            this.wsReady = true;
+            ws.send(buildMqttSubscribePacket(1, `grandblockauto/${this.roomId}/state`));
+            this._emitStatus('ONLINE • KẾT NỐI TOÀN CẦU');
+            this.pingTimer = setInterval(() => {
+              if (this.wsReady && ws.readyState === WebSocket.OPEN) {
+                ws.send(new Uint8Array([0xc0, 0x00]));
+              }
+            }, 22000);
+          } else if (packetType === 3 && idx + 2 <= bodyEnd) {
+            // PUBLISH
+            const topicLen = (buf[idx] << 8) | buf[idx + 1];
+            const payloadStart = idx + 2 + topicLen;
+            if (payloadStart <= bodyEnd) {
+              const jsonText = new TextDecoder().decode(buf.subarray(payloadStart, bodyEnd));
+              try {
+                this._handleMessage(JSON.parse(jsonText));
+              } catch {
+                // Ignore malformed packet
+              }
+            }
+          }
+          idx = bodyEnd;
+        }
+      };
+
+      ws.onerror = () => {
+        this.wsReady = false;
+      };
+      ws.onclose = () => {
+        this.wsReady = false;
+        if (this.pingTimer) {
+          clearInterval(this.pingTimer);
+          this.pingTimer = null;
+        }
+      };
+    } catch {
+      this.wsReady = false;
+    }
+  }
+
+  disconnect() {
+    this.enabled = false;
+    this.wsReady = false;
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
+    if (this.bc) {
+      this.bc.close();
+      this.bc = null;
+    }
+    if (this.ws) {
+      try {
+        this.ws.close();
+      } catch {
+        // ignore
+      }
+      this.ws = null;
+    }
+    for (const remote of this.remotes.values()) {
+      this.scene.remove(remote.root);
+    }
+    this.remotes.clear();
+  }
+
+  _broadcast(payload) {
+    if (!this.enabled) return;
+    if (this.bc) {
+      try {
+        this.bc.postMessage(payload);
+      } catch {
+        // ignore
+      }
+    }
+    if (this.wsReady && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(
+          buildMqttPublishPacket(`grandblockauto/${this.roomId}/state`, JSON.stringify(payload))
+        );
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  sendChat(text) {
+    if (!this.enabled || !text) return;
+    const clean = text.trim().slice(0, 100);
+    if (!clean) return;
+    this.onChat?.(this.nickname, clean);
+    this._broadcast({
+      type: 'chat',
+      id: this.playerId,
+      name: this.nickname,
+      text: clean,
+    });
+  }
+
+  _handleMessage(msg) {
+    if (!msg || msg.id === this.playerId) return;
+    if (msg.type === 'chat') {
+      this.onChat?.(msg.name || 'Player', msg.text || '');
+      return;
+    }
+    if (msg.type !== 'state') return;
+
+    let remote = this.remotes.get(msg.id);
+    if (!remote) {
+      remote = this._createRemoteAvatar(msg.id, msg.name || 'Player');
+      this.remotes.set(msg.id, remote);
+      this._emitStatus(this.wsReady ? 'ONLINE • KẾT NỐI TOÀN CẦU' : 'ONLINE • PHÒNG');
+    }
+
+    remote.lastSeen = performance.now();
+    remote.targetPos.set(msg.x || 0, msg.y || 0, msg.z || 0);
+    remote.targetYaw = msg.yaw || 0;
+    remote.speed = msg.speed || 0;
+    remote.inCar = Boolean(msg.inCar);
+    remote.carName = msg.carName || 'KURUMA';
+    remote.carColor = msg.carColor || '#26466b';
+
+    remote.pedRoot.visible = !remote.inCar;
+    remote.carGroup.visible = remote.inCar;
+    remote.nameplate.position.y = remote.inCar ? 1.55 : 2.05;
+  }
+
+  _createRemoteAvatar(id, name) {
+    const root = new THREE.Group();
+
+    const jacketPalette = ['#26466b', '#7a2c2c', '#2d6b45', '#5e366e', '#8a4b1f'];
+    const jacketColor = jacketPalette[Math.abs(id.charCodeAt(2) || 0) % jacketPalette.length];
+
+    const human = buildHighPolyHumanoid({
+      jacketColor,
+      pantsColor: '#252a32',
+      skinColor: '#d4a380',
+      hairColor: '#1b1613',
+      hasJacketDetails: true,
+      castShadow: false,
+    });
+    const pedRoot = human.root;
+    pedRoot.position.y = -0.9;
+    root.add(pedRoot);
+
+    // Lightweight high-poly remote vehicle representation
+    const fakeCar = {
+      name: 'KURUMA',
+      scene: { add: () => {} },
+      mesh: null,
+      proceduralGroup: null,
+    };
+    buildHighPolyCarMesh(fakeCar, '#26466b');
+    const carGroup = fakeCar.mesh;
+    carGroup.visible = false;
+    root.add(carGroup);
+
+    const nameplate = createNameplateSprite(name);
+    root.add(nameplate);
+
+    this.scene.add(root);
+    return {
+      id,
+      name,
+      root,
+      pedRoot,
+      human,
+      carGroup,
+      nameplate,
+      targetPos: new THREE.Vector3(),
+      targetYaw: 0,
+      speed: 0,
+      inCar: false,
+      walkCycle: 0,
+      lastSeen: performance.now(),
+    };
+  }
+
+  _emitStatus(label) {
+    this.onStatus?.(label, 1 + this.remotes.size);
+  }
+
+  update(dt, localState) {
+    if (!this.enabled) return;
+
+    this.sendAccum += dt;
+    if (this.sendAccum >= 0.08) {
+      this.sendAccum = 0;
+      this._broadcast({
+        type: 'state',
+        id: this.playerId,
+        name: this.nickname,
+        x: Math.round(localState.x * 100) / 100,
+        y: Math.round(localState.y * 100) / 100,
+        z: Math.round(localState.z * 100) / 100,
+        yaw: Math.round(localState.yaw * 1000) / 1000,
+        speed: Math.round(localState.speed * 10) / 10,
+        inCar: localState.inCar,
+        carName: localState.carName,
+      });
+    }
+
+    const now = performance.now();
+    const blend = 1 - Math.exp(-12 * dt);
+    let removedAny = false;
+
+    for (const [id, remote] of this.remotes.entries()) {
+      if (now - remote.lastSeen > STALE_PLAYER_MS) {
+        this.scene.remove(remote.root);
+        this.remotes.delete(id);
+        removedAny = true;
+        continue;
+      }
+
+      remote.root.position.lerp(remote.targetPos, blend);
+      let diff = remote.targetYaw - remote.root.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      remote.root.rotation.y += diff * blend;
+
+      if (!remote.inCar) {
+        if (remote.speed > 0.4) {
+          remote.walkCycle += dt * remote.speed * 1.55;
+          const swing = Math.sin(remote.walkCycle) * 0.6;
+          remote.human.leftLegPivot.rotation.x = swing;
+          remote.human.rightLegPivot.rotation.x = -swing;
+          remote.human.leftArmPivot.rotation.x = -swing * 0.75;
+          remote.human.rightArmPivot.rotation.x = swing * 0.75;
+        } else {
+          remote.human.leftLegPivot.rotation.x *= 0.85;
+          remote.human.rightLegPivot.rotation.x *= 0.85;
+          remote.human.leftArmPivot.rotation.x *= 0.85;
+          remote.human.rightArmPivot.rotation.x *= 0.85;
+        }
+      }
+    }
+
+    if (removedAny) {
+      this._emitStatus(this.wsReady ? 'ONLINE • KẾT NỐI TOÀN CẦU' : 'ONLINE • PHÒNG');
+    }
+  }
+
+  getRemoteBlips() {
+    if (!this.enabled || this.remotes.size === 0) return [];
+    const blips = [];
+    for (const remote of this.remotes.values()) {
+      blips.push({
+        x: remote.root.position.x,
+        z: remote.root.position.z,
+        color: '#34e89e',
+        icon: '●',
+      });
+    }
+    return blips;
+  }
+}

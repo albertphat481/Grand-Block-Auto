@@ -634,13 +634,185 @@ body {
 }
 
 .overlay-card {
-  background: rgba(20, 24, 32, 0.88);
+  background: rgba(16, 21, 29, 0.94);
   border: 2px solid #d99b26;
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.85);
-  padding: 34px 40px;
+  border-radius: 6px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.9);
+  padding: 26px 32px;
   text-align: center;
-  max-width: 460px;
-  width: 90%;
+  max-width: 520px;
+  width: 92%;
+}
+
+.lobby-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  margin-bottom: 6px;
+  border: 1px solid rgba(240, 185, 73, 0.55);
+  border-radius: 3px;
+  background: rgba(240, 185, 73, 0.12);
+  color: #f0b949;
+  font: 700 10px 'Roboto Mono', monospace;
+  letter-spacing: 1.4px;
+}
+
+.lobby-tabs {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.lobby-tab {
+  padding: 10px 12px;
+  border: 1px solid rgba(130, 155, 180, 0.35);
+  border-radius: 4px;
+  background: rgba(10, 14, 20, 0.85);
+  color: #9fb0c2;
+  font: 700 12px 'Roboto Mono', monospace;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.lobby-tab.active {
+  border-color: #f0b949;
+  background: rgba(240, 185, 73, 0.18);
+  color: #fff;
+}
+
+.lobby-form {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  text-align: left;
+}
+
+.lobby-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lobby-field span {
+  font: 700 10px 'Roboto Mono', monospace;
+  letter-spacing: 0.9px;
+  color: #93a7ba;
+}
+
+.lobby-field input,
+.lobby-field select {
+  padding: 8px 10px;
+  border: 1px solid rgba(130, 155, 180, 0.35);
+  border-radius: 4px;
+  background: #0b1017;
+  color: #f2f5f8;
+  font: 700 12px 'Roboto Mono', monospace;
+  outline: none;
+}
+
+.lobby-field input:focus,
+.lobby-field select:focus {
+  border-color: #f0b949;
+}
+
+.lobby-online-panel {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid rgba(52, 232, 158, 0.4);
+  border-radius: 4px;
+  background: rgba(16, 44, 38, 0.35);
+  text-align: left;
+}
+
+.lobby-room-row {
+  display: flex;
+  gap: 8px;
+}
+
+.lobby-room-row input {
+  flex: 1;
+}
+
+#lobby-random-room {
+  padding: 0 12px;
+  border: 1px solid #34e89e;
+  border-radius: 4px;
+  background: rgba(52, 232, 158, 0.18);
+  color: #34e89e;
+  font: 700 11px 'Roboto Mono', monospace;
+  cursor: pointer;
+}
+
+.lobby-online-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #9bd6c0;
+}
+
+#online-badge {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border: 1px solid rgba(52, 232, 158, 0.55);
+  border-radius: 4px;
+  background: rgba(8, 16, 18, 0.82);
+  color: #6ff7c0;
+  font: 700 11px 'Roboto Mono', monospace;
+}
+
+.online-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34e89e;
+  box-shadow: 0 0 8px #34e89e;
+}
+
+#online-chat-panel {
+  position: absolute;
+  left: 24px;
+  bottom: 204px;
+  width: 310px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+#online-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 130px;
+  overflow: hidden;
+  font: 600 11px/1.35 'Roboto Mono', monospace;
+  text-shadow: 1px 1px 0 #000;
+}
+
+.chat-msg {
+  padding: 3px 7px;
+  border-radius: 3px;
+  background: rgba(8, 12, 18, 0.62);
+  color: #e6eef5;
+}
+
+.chat-msg b {
+  color: #34e89e;
+}
+
+#online-chat-input {
+  pointer-events: auto;
+  padding: 7px 10px;
+  border: 1px solid #34e89e;
+  border-radius: 4px;
+  background: rgba(8, 12, 18, 0.92);
+  color: #fff;
+  font: 600 12px 'Roboto Mono', monospace;
+  outline: none;
 }
 
 .overlay-card h1 {
