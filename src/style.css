@@ -262,8 +262,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px;
-  background: rgba(5, 8, 12, 0.88);
+  padding: 16px;
+  background: rgba(4, 10, 16, 0.88);
+  backdrop-filter: blur(6px);
   pointer-events: auto;
 }
 
@@ -271,38 +272,111 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  width: min(94vw, 820px);
+  gap: 10px;
+  width: min(94vw, 840px);
   max-height: 96vh;
-  padding: 18px;
+  padding: 16px 18px;
   border: 2px solid #d99b26;
-  background: rgba(20, 24, 32, 0.98);
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.85);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(16, 24, 34, 0.98), rgba(10, 15, 22, 0.98));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88);
 }
 
 .world-map-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   width: 100%;
+}
+
+.world-map-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .world-map-header h2 {
   font: 24px 'Anton', sans-serif;
   letter-spacing: 2px;
-  color: #e5a93c;
+  color: #f0b949;
+  line-height: 1.05;
 }
 
-#map-close {
-  width: 38px;
-  height: 38px;
-  border: 1px solid #7a828c;
-  background: #11141a;
-  color: #f2f4f7;
-  font: 28px/1 'Roboto Mono', monospace;
+#map-gps-status {
+  font: 700 11px 'Roboto Mono', monospace;
+  letter-spacing: 0.8px;
+  color: #8cc2e0;
+}
+
+.world-map-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-ctrl-btn {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid rgba(130, 165, 195, 0.45);
+  border-radius: 4px;
+  background: rgba(12, 20, 30, 0.92);
+  color: #e6eef5;
+  font: 700 14px 'Roboto Mono', monospace;
   cursor: pointer;
   pointer-events: auto;
 }
+
+.map-ctrl-btn:hover {
+  border-color: #f0b949;
+  color: #f0b949;
+}
+
+#map-clear-gps {
+  border-color: rgba(232, 92, 255, 0.7);
+  color: #e85cff;
+  font-size: 11px;
+}
+
+#map-close {
+  width: 36px;
+  height: 34px;
+  border: 1px solid #7a828c;
+  border-radius: 4px;
+  background: #141a22;
+  color: #f2f4f7;
+  font: 24px/1 'Roboto Mono', monospace;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#world-map-canvas {
+  cursor: crosshair;
+  border: 1px solid rgba(130, 175, 210, 0.35);
+  border-radius: 4px;
+}
+
+.leg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin-right: 5px;
+  border-radius: 50%;
+  color: #090c10;
+  font: 900 10px 'Roboto Mono', monospace;
+  border: 1px solid #090c10;
+}
+
+.leg-h { background: #ff5252; }
+.leg-s { background: #7fe2a7; }
+.leg-p { background: #34d399; }
+.leg-a { background: #d968ff; }
+.leg-m { background: #f2c14e; }
+.leg-t { background: #4da3ff; }
+.leg-g { background: #e85cff; color: #fff; }
 
 #map-close:hover,
 #map-close:focus-visible {

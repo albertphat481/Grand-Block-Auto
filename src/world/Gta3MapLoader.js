@@ -615,7 +615,7 @@ export class Gta3MapLoader {
 
     for (const instance of this.allInstances) {
       const key = instance.modelName.toLowerCase();
-      if (!/(road|sidewalk|pavement|walkway|street|avenue|bridge)/.test(key)) {
+      if (!/(road|sidewalk|pavement|walkway|street|avenue|bridge|hghwy|tunl|tunnel|overpass|ramp|runway|rd_)/.test(key)) {
         continue;
       }
 
@@ -699,6 +699,212 @@ export class Gta3MapLoader {
     }
 
     return roads;
+  }
+
+  /**
+   * Extracts rich multi-layered Liberty City map geometry (island landmasses,
+   * parks, building footprints, complete roads/bridges, and district labels)
+   * directly from loaded GTA III COL & IPL data for the high-res Tactical Atlas.
+   */
+  getMinimapAtlasData() {
+    this.worldRoot.updateMatrixWorld(true);
+    const rootMatrix = this.worldRoot.matrixWorld;
+    const land = [];
+    const parks = [];
+    const buildings = [];
+    const roads = [];
+
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    const edge1 = new THREE.Vector3();
+    const edge2 = new THREE.Vector3();
+    const normal = new THREE.Vector3();
+    const swap = new THREE.Vector3();
+    const instancePos = new THREE.Vector3();
+    const instanceQuat = new THREE.Quaternion();
+    const instanceScale = new THREE.Vector3();
+    const instanceMatrix = new THREE.Matrix4();
+    const worldMatrix = new THREE.Matrix4();
+
+    // Track island centroids in world coordinates for authentic district labels
+    const islandAccum = {
+      portland: { x: 0, z: 0, n: 0 },
+      staunton: { x: 0, z: 0, n: 0 },
+      shoreside: { x: 0, z: 0, n: 0 },
+    };
+
+    const pushTri = (targetArr, aPt, bPt, cPt, minNormalY = 0.25) => {
+      a.fromArray(aPt).applyMatrix4(worldMatrix);
+      b.fromArray(bPt).applyMatrix4(worldMatrix);
+      c.fromArray(cPt).applyMatrix4(worldMatrix);
+      edge1.subVectors(b, a);
+      edge2.subVectors(c, a);
+      normal.crossVectors(edge1, edge2);
+      const lenSq = normal.lengthSq();
+      if (lenSq < 1e-6 || Math.abs(normal.y) <= Math.sqrt(lenSq) * minNormalY) {
+        return;
+      }
+      if (normal.y < 0) {
+        swap.copy(b);
+        b.copy(c);
+        c.copy(swap);
+      }
+      targetArr.push(a.x, a.z, b.x, b.z, c.x, c.z);
+    };
+
+    for (const instance of this.allInstances) {
+      const key = instance.modelName.toLowerCase();
+      if (
+        key.includes('sea') ||
+        key.includes('water') ||
+        /(trafficlight|lamppost|lampost|streetlamp|bollard|trafficcone|hydrant|parkingmeter|tree|bush|plant|sign|fence|wire|cable|light)/.test(
+          key
+        )
+      ) {
+        continue;
+      }
+
+      const model = this.collisionModels.get(key);
+      if (!model) continue;
+
+      const isRoad =
+        /(road|sidewalk|pavement|walkway|street|avenue|bridge|hghwy|tunl|tunnel|overpass|ramp|runway|rd_)/.test(
+          key
+        );
+      const isPark = /(park|grass|garden|hill|field|meadow|lawn)/.test(key);
+      const isLand =
+        /(land|ground|coast|beach|dock|pier|plaza|quay|harbour|harbor|port|shore|island|cliff|bank|apron|tarmac|airport)/.test(
+          key
+        );
+
+      let targetArr = buildings;
+      if (isRoad) targetArr = roads;
+      else if (isPark) targetArr = parks;
+      else if (isLand) targetArr = land;
+
+      // Accumulate island centroids from original GTA III X coordinate
+      // (Portland X > 500, Staunton -500..500, Shoreside X < -500)
+      if (isRoad || isLand) {
+        const rawX = instance.pos[0];
+        const bucket =
+          rawX > 550
+            ? islandAccum.portland
+            : rawX > -350
+              ? islandAccum.staunton
+              : islandAccum.shoreside;
+        bucket.x += instance.worldX;
+        bucket.z += instance.worldZ;
+        bucket.n++;
+      }
+
+      instancePos.set(instance.pos[0], instance.pos[1], instance.pos[2]);
+      instanceQuat.set(instance.quat[0], instance.quat[1], instance.quat[2], instance.quat[3]);
+      instanceScale.set(instance.scale[0], instance.scale[1], instance.scale[2]);
+      instanceMatrix.compose(instancePos, instanceQuat, instanceScale);
+      worldMatrix.multiplyMatrices(rootMatrix, instanceMatrix);
+
+      if (targetArr === buildings) {
+        // For buildings, project bounding boxes & top faces so blocks look crisp without noise
+        let hasBoxes = false;
+        for (const box of model.boxes || []) {
+          const [minX, minY, minZ] = box.min;
+          const [maxX, maxY, maxZ] = box.max;
+          if (Math.abs(maxX - minX) < 2.2 || Math.abs(maxY - minY) < 2.2) continue;
+          hasBoxes = true;
+          const p0 = [minX, minY, maxZ];
+          const p1 = [maxX, minY, maxZ];
+          const p2 = [maxX, maxY, maxZ];
+          const p3 = [minX, maxY, maxZ];
+          pushTri(buildings, p0, p1, p2, 0.4);
+          pushTri(buildings, p0, p2, p3, 0.4);
+        }
+        if (!hasBoxes && model.faces.length > 0 && model.faces.length <= 1800) {
+          for (let i = 0; i + 2 < model.faces.length; i += 3) {
+            const i0 = model.faces[i];
+            const i1 = model.faces[i + 1];
+            const i2 = model.faces[i + 2];
+            if (
+              i0 * 3 + 2 >= model.vertices.length ||
+              i1 * 3 + 2 >= model.vertices.length ||
+              i2 * 3 + 2 >= model.vertices.length
+            ) {
+              continue;
+            }
+            pushTri(
+              buildings,
+              [model.vertices[i0 * 3], model.vertices[i0 * 3 + 1], model.vertices[i0 * 3 + 2]],
+              [model.vertices[i1 * 3], model.vertices[i1 * 3 + 1], model.vertices[i1 * 3 + 2]],
+              [model.vertices[i2 * 3], model.vertices[i2 * 3 + 1], model.vertices[i2 * 3 + 2]],
+              0.55
+            );
+          }
+        }
+        continue;
+      }
+
+      for (let i = 0; i + 2 < model.faces.length; i += 3) {
+        const i0 = model.faces[i];
+        const i1 = model.faces[i + 1];
+        const i2 = model.faces[i + 2];
+        if (
+          i0 * 3 + 2 >= model.vertices.length ||
+          i1 * 3 + 2 >= model.vertices.length ||
+          i2 * 3 + 2 >= model.vertices.length
+        ) {
+          continue;
+        }
+        pushTri(
+          targetArr,
+          [model.vertices[i0 * 3], model.vertices[i0 * 3 + 1], model.vertices[i0 * 3 + 2]],
+          [model.vertices[i1 * 3], model.vertices[i1 * 3 + 1], model.vertices[i1 * 3 + 2]],
+          [model.vertices[i2 * 3], model.vertices[i2 * 3 + 1], model.vertices[i2 * 3 + 2]],
+          0.22
+        );
+      }
+
+      for (const box of model.boxes || []) {
+        const [minX, minY, minZ] = box.min;
+        const [maxX, maxY, maxZ] = box.max;
+        const p0 = [minX, minY, maxZ];
+        const p1 = [maxX, minY, maxZ];
+        const p2 = [maxX, maxY, maxZ];
+        const p3 = [minX, maxY, maxZ];
+        pushTri(targetArr, p0, p1, p2, 0.22);
+        pushTri(targetArr, p0, p2, p3, 0.22);
+      }
+    }
+
+    const districts = [];
+    if (islandAccum.portland.n > 0) {
+      districts.push({
+        name: 'PORTLAND',
+        x: islandAccum.portland.x / islandAccum.portland.n,
+        z: islandAccum.portland.z / islandAccum.portland.n,
+      });
+    }
+    if (islandAccum.staunton.n > 0) {
+      districts.push({
+        name: 'STAUNTON ISLAND',
+        x: islandAccum.staunton.x / islandAccum.staunton.n,
+        z: islandAccum.staunton.z / islandAccum.staunton.n,
+      });
+    }
+    if (islandAccum.shoreside.n > 0) {
+      districts.push({
+        name: 'SHORESIDE VALE',
+        x: islandAccum.shoreside.x / islandAccum.shoreside.n,
+        z: islandAccum.shoreside.z / islandAccum.shoreside.n,
+      });
+    }
+
+    return {
+      land: new Float32Array(land),
+      parks: new Float32Array(parks),
+      buildings: new Float32Array(buildings),
+      roads: new Float32Array(roads),
+      districts,
+    };
   }
 
   async getPedestrianRoutesNear(x, z, radius = 72, maxRoutes = 24) {

@@ -62,13 +62,32 @@ const helpToggle = document.getElementById('help-toggle');
 const helpPopover = document.getElementById('help-popover');
 const wantedStarEls = Array.from(document.querySelectorAll('#wanted-stars .star'));
 const minimap = new Minimap(document.getElementById('minimap-canvas'));
-const worldMap = new Minimap(document.getElementById('world-map-canvas'));
+const worldMapCanvas = document.getElementById('world-map-canvas');
+const worldMap = new Minimap(worldMapCanvas);
 const mapToggle = document.getElementById('map-toggle');
 const mapDialog = document.getElementById('world-map-dialog');
 const mapClose = document.getElementById('map-close');
+const mapZoomInBtn = document.getElementById('map-zoom-in');
+const mapZoomOutBtn = document.getElementById('map-zoom-out');
+const mapCenterBtn = document.getElementById('map-center-player');
+const mapClearGpsBtn = document.getElementById('map-clear-gps');
+const mapGpsStatus = document.getElementById('map-gps-status');
 const soundEngine = new SoundEngine();
 let worldMapOpen = false;
 let nextWorldMapRender = 0;
+let gpsWaypoint = null;
+
+function updateMapGpsUi(px = 0, pz = 20) {
+  if (!mapGpsStatus) return;
+  if (gpsWaypoint) {
+    const distM = Math.round(Math.hypot(gpsWaypoint.x - px, gpsWaypoint.z - pz));
+    mapGpsStatus.textContent = `GPS ĐÃ ĐẶT • CÁCH ${distM}M (ZOOM ${worldMap.zoom.toFixed(1)}×)`;
+    mapClearGpsBtn?.classList.remove('hidden');
+  } else {
+    mapGpsStatus.textContent = `LIBERTY CITY • ZOOM ${worldMap.zoom.toFixed(1)}× • CLICK ĐỂ ĐẶT GPS`;
+    mapClearGpsBtn?.classList.add('hidden');
+  }
+}
 
 speedometerHud.title = `Speed limit: ${MAX_VEHICLE_SPEED_KMH} km/h`;
 speedometerHud.setAttribute(
@@ -81,8 +100,12 @@ function setWorldMapOpen(open) {
   mapDialog.classList.toggle('hidden', !open);
   mapDialog.setAttribute('aria-hidden', String(!open));
   mapToggle.setAttribute('aria-expanded', String(open));
-  if (open) mapClose.focus();
-  else document.activeElement?.blur();
+  if (open) {
+    nextWorldMapRender = 0;
+    mapClose.focus();
+  } else {
+    document.activeElement?.blur();
+  }
 }
 
 helpToggle.addEventListener('click', (e) => {
@@ -92,6 +115,24 @@ helpToggle.addEventListener('click', (e) => {
 });
 mapToggle.addEventListener('click', () => setWorldMapOpen(true));
 mapClose.addEventListener('click', () => setWorldMapOpen(false));
+mapZoomInBtn?.addEventListener('click', () => {
+  worldMap.zoomBy(1.35);
+  nextWorldMapRender = 0;
+});
+mapZoomOutBtn?.addEventListener('click', () => {
+  worldMap.zoomBy(1 / 1.35);
+  nextWorldMapRender = 0;
+});
+mapCenterBtn?.addEventListener('click', () => {
+  const fp = activeVehicle ? activeVehicle.body.position : player.body.position;
+  worldMap.centerOn(fp.x, fp.z);
+  nextWorldMapRender = 0;
+});
+mapClearGpsBtn?.addEventListener('click', () => {
+  gpsWaypoint = null;
+  nextWorldMapRender = 0;
+  nextMinimapRender = 0;
+});
 mapDialog.addEventListener('click', (event) => {
   if (event.target === mapDialog) setWorldMapOpen(false);
 });
@@ -99,6 +140,47 @@ mapDialog.addEventListener('keydown', (event) => {
   if (event.key !== 'Tab') return;
   event.preventDefault();
   mapClose.focus();
+});
+
+// Interactive World Map pan, wheel-zoom & click-to-set GPS Waypoint
+let mapDragging = false;
+let mapDragMoved = false;
+let mapDragLastX = 0;
+let mapDragLastY = 0;
+worldMapCanvas?.addEventListener('wheel', (e) => {
+  if (!worldMapOpen) return;
+  e.preventDefault();
+  worldMap.zoomBy(e.deltaY < 0 ? 1.22 : 1 / 1.22);
+  nextWorldMapRender = 0;
+}, { passive: false });
+worldMapCanvas?.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  mapDragging = true;
+  mapDragMoved = false;
+  mapDragLastX = e.clientX;
+  mapDragLastY = e.clientY;
+});
+window.addEventListener('mousemove', (e) => {
+  if (!mapDragging || !worldMapOpen) return;
+  const dx = e.clientX - mapDragLastX;
+  const dy = e.clientY - mapDragLastY;
+  if (Math.hypot(dx, dy) > 3) mapDragMoved = true;
+  mapDragLastX = e.clientX;
+  mapDragLastY = e.clientY;
+  worldMap.panByScreenDelta(dx, dy);
+  nextWorldMapRender = 0;
+});
+window.addEventListener('mouseup', (e) => {
+  if (!mapDragging) return;
+  mapDragging = false;
+  if (!mapDragMoved && worldMapOpen && e.target === worldMapCanvas) {
+    const pt = worldMap.screenToWorld(e.clientX, e.clientY);
+    if (pt) {
+      gpsWaypoint = pt;
+      nextWorldMapRender = 0;
+      nextMinimapRender = 0;
+    }
+  }
 });
 
 // 1. Scene & Twilight/Dusk GTA III Atmosphere
@@ -497,9 +579,9 @@ const reportMapProgress = (message) => {
     // instead of overriding with GTA III .dff/.txd models, while keeping the full Liberty City map.
 
     await gta3Loader.loadAllMaps(reportMapProgress);
-    const mapRoads = gta3Loader.getMinimapRoads();
-    minimap.setRoads(mapRoads);
-    worldMap.setRoads(mapRoads);
+    const atlasData = gta3Loader.getMinimapAtlasData();
+    minimap.setAtlasData(atlasData);
+    worldMap.shareAtlasFrom(minimap);
     const localHospital = gta3Loader.allInstances.find(
       (inst) =>
         inst.modelName.toLowerCase().includes('hosp') &&
@@ -1921,6 +2003,13 @@ function animate() {
   maintainCityPedestrians(dt, focusPos);
   gta3Loader.updateStreaming(focusPos.x, focusPos.z, reportMapProgress);
   rainSystem.update(dt, focusPos.x, focusPos.z);
+  // Clear GPS Waypoint automatically upon arrival
+  if (gpsWaypoint && Math.hypot(focusPos.x - gpsWaypoint.x, focusPos.z - gpsWaypoint.z) < 12) {
+    gpsWaypoint = null;
+    soundEngine.playPickup();
+    showBanner('ĐÃ ĐẾN ĐIỂM GPS!', 'ĐÃ HOÀN THÀNH LỘ TRÌNH', 2.4);
+  }
+
   const nowSec = clock.elapsedTime;
   if (nowSec >= nextMinimapRender || (worldMapOpen && nowSec >= nextWorldMapRender)) {
     const blips = [
@@ -1932,54 +2021,79 @@ function animate() {
       ...aiCars.map((ai) => ({
         x: ai.car.body.position.x,
         z: ai.car.body.position.z,
-        color: '#5aa9e6',
+        color:
+          ai.car.name === 'POLICE' && wantedLevel >= 1
+            ? (Math.floor(nowSec * 6) % 2 === 0 ? '#ff3b3b' : '#3b9eff')
+            : '#5aa9e6',
       })),
       {
         x: streetServices.garagePos.x,
         z: streetServices.garagePos.z,
-        color: '#34c77b', // Pay 'n' Spray
+        color: '#34d399',
+        icon: 'P', // Pay 'n' Spray
       },
       {
         x: streetServices.ammuPos.x,
         z: streetServices.ammuPos.z,
-        color: '#d968ff', // Ammu-Nation
+        color: '#d968ff',
+        icon: 'A', // Ammu-Nation
       },
       {
         x: HOSPITAL_POS.x,
         z: HOSPITAL_POS.z,
-        color: '#ff4d4d', // Sweeney General Hospital
+        color: '#ff5252',
+        icon: 'H', // Sweeney General Hospital
       },
       ...(missionDirector
-        ? [...missionDirector.givers, ...missionDirector.targets].map((m) => ({
-            x: m.position.x,
-            z: m.position.z,
-            color: '#f2c14e', // Story Mission blip
-          }))
+        ? [
+            ...missionDirector.markers.map((m) => ({
+              x: m.position.x,
+              z: m.position.z,
+              color: '#7fe2a7',
+              icon: 'S', // Safehouse
+            })),
+            ...missionDirector.givers.map((m) => ({
+              x: m.position.x,
+              z: m.position.z,
+              color: '#f2c14e',
+              icon: 'M', // Story Mission
+            })),
+            ...missionDirector.targets.map((m) => ({
+              x: m.position.x,
+              z: m.position.z,
+              color: '#ffe047',
+              icon: '★', // Active Mission Target
+            })),
+          ]
         : []),
       streetServices.missionActive
         ? {
             x: streetServices.destPos.x,
             z: streetServices.destPos.z,
-            color: '#f0b949', // Yellow destination
+            color: '#f0b949',
+            icon: '★', // Taxi destination
           }
         : {
             x: streetServices.startPos.x,
             z: streetServices.startPos.z,
-            color: '#3b8cff', // Blue mission start
+            color: '#4da3ff',
+            icon: 'T', // Taxi mission start
           },
     ];
     if (nowSec >= nextMinimapRender) {
-      minimap.render(focusPos.x, focusPos.z, player.cameraYaw, blips);
+      minimap.render(focusPos.x, focusPos.z, player.cameraYaw, blips, gpsWaypoint);
       nextMinimapRender = nowSec + 0.05;
     }
     if (worldMapOpen && nowSec >= nextWorldMapRender) {
+      updateMapGpsUi(focusPos.x, focusPos.z);
       worldMap.renderWorldMap(
         focusPos.x,
         focusPos.z,
         player.cameraYaw,
-        blips
+        blips,
+        gpsWaypoint
       );
-      nextWorldMapRender = nowSec + 0.15;
+      nextWorldMapRender = nowSec + 0.1;
     }
   }
 
