@@ -386,8 +386,8 @@ export class Gta3MapLoader {
     this.roadDimensions = new Map();
     this.groundCells = new Map();
     this.groundCellSize = 64;
-    this.streamRadius = 460;
-    this.streamRefreshDistance = 140;
+    this.streamRadius = 260;
+    this.streamRefreshDistance = 95;
     this.mapScale = mapScale;
     this.worldRoot = new THREE.Group();
     this.worldRoot.rotation.x = -Math.PI / 2;
@@ -936,6 +936,9 @@ export class Gta3MapLoader {
             clone.quaternion.set(inst.quat[0], inst.quat[1], inst.quat[2], inst.quat[3]);
             nextRoot.add(clone);
             clone.updateWorldMatrix(true, true);
+            clone.traverse((obj) => {
+              obj.matrixAutoUpdate = false;
+            });
 
             if (isWater) continue;
 

@@ -10,6 +10,13 @@ const BRAKE_FORCE = 34;
 const TURN_SPEED = 2.6;
 const DRIFT_TURN_BOOST = 1.35;
 
+// Shared wheel geometries across all cars to minimize GPU buffer memory & vertex count
+const SHARED_TIRE_GEO = new THREE.CylinderGeometry(0.34, 0.34, 0.25, 12);
+SHARED_TIRE_GEO.rotateZ(Math.PI / 2);
+const SHARED_RIM_GEO = new THREE.CylinderGeometry(0.21, 0.21, 0.26, 10);
+SHARED_RIM_GEO.rotateZ(Math.PI / 2);
+const SHARED_SPOKE_GEO = new THREE.BoxGeometry(0.27, 0.34, 0.055);
+
 export class Car {
   /**
    * @param {THREE.Scene} scene
@@ -251,27 +258,23 @@ export class Car {
     const isSport = this.name === 'BANSHEE' || this.name === 'STALLION';
     const isTaxi = this.name === 'TAXI' || this.name === 'CABBIE';
 
-    this.bodyMat = new THREE.MeshPhysicalMaterial({
+    this.bodyMat = new THREE.MeshStandardMaterial({
       color: isPolice ? '#181c22' : colorHex,
-      roughness: 0.18,
-      metalness: 0.52,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 1.7,
+      roughness: 0.22,
+      metalness: 0.48,
+      envMapIntensity: 1.35,
     });
     const bodyMat = this.bodyMat;
-    const whiteTrimMat = new THREE.MeshPhysicalMaterial({
+    const whiteTrimMat = new THREE.MeshStandardMaterial({
       color: '#e8ecf0',
-      roughness: 0.2,
-      metalness: 0.35,
-      clearcoat: 1.0,
+      roughness: 0.24,
+      metalness: 0.32,
     });
-    this.glassMat = new THREE.MeshPhysicalMaterial({
+    this.glassMat = new THREE.MeshStandardMaterial({
       color: '#182636',
-      roughness: 0.06,
-      metalness: 0.35,
-      clearcoat: 1.0,
-      envMapIntensity: 2.2,
+      roughness: 0.1,
+      metalness: 0.72,
+      envMapIntensity: 1.6,
     });
     const glassMat = this.glassMat;
     const bumperMat = new THREE.MeshStandardMaterial({
@@ -503,12 +506,7 @@ export class Car {
     hlRight.position.set(0.66, 0.0, -2.09);
     this.mesh.add(hlLeft, hlRight);
 
-    this.headlightBeam = new THREE.SpotLight('#fff0c2', 0, 26, Math.PI / 5, 0.55, 1.4);
-    this.headlightBeam.position.set(0, 0.12, -2.05);
-    this.headlightTarget = new THREE.Object3D();
-    this.headlightTarget.position.set(0, -0.45, -12);
-    this.mesh.add(this.headlightBeam, this.headlightTarget);
-    this.headlightBeam.target = this.headlightTarget;
+    this.headlightBeam = null;
 
     const tlGeo = new THREE.BoxGeometry(0.46, 0.14, 0.08);
     const tlLeft = new THREE.Mesh(tlGeo, taillightMat);
@@ -517,25 +515,18 @@ export class Car {
     tlRight.position.set(0.62, 0.02, 2.09);
     this.mesh.add(tlLeft, tlRight);
 
-    // 4 High-Poly 5-Spoke Alloy Wheels (24 segments)
-    const tireGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.25, 24);
-    tireGeo.rotateZ(Math.PI / 2);
-    const rimGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.26, 16);
-    rimGeo.rotateZ(Math.PI / 2);
-    const spokeGeo = new THREE.BoxGeometry(0.27, 0.34, 0.055);
-
+    // 4 Alloy Wheels using shared low-overhead geometries
     const makeWheel = (x, z) => {
       const steerPivot = new THREE.Group();
       steerPivot.position.set(x, -0.24, z);
 
       const spinGroup = new THREE.Group();
-      const tire = new THREE.Mesh(tireGeo, wheelMat);
-      tire.castShadow = true;
-      const rim = new THREE.Mesh(rimGeo, grilleMat);
-      const spoke1 = new THREE.Mesh(spokeGeo, hubMat);
-      const spoke2 = new THREE.Mesh(spokeGeo, hubMat);
+      const tire = new THREE.Mesh(SHARED_TIRE_GEO, wheelMat);
+      const rim = new THREE.Mesh(SHARED_RIM_GEO, grilleMat);
+      const spoke1 = new THREE.Mesh(SHARED_SPOKE_GEO, hubMat);
+      const spoke2 = new THREE.Mesh(SHARED_SPOKE_GEO, hubMat);
       spoke2.rotation.x = Math.PI / 3;
-      const spoke3 = new THREE.Mesh(spokeGeo, hubMat);
+      const spoke3 = new THREE.Mesh(SHARED_SPOKE_GEO, hubMat);
       spoke3.rotation.x = (Math.PI * 2) / 3;
       spinGroup.add(tire, rim, spoke1, spoke2, spoke3);
 
@@ -551,9 +542,7 @@ export class Car {
         c !== hlLeft &&
         c !== hlRight &&
         c !== tlLeft &&
-        c !== tlRight &&
-        c !== this.headlightBeam &&
-        c !== this.headlightTarget
+        c !== tlRight
     );
     for (const c of childrenToMove) {
       this.proceduralGroup.add(c);

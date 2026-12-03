@@ -1,9 +1,5 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { CityBuilder, CITY_GRID_STEP } from './world/CityBuilder.js';
 import { PlayerController } from './player/PlayerController.js';
@@ -106,13 +102,13 @@ mapDialog.addEventListener('keydown', (event) => {
 const FOG_COLOR = 0x5d7188;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(FOG_COLOR);
-scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0019);
+scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0032);
 
 const camera = new THREE.PerspectiveCamera(
   65,
   window.innerWidth / window.innerHeight,
   0.55,
-  1400
+  380
 );
 
 // Ocean plane surrounding the 3 islands of Liberty City
@@ -120,39 +116,30 @@ const oceanMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(4000, 4000),
   new THREE.MeshStandardMaterial({
     color: '#18384f',
-    roughness: 0.8,
-    metalness: 0.15,
-    envMapIntensity: 0.25,
+    roughness: 0.85,
+    metalness: 0.1,
+    envMapIntensity: 0.2,
   })
 );
 oceanMesh.rotation.x = -Math.PI / 2;
 oceanMesh.position.y = -4.5;
+oceanMesh.matrixAutoUpdate = false;
+oceanMesh.updateMatrix();
 scene.add(oceanMesh);
 
 const renderer = new THREE.WebGLRenderer({
-  antialias: true,
+  antialias: window.devicePixelRatio < 1.5,
   powerPreference: 'high-performance',
+  stencil: false,
 });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.08;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 container.appendChild(renderer.domElement);
-
-// Post-Processing: moderate bloom and filmic display transforms.
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.055,
-  0.42,
-  0.88
-);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envScene = new THREE.Scene();
@@ -176,11 +163,11 @@ scene.add(hemiLight);
 const dirLight = new THREE.DirectionalLight(0xffb87a, 1.45);
 dirLight.position.set(48, 65, 38);
 dirLight.castShadow = true;
-dirLight.shadow.mapSize.width = 2048;
-dirLight.shadow.mapSize.height = 2048;
+dirLight.shadow.mapSize.width = 1024;
+dirLight.shadow.mapSize.height = 1024;
 dirLight.shadow.camera.near = 10;
-dirLight.shadow.camera.far = 190;
-const shadowExtent = 95;
+dirLight.shadow.camera.far = 140;
+const shadowExtent = 55;
 dirLight.shadow.camera.left = -shadowExtent;
 dirLight.shadow.camera.right = shadowExtent;
 dirLight.shadow.camera.top = shadowExtent;
@@ -196,6 +183,8 @@ const world = new CANNON.World({
   gravity: new CANNON.Vec3(0, -20, 0),
 });
 world.broadphase = new CANNON.SAPBroadphase(world);
+world.allowSleep = true;
+world.solver.iterations = 5;
 
 const worldMaterial = new CANNON.Material('world');
 const playerMaterial = new CANNON.Material('player');
@@ -805,9 +794,9 @@ function maintainCityPedestrians(dt, focusPosition) {
       Math.hypot(
         npc.mesh.position.x - focusPosition.x,
         npc.mesh.position.z - focusPosition.z
-      ) < 105
+      ) < 95
   ).length;
-  if (nearbyCount >= 18 || pedestrianSpawnInProgress) return;
+  if (nearbyCount >= 12 || pedestrianSpawnInProgress) return;
 
   pedestrianSpawnCooldown -= dt;
   if (pedestrianSpawnCooldown > 0) return;
@@ -1275,7 +1264,6 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // 7. Game Loop
@@ -1283,36 +1271,55 @@ const clock = new THREE.Clock();
 const FIXED_TIME_STEP = 1 / 60;
 let gameMinutes = 21 * 60 + 30; // Start at 21:30
 let smokeEmitAccum = 0;
+let nextMinimapRender = 0;
+let lastClockText = '';
+let lastSpeedText = '';
+let lastShadowX = Infinity;
+let lastShadowZ = Infinity;
+const _allCarsBuf = [];
+const _npcThreatsBuf = [];
+const _policeFwd = new CANNON.Vec3();
 
 function animate() {
   requestAnimationFrame(animate);
 
-  const rawDt = Math.min(clock.getDelta(), 0.1);
+  const rawDt = Math.min(clock.getDelta(), 0.05);
   if (!overlay.classList.contains('hidden')) {
-    composer.render();
+    renderer.render(scene, camera);
     return;
   }
 
   const dt = isWasted ? rawDt * 0.35 : rawDt; // Classic GTA III slow-motion on WASTED
 
   const shadowFocus = activeVehicle ? activeVehicle.body.position : player.body.position;
-  dirLight.target.position.set(shadowFocus.x, 0, shadowFocus.z);
-  dirLight.position.set(
-    shadowFocus.x + 48,
-    65,
-    shadowFocus.z + 38
-  );
-  world.step(FIXED_TIME_STEP, dt, 6);
+  if (
+    Math.abs(shadowFocus.x - lastShadowX) > 2.0 ||
+    Math.abs(shadowFocus.z - lastShadowZ) > 2.0
+  ) {
+    lastShadowX = shadowFocus.x;
+    lastShadowZ = shadowFocus.z;
+    dirLight.target.position.set(shadowFocus.x, 0, shadowFocus.z);
+    dirLight.position.set(
+      shadowFocus.x + 36,
+      54,
+      shadowFocus.z + 28
+    );
+  }
+  world.step(FIXED_TIME_STEP, dt, 2);
   fx.update(dt);
   smokeEmitAccum += dt;
   const emitSmokeNow = smokeEmitAccum >= 0.08;
   if (emitSmokeNow) smokeEmitAccum = 0;
 
-  // Update in-game clock (1 game minute per real second)
+  // Update in-game clock (1 game minute per real second) — only touch DOM on minute change
   gameMinutes = (gameMinutes + dt) % (24 * 60);
   const hh = String(Math.floor(gameMinutes / 60)).padStart(2, '0');
   const mm = String(Math.floor(gameMinutes % 60)).padStart(2, '0');
-  hudClock.textContent = `${hh}:${mm}`;
+  const nextClockText = `${hh}:${mm}`;
+  if (nextClockText !== lastClockText) {
+    lastClockText = nextClockText;
+    hudClock.textContent = nextClockText;
+  }
 
   for (const car of cars) {
     const carInput =
@@ -1336,9 +1343,9 @@ function animate() {
       const dx = targetPos.x - cp.x;
       const dz = targetPos.z - cp.z;
       const dist = Math.hypot(dx, dz);
-      const fwd = new CANNON.Vec3(0, 0, -1);
-      ai.car.body.quaternion.vmult(fwd, fwd);
-      const curYaw = Math.atan2(-fwd.x, -fwd.z);
+      _policeFwd.set(0, 0, -1);
+      ai.car.body.quaternion.vmult(_policeFwd, _policeFwd);
+      const curYaw = Math.atan2(-_policeFwd.x, -_policeFwd.z);
       const desYaw = Math.atan2(-dx, -dz);
       let diff = desYaw - curYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -1355,25 +1362,30 @@ function animate() {
     }
   }
 
-  const npcThreats = [];
+  _allCarsBuf.length = 0;
+  for (let i = 0; i < cars.length; i++) _allCarsBuf.push(cars[i]);
+  for (let i = 0; i < aiCars.length; i++) _allCarsBuf.push(aiCars[i].car);
+
+  _npcThreatsBuf.length = 0;
   if (activeVehicle && activeVehicle.speed > 1.5) {
-    npcThreats.push(activeVehicle.body.position);
+    _npcThreatsBuf.push(activeVehicle.body.position);
   } else if (player.isAiming) {
-    npcThreats.push(player.body.position);
+    _npcThreatsBuf.push(player.body.position);
   }
-  for (const car of [...cars, ...aiCars.map((ai) => ai.car)]) {
-    if (car.speed > 1.5) npcThreats.push(car.body.position);
+  for (let i = 0; i < _allCarsBuf.length; i++) {
+    const car = _allCarsBuf[i];
+    if (car.speed > 1.5) _npcThreatsBuf.push(car.body.position);
   }
   for (let i = npcs.length - 1; i >= 0; i--) {
     const npc = npcs[i];
-    npc.update(dt, npcThreats, player.body.position, npcs);
+    npc.update(dt, _npcThreatsBuf, player.body.position, npcs);
     if (npc.removed) {
       npcs.splice(i, 1);
     }
   }
 
   // Car smoke/fire & high-speed car-vs-NPC ramming
-  const allCars = [...cars, ...aiCars.map((a) => a.car)];
+  const allCars = _allCarsBuf;
   for (const c of allCars) {
     if (!c.exploded && emitSmokeNow) {
       if (c.health < 40) fx.spawnSmoke(c.getHoodWorldPosition());
@@ -1559,7 +1571,11 @@ function animate() {
   } else if (activeVehicle) {
     updateVehicleCamera(activeVehicle, dt);
     interactPrompt.classList.add('hidden');
-    speedometerHud.textContent = `${Math.round(activeVehicle.speed * 3.6)} KM/H`;
+    const nextSpeed = `${Math.round(activeVehicle.speed * 3.6)} KM/H`;
+    if (nextSpeed !== lastSpeedText) {
+      lastSpeedText = nextSpeed;
+      speedometerHud.textContent = nextSpeed;
+    }
     speedometerHud.classList.remove('hidden');
   } else {
     player.update(dt);
@@ -1570,62 +1586,68 @@ function animate() {
 
   maintainPlayableSurface(dt);
 
-  // Render rotating circular mini-map
+  // Render rotating circular mini-map (throttled to 20 FPS for smooth zero-jank UI)
   const focusPos = activeVehicle
     ? activeVehicle.body.position
     : player.body.position;
   maintainCityPedestrians(dt, focusPos);
   gta3Loader.updateStreaming(focusPos.x, focusPos.z, reportMapProgress);
   rainSystem.update(dt, focusPos.x, focusPos.z);
-  const blips = [
-    ...cars.map((c) => ({
-      x: c.body.position.x,
-      z: c.body.position.z,
-      color: c === activeVehicle ? '#f0b949' : '#d9534f',
-    })),
-    ...aiCars.map((ai) => ({
-      x: ai.car.body.position.x,
-      z: ai.car.body.position.z,
-      color: '#5aa9e6',
-    })),
-    {
-      x: streetServices.garagePos.x,
-      z: streetServices.garagePos.z,
-      color: '#34c77b', // Pay 'n' Spray
-    },
-    {
-      x: HOSPITAL_POS.x,
-      z: HOSPITAL_POS.z,
-      color: '#ff4d4d', // Sweeney General Hospital
-    },
-    ...(missionDirector
-      ? [...missionDirector.givers, ...missionDirector.targets].map((m) => ({
-          x: m.position.x,
-          z: m.position.z,
-          color: '#f2c14e', // Story Mission blip
-        }))
-      : []),
-    streetServices.missionActive
-      ? {
-          x: streetServices.destPos.x,
-          z: streetServices.destPos.z,
-          color: '#f0b949', // Yellow destination
-        }
-      : {
-          x: streetServices.startPos.x,
-          z: streetServices.startPos.z,
-          color: '#3b8cff', // Blue mission start
-        },
-  ];
-  minimap.render(focusPos.x, focusPos.z, player.cameraYaw, blips);
-  if (worldMapOpen && clock.elapsedTime >= nextWorldMapRender) {
-    worldMap.renderWorldMap(
-      focusPos.x,
-      focusPos.z,
-      player.cameraYaw,
-      blips
-    );
-    nextWorldMapRender = clock.elapsedTime + 0.15;
+  const nowSec = clock.elapsedTime;
+  if (nowSec >= nextMinimapRender || (worldMapOpen && nowSec >= nextWorldMapRender)) {
+    const blips = [
+      ...cars.map((c) => ({
+        x: c.body.position.x,
+        z: c.body.position.z,
+        color: c === activeVehicle ? '#f0b949' : '#d9534f',
+      })),
+      ...aiCars.map((ai) => ({
+        x: ai.car.body.position.x,
+        z: ai.car.body.position.z,
+        color: '#5aa9e6',
+      })),
+      {
+        x: streetServices.garagePos.x,
+        z: streetServices.garagePos.z,
+        color: '#34c77b', // Pay 'n' Spray
+      },
+      {
+        x: HOSPITAL_POS.x,
+        z: HOSPITAL_POS.z,
+        color: '#ff4d4d', // Sweeney General Hospital
+      },
+      ...(missionDirector
+        ? [...missionDirector.givers, ...missionDirector.targets].map((m) => ({
+            x: m.position.x,
+            z: m.position.z,
+            color: '#f2c14e', // Story Mission blip
+          }))
+        : []),
+      streetServices.missionActive
+        ? {
+            x: streetServices.destPos.x,
+            z: streetServices.destPos.z,
+            color: '#f0b949', // Yellow destination
+          }
+        : {
+            x: streetServices.startPos.x,
+            z: streetServices.startPos.z,
+            color: '#3b8cff', // Blue mission start
+          },
+    ];
+    if (nowSec >= nextMinimapRender) {
+      minimap.render(focusPos.x, focusPos.z, player.cameraYaw, blips);
+      nextMinimapRender = nowSec + 0.05;
+    }
+    if (worldMapOpen && nowSec >= nextWorldMapRender) {
+      worldMap.renderWorldMap(
+        focusPos.x,
+        focusPos.z,
+        player.cameraYaw,
+        blips
+      );
+      nextWorldMapRender = nowSec + 0.15;
+    }
   }
 
   // Explosion screen shake
@@ -1637,7 +1659,7 @@ function animate() {
     camera.position.z += (Math.random() - 0.5) * mag;
   }
 
-  composer.render();
+  renderer.render(scene, camera);
 }
 
 animate();

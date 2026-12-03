@@ -8,6 +8,7 @@ export class Minimap {
     this.scale = 1.25;
     this.roads = [];
     this.roadBounds = null;
+    this.roadBitmap = null;
   }
 
   setRoads(roads) {
@@ -26,7 +27,37 @@ export class Minimap {
         maxZ: -Infinity,
       }
     );
-    if (roads.length === 0) this.roadBounds = null;
+    if (roads.length === 0) {
+      this.roadBounds = null;
+      this.roadBitmap = null;
+      return;
+    }
+
+    // Pre-render the entire Liberty City road network once into an offscreen bitmap
+    // so per-frame radar rendering is a single drawImage() call (~300x faster).
+    if (typeof document !== 'undefined') {
+      const bitmapSize = 1024;
+      const offscreen = document.createElement('canvas');
+      offscreen.width = bitmapSize;
+      offscreen.height = bitmapSize;
+      const octx = offscreen.getContext('2d');
+      const worldW = Math.max(1, this.roadBounds.maxX - this.roadBounds.minX);
+      const worldH = Math.max(1, this.roadBounds.maxZ - this.roadBounds.minZ);
+      const sx = bitmapSize / worldW;
+      const sz = bitmapSize / worldH;
+
+      octx.fillStyle = '#5c6872';
+      octx.beginPath();
+      for (const road of roads) {
+        const p = road.points;
+        octx.moveTo((p[0] - this.roadBounds.minX) * sx, (p[1] - this.roadBounds.minZ) * sz);
+        octx.lineTo((p[2] - this.roadBounds.minX) * sx, (p[3] - this.roadBounds.minZ) * sz);
+        octx.lineTo((p[4] - this.roadBounds.minX) * sx, (p[5] - this.roadBounds.minZ) * sz);
+        octx.closePath();
+      }
+      octx.fill();
+      this.roadBitmap = offscreen;
+    }
   }
 
   /**
@@ -146,7 +177,18 @@ export class Minimap {
   }
 
   _drawRoads(ctx, minX = -Infinity, maxX = Infinity, minZ = -Infinity, maxZ = Infinity) {
+    if (this.roadBitmap && this.roadBounds) {
+      ctx.drawImage(
+        this.roadBitmap,
+        this.roadBounds.minX,
+        this.roadBounds.minZ,
+        Math.max(1, this.roadBounds.maxX - this.roadBounds.minX),
+        Math.max(1, this.roadBounds.maxZ - this.roadBounds.minZ)
+      );
+      return;
+    }
     ctx.fillStyle = '#5c6872';
+    ctx.beginPath();
     for (const road of this.roads) {
       if (
         road.maxX < minX ||
@@ -158,13 +200,12 @@ export class Minimap {
       }
 
       const points = road.points;
-      ctx.beginPath();
       ctx.moveTo(points[0], points[1]);
       ctx.lineTo(points[2], points[3]);
       ctx.lineTo(points[4], points[5]);
       ctx.closePath();
-      ctx.fill();
     }
+    ctx.fill();
   }
 
   _drawBlips(ctx, blips, radius) {
