@@ -420,10 +420,27 @@ function respawnAtHospital() {
   updateMoney(-100);
   selectWeapon('fist'); // GTA III confiscates weapons on WASTED
   player.mesh.rotation.x = 0;
-  player.body.position.set(HOSPITAL_POS.x, HOSPITAL_POS.y, HOSPITAL_POS.z);
+
+  // Never teleport outside the currently loaded map region (prevents spawning in unloaded ocean)
+  let respawnX = HOSPITAL_POS.x;
+  let respawnZ = HOSPITAL_POS.z;
+  let respawnY = HOSPITAL_POS.y;
+  if (gta3Loader.streamCenter) {
+    const distToHospital = Math.hypot(
+      respawnX - gta3Loader.streamCenter.x,
+      respawnZ - gta3Loader.streamCenter.z
+    );
+    if (distToHospital > gta3Loader.streamRadius * 0.72) {
+      respawnX = gta3Loader.streamCenter.x;
+      respawnZ = gta3Loader.streamCenter.z;
+    }
+    respawnY = gta3Loader.getSurfaceY(respawnX, respawnZ, respawnY) + 1.1;
+  }
+
+  player.body.position.set(respawnX, respawnY, respawnZ);
   player.body.velocity.set(0, 0, 0);
   player.mesh.visible = true;
-  player.mesh.position.copy(HOSPITAL_POS);
+  player.mesh.position.set(respawnX, respawnY, respawnZ);
 }
 
 function registerCarCallbacks(car) {
@@ -479,36 +496,45 @@ const reportMapProgress = (message) => {
     const mapRoads = gta3Loader.getMinimapRoads();
     minimap.setRoads(mapRoads);
     worldMap.setRoads(mapRoads);
-    const hospital = gta3Loader.allInstances.find(
-      (inst) => inst.modelName.toLowerCase() === 'com_hospital'
+    const localHospital = gta3Loader.allInstances.find(
+      (inst) =>
+        inst.modelName.toLowerCase().includes('hosp') &&
+        Math.hypot(inst.worldX, inst.worldZ - 20) <= 180
     );
-    if (hospital) {
-      const hospitalRoad = gta3Loader.allInstances
-        .filter((inst) => inst.modelName.toLowerCase().includes('road'))
-        .reduce((nearest, road) => {
-          if (!nearest) return road;
-          const distance = Math.hypot(
-            road.pos[0] - hospital.pos[0],
-            road.pos[1] - hospital.pos[1]
-          );
-          const nearestDistance = Math.hypot(
-            nearest.pos[0] - hospital.pos[0],
-            nearest.pos[1] - hospital.pos[1]
-          );
-          return distance < nearestDistance ? road : nearest;
-        }, null);
-      if (hospitalRoad) {
-        const hy = gta3Loader.getSurfaceY(
-          hospitalRoad.worldX,
-          hospitalRoad.worldZ,
-          hospitalRoad.pos[2] + gta3Loader.worldRoot.position.y
-        );
-        HOSPITAL_POS = new THREE.Vector3(
-          hospitalRoad.worldX,
-          hy + 1.1,
-          hospitalRoad.worldZ
-        );
-      }
+    const localRoads = gta3Loader.allInstances
+      .filter(
+        (inst) =>
+          inst.modelName.toLowerCase().includes('road') &&
+          Math.hypot(inst.worldX, inst.worldZ - 20) <= 180
+      )
+      .sort(
+        (a, b) =>
+          Math.hypot(a.worldX, a.worldZ - 20) -
+          Math.hypot(b.worldX, b.worldZ - 20)
+      );
+    let hospitalRoad = null;
+    if (localHospital && localRoads.length > 0) {
+      hospitalRoad = localRoads.reduce((nearest, road) => {
+        if (!nearest) return road;
+        const d1 = Math.hypot(road.worldX - localHospital.worldX, road.worldZ - localHospital.worldZ);
+        const d2 = Math.hypot(nearest.worldX - localHospital.worldX, nearest.worldZ - localHospital.worldZ);
+        return d1 < d2 ? road : nearest;
+      }, null);
+    } else if (localRoads.length > 0) {
+      // Pick a solid loaded road ~35-50m from spawn so Safehouse/Hospital is ALWAYS loaded on Portland
+      hospitalRoad = localRoads[Math.min(4, localRoads.length - 1)];
+    }
+    if (hospitalRoad) {
+      const hy = gta3Loader.getSurfaceY(
+        hospitalRoad.worldX,
+        hospitalRoad.worldZ,
+        hospitalRoad.pos[2] + gta3Loader.worldRoot.position.y
+      );
+      HOSPITAL_POS = new THREE.Vector3(
+        hospitalRoad.worldX,
+        hy + 1.1,
+        hospitalRoad.worldZ
+      );
     }
 
     missionDirector = new MissionDirector(
