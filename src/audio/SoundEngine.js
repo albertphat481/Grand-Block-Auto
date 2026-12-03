@@ -63,15 +63,11 @@ export class SoundEngine {
     this.isHornActive = false;
 
     this.radioStations = [
-      { name: 'HEAD RADIO', url: '/game/audio/HEAD.wav' },
-      { name: 'DOUBLE CLEF FM', url: '/game/audio/CLASS.wav' },
-      { name: 'K-JAH', url: '/game/audio/KJAH.wav' },
-      { name: 'RISE FM', url: '/game/audio/RISE.wav' },
-      { name: 'LIPS 106', url: '/game/audio/LIPS.wav' },
-      { name: 'GAME FM', url: '/game/audio/GAME.wav' },
-      { name: 'MSX FM', url: '/game/audio/MSX.wav' },
-      { name: 'FLASHBACK FM', url: '/game/audio/FLASH.wav' },
-      { name: 'CHATTERBOX FM', url: '/game/audio/CHAT.wav' },
+      { name: 'HEAD RADIO', url: '/audio/head_radio.wav' },
+      { name: 'LIPS 106', url: '/audio/lips_106.wav' },
+      { name: 'RISE FM', url: '/audio/rise_fm.wav' },
+      { name: 'MSX FM', url: '/audio/msx_fm.wav' },
+      { name: 'FLASHBACK FM', url: '/audio/flashback_fm.wav' },
       { name: 'RADIO OFF', url: null },
     ];
     this.radioIndex = 0;

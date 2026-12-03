@@ -386,8 +386,8 @@ export class Gta3MapLoader {
     this.roadDimensions = new Map();
     this.groundCells = new Map();
     this.groundCellSize = 64;
-    this.streamRadius = 360;
-    this.streamRefreshDistance = 180;
+    this.streamRadius = 460;
+    this.streamRefreshDistance = 140;
     this.mapScale = mapScale;
     this.worldRoot = new THREE.Group();
     this.worldRoot.rotation.x = -Math.PI / 2;
@@ -782,7 +782,7 @@ export class Gta3MapLoader {
     this.groundCells.clear();
     for (const inst of this.allInstances) {
       const name = inst.modelName.toLowerCase();
-      if (!/(road|land|ground|sidewalk|pavement|walkway)/.test(name)) continue;
+      if (!/(road|land|ground|sidewalk|pavement|walkway|bridge|tunl|tunnel|pier|dock|ramp|overpass|street|avenue|hghwy|plaza|park)/.test(name)) continue;
       const cellX = Math.floor(inst.worldX / this.groundCellSize);
       const cellZ = Math.floor(inst.worldZ / this.groundCellSize);
       const key = `${cellX},${cellZ}`;
@@ -918,12 +918,9 @@ export class Gta3MapLoader {
 
           const isWater = key.includes('sea') || key.includes('water');
           const isGround =
-            key.includes('road') ||
-            key.includes('land') ||
-            key.includes('ground') ||
-            key.includes('sidewalk') ||
-            key.includes('pavement') ||
-            key.includes('walkway');
+            /(road|land|ground|sidewalk|pavement|walkway|bridge|tunl|tunnel|pier|dock|ramp|overpass|street|avenue|hghwy|plaza|park)/.test(
+              key
+            );
 
           for (const inst of instList) {
             const clone = template.clone();

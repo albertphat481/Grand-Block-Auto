@@ -1129,14 +1129,13 @@ function maintainPlayableSurface(dt) {
     unsupportedDuration = 0;
   }
 
-  const ground = gta3Loader.getGroundHeightAt(body.position.x, body.position.z, 48);
+  const ground = gta3Loader.getGroundHeightAt(body.position.x, body.position.z, 72);
   const supported = body === player.body ? player.isGrounded : hasVerticalSupport(body);
   if (
     supported &&
     ground &&
-    ground.distance <= 20 &&
-    body.position.y >= ground.height - 2.5 &&
-    body.position.y <= ground.height + 18
+    body.position.y >= ground.height - 4.0 &&
+    body.position.y <= ground.height + 24
   ) {
     lastSafePositions.set(body, {
       position: body.position.clone(),
@@ -1149,12 +1148,9 @@ function maintainPlayableSurface(dt) {
   if (supported) unsupportedDuration = 0;
   else unsupportedDuration += dt;
 
-  const outsideMap =
-    !ground ||
-    ground.distance > 48 ||
-    body.position.y <= oceanMesh.position.y + 2.2 ||
-    unsupportedDuration >= 1;
-  if (!outsideMap) return;
+  // Only rescue when actually falling below the map/ocean surface, never block driving on roads/bridges
+  const fellBelowMap = body.position.y <= oceanMesh.position.y + 0.5;
+  if (!fellBelowMap) return;
 
   const safePosition = lastSafePositions.get(body);
   if (!safePosition) return;
