@@ -4,9 +4,13 @@ import path from 'path';
 import { fileURLToPath } from 'node:url';
 
 const localGameRoot = process.env.GTA3_LOCAL_GAME_ROOT;
+const originalFileDir = fileURLToPath(new URL('./Original file/', import.meta.url));
+const publicGameDir = fileURLToPath(new URL('./public/game/', import.meta.url));
 const GAME_ROOT = localGameRoot
   ? path.resolve(localGameRoot)
-  : fileURLToPath(new URL('./public/game/', import.meta.url));
+  : fs.existsSync(path.join(originalFileDir, 'models', 'gta3.img'))
+    ? originalFileDir
+    : publicGameDir;
 
 if (localGameRoot && (!fs.existsSync(GAME_ROOT) || !fs.statSync(GAME_ROOT).isDirectory())) {
   throw new Error(`GTA3_LOCAL_GAME_ROOT is not a directory: ${GAME_ROOT}`);
@@ -21,6 +25,8 @@ const MIME_TYPES = {
   '.img': 'application/octet-stream',
   '.txd': 'application/octet-stream',
   '.dff': 'application/octet-stream',
+  '.col': 'application/octet-stream',
+  '.wav': 'audio/wav',
   '.json': 'application/json; charset=utf-8',
 };
 

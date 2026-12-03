@@ -16,7 +16,6 @@ import { RainSystem } from './world/RainSystem.js';
 import { ParticleFX } from './world/ParticleFX.js';
 import { Gta3MapLoader, MAP_WORLD_SCALE } from './world/Gta3MapLoader.js';
 import { Minimap } from './ui/Minimap.js';
-import { MobileControls } from './ui/MobileControls.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 
 function mapWorldPosition(x, y, z) {
@@ -654,6 +653,26 @@ const reportMapProgress = (message) => {
       repeatable: false,
     });
     city.hideFallbackCity();
+
+    // Snap Claude and the 3 starter cars directly onto real GTA III Portland road surfaces
+    const spawnY = gta3Loader.getSurfaceY(0, 20, 0);
+    player.body.position.set(0, spawnY + 1.05, 20);
+    player.body.velocity.set(0, 0, 0);
+    player.mesh.position.set(0, spawnY + 1.05, 20);
+
+    const starterRoadOffsets = [
+      { x: -4.5, z: 16.5 },
+      missionRoads[2] ? { x: missionRoads[2].worldX, z: missionRoads[2].worldZ } : { x: 12, z: 16 },
+      missionRoads[4] ? { x: missionRoads[4].worldX, z: missionRoads[4].worldZ } : { x: -12, z: 26 },
+    ];
+    cars.forEach((car, i) => {
+      const spot = starterRoadOffsets[i % starterRoadOffsets.length];
+      const cy = gta3Loader.getSurfaceY(spot.x, spot.z, spawnY);
+      car.body.position.set(spot.x, cy + 0.65, spot.z);
+      car.body.velocity.set(0, 0, 0);
+      car.syncMesh();
+    });
+
     for (const body of [player.body, ...cars.map((car) => car.body)]) {
       lastSafePositions.set(body, {
         position: body.position.clone(),
@@ -1036,6 +1055,7 @@ function enterVehicle(car) {
     });
   }
   player.mesh.visible = false;
+  if (car.headlightBeam && !car.exploded) car.headlightBeam.intensity = 14;
   world.removeBody(player.body);
   interactPrompt.classList.add('hidden');
   radioHud.textContent = soundEngine.getRadioStationName();
@@ -1086,6 +1106,7 @@ function exitVehicle(force = false) {
     player.body.position.z
   );
 
+  if (car.headlightBeam) car.headlightBeam.intensity = 0;
   activeVehicle = null;
   radioHud.classList.add('hidden');
   soundEngine.stopRadio();
@@ -1155,37 +1176,6 @@ function maintainPlayableSurface(dt) {
 }
 
 let hornPressed = false;
-const mobileControls = new MobileControls(player, renderer.domElement, {
-  onFire: () => {
-    soundEngine.unlock();
-    if (player.weapon !== 'pistol') selectWeapon('pistol');
-    firePistol();
-  },
-  onSwapWeapon: () => {
-    soundEngine.unlock();
-    selectWeapon(player.weapon === 'pistol' ? 'fist' : 'pistol');
-  },
-  onToggleVehicle: () => {
-    soundEngine.unlock();
-    if (isWasted) return;
-    if (activeVehicle) {
-      exitVehicle();
-    } else {
-      const car = findNearestCar();
-      if (car) enterVehicle(car);
-    }
-  },
-  onHorn: (active) => {
-    soundEngine.unlock();
-    hornPressed = active;
-  },
-  onRadio: () => {
-    soundEngine.unlock();
-    if (activeVehicle) {
-      radioHud.textContent = soundEngine.cycleRadio();
-    }
-  },
-});
 window.addEventListener('keydown', (e) => {
   soundEngine.unlock();
   if (e.code === 'Escape' && worldMapOpen) {
@@ -1604,13 +1594,11 @@ function animate() {
     interactPrompt.classList.add('hidden');
     speedometerHud.textContent = `${Math.round(activeVehicle.speed * 3.6)} KM/H`;
     speedometerHud.classList.remove('hidden');
-    mobileControls.setMode(true, false);
   } else {
     player.update(dt);
     const nearbyCar = findNearestCar();
     interactPrompt.classList.toggle('hidden', !nearbyCar);
     speedometerHud.classList.add('hidden');
-    mobileControls.setMode(false, Boolean(nearbyCar));
   }
 
   maintainPlayableSurface(dt);

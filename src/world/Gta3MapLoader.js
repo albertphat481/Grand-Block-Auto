@@ -819,6 +819,25 @@ export class Gta3MapLoader {
     return nearest ? { height: nearest.y, distance: nearestDistance } : null;
   }
 
+  /**
+   * Raycasts downward against loaded Cannon-es map colliders to find the exact
+   * playable road/ground surface Y at (x, z).
+   */
+  getSurfaceY(x, z, fallbackY = 0) {
+    const result = new CANNON.RaycastResult();
+    this.world.raycastClosest(
+      new CANNON.Vec3(x, 60, z),
+      new CANNON.Vec3(x, -25, z),
+      { skipBackfaces: false },
+      result
+    );
+    if (result.hasHit && result.hitNormalWorld.y > 0.35) {
+      return result.hitPointWorld.y;
+    }
+    const g = this.getGroundHeightAt(x, z, 48);
+    return g ? g.height : fallbackY;
+  }
+
   async _loadRegion(centerX, centerZ, onProgress) {
     if (!this.getGroundHeightAt(centerX, centerZ, MAX_STREAM_GROUND_DISTANCE)) {
       if (this.streamCenter) return;
