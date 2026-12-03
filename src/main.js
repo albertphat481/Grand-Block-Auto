@@ -1300,6 +1300,10 @@ function exitVehicle(force = false) {
 
   if (car.headlightBeam) car.headlightBeam.intensity = 0;
   activeVehicle = null;
+  if (Math.abs(camera.fov - 65) > 0.1) {
+    camera.fov = 65;
+    camera.updateProjectionMatrix();
+  }
   radioHud.classList.add('hidden');
   soundEngine.stopRadio();
 }
@@ -1437,10 +1441,10 @@ window.addEventListener('mouseup', (e) => {
 });
 
 function updateVehicleCamera(car, dt) {
-  // Auto-align camera behind the car when driving and mouse isn't actively moving
+  // Smoothly auto-align camera behind the car with subtle speed-based FOV & spring lag
   if (
     car.speed > 1.0 &&
-    performance.now() - player.lastMouseMoveTime > 900
+    performance.now() - player.lastMouseMoveTime > 750
   ) {
     const fwd = new CANNON.Vec3(0, 0, -1);
     car.body.quaternion.vmult(fwd, fwd);
@@ -1448,14 +1452,22 @@ function updateVehicleCamera(car, dt) {
     let diff = carYaw - player.cameraYaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    player.cameraYaw += diff * Math.min(1, dt * 3.8);
+    const alignRate = 1 - Math.exp(-5.2 * dt);
+    player.cameraYaw += diff * alignRate;
+  }
+
+  // Dynamic FOV widens gently with speed (65 -> 73 deg) for strong sense of weight & momentum
+  const targetFov = 65 + Math.min(1, car.speed / 44) * 8;
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-4.5 * dt));
+    camera.updateProjectionMatrix();
   }
 
   const targetX = car.body.position.x;
-  const targetY = car.body.position.y + 1.4;
+  const targetY = car.body.position.y + 1.38;
   const targetZ = car.body.position.z;
 
-  const dist = player.cameraMode === 1 ? 5.2 : player.cameraMode === 2 ? 9.6 : 7.2;
+  const dist = player.cameraMode === 1 ? 5.2 : player.cameraMode === 2 ? 9.6 : 7.0;
   const horizDist = dist * Math.cos(player.cameraPitch);
   const vertDist = dist * Math.sin(player.cameraPitch);
 
@@ -1468,17 +1480,21 @@ function updateVehicleCamera(car, dt) {
   const result = new CANNON.RaycastResult();
   world.raycastClosest(from, to, { skipBackfaces: true }, result);
 
+  let camX = desiredX;
+  let camY = desiredY;
+  let camZ = desiredZ;
   if (result.hasHit && result.body !== car.body) {
     const safeDist = Math.max(1.4, result.distance - 0.35);
     const t = safeDist / from.distanceTo(to);
-    camera.position.set(
-      targetX + (desiredX - targetX) * t,
-      Math.max(0.6, targetY + (desiredY - targetY) * t),
-      targetZ + (desiredZ - targetZ) * t
-    );
-  } else {
-    camera.position.set(desiredX, desiredY, desiredZ);
+    camX = targetX + (desiredX - targetX) * t;
+    camY = Math.max(0.6, targetY + (desiredY - targetY) * t);
+    camZ = targetZ + (desiredZ - targetZ) * t;
   }
+
+  const camLerp = 1 - Math.exp(-16.0 * dt);
+  camera.position.x += (camX - camera.position.x) * camLerp;
+  camera.position.y += (camY - camera.position.y) * camLerp;
+  camera.position.z += (camZ - camera.position.z) * camLerp;
 
   camera.lookAt(targetX, targetY - 0.2, targetZ);
 }

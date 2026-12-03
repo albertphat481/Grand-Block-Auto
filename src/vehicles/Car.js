@@ -5,11 +5,11 @@ import { buildHighPolyCarMesh } from './CarModels.js';
 export const MAX_VEHICLE_SPEED_KMH = 160;
 export const MAX_VEHICLE_SPEED = MAX_VEHICLE_SPEED_KMH / 3.6;
 const MAX_FORWARD_SPEED = MAX_VEHICLE_SPEED;
-const MAX_REVERSE_SPEED = 10;
-const ACCEL_FORCE = 24;
-const BRAKE_FORCE = 34;
-const TURN_SPEED = 2.6;
-const DRIFT_TURN_BOOST = 1.35;
+const MAX_REVERSE_SPEED = 11;
+const ACCEL_FORCE = 25;
+const BRAKE_FORCE = 40;
+const TURN_SPEED = 2.45;
+const DRIFT_TURN_BOOST = 1.32;
 
 export class Car {
   /**
@@ -28,6 +28,7 @@ export class Car {
     this.name = name;
 
     this.steerAngle = 0;
+    this.smoothedSteer = 0;
     this.wheelSpin = 0;
     this.speed = 0;
     this.health = 100;
@@ -281,28 +282,33 @@ export class Car {
       ? (input.left ? 1 : 0) - (input.right ? 1 : 0)
       : 0;
     const handbrake = Boolean(input && input.handbrake);
-    const boostMult = input && input.boost ? 1.45 : 1.0;
+    const boostMult = input && input.boost ? 1.4 : 1.0;
+    const isSport = this.name === 'BANSHEE' || this.name === 'STALLION';
+    const isPolice = this.name === 'POLICE';
+    const powerMult = isSport ? 1.15 : isPolice ? 1.08 : 1.0;
 
-    // Longitudinal acceleration / braking / reverse
+    // Progressive torque curve: strong planted launch, smooth pull, aerodynamic drag at top speed
+    const speedRatio = Math.min(1, Math.max(0, forwardSpeed) / MAX_FORWARD_SPEED);
     if (accelInput > 0) {
       if (forwardSpeed < MAX_FORWARD_SPEED) {
-        forwardSpeed += ACCEL_FORCE * boostMult * dt;
+        const torqueCurve = 1.15 - speedRatio * 0.42;
+        forwardSpeed += ACCEL_FORCE * powerMult * boostMult * torqueCurve * dt;
       }
     } else if (accelInput < 0) {
       if (forwardSpeed > 0.5) {
         forwardSpeed -= BRAKE_FORCE * dt;
       } else if (forwardSpeed > -MAX_REVERSE_SPEED) {
-        forwardSpeed -= ACCEL_FORCE * 0.7 * dt;
+        forwardSpeed -= ACCEL_FORCE * 0.72 * dt;
       }
     } else {
-      // Gentle rolling resistance
-      forwardSpeed *= Math.pow(0.45, dt);
-      if (Math.abs(forwardSpeed) < 0.05) forwardSpeed = 0;
+      // Natural engine braking & rolling resistance
+      forwardSpeed *= Math.pow(0.32, dt);
+      if (Math.abs(forwardSpeed) < 0.08) forwardSpeed = 0;
     }
 
     if (handbrake) {
-      // Handbrake slows forward speed slightly while letting rear slide
-      forwardSpeed *= Math.pow(0.35, dt);
+      // Handbrake slows forward speed while letting the rear kick out smoothly
+      forwardSpeed *= Math.pow(0.28, dt);
     }
 
     forwardSpeed = Math.max(
@@ -310,11 +316,11 @@ export class Car {
       Math.min(MAX_FORWARD_SPEED, forwardSpeed)
     );
 
-    // Lateral grip (high normally, looser during handbrake for light drift)
-    const lateralGripFactor = handbrake ? 0.14 : 0.004;
+    // Planted lateral tire grip (firmly planted normally; progressive controlled slide on handbrake)
+    const lateralGripFactor = handbrake ? 0.22 : 0.0012;
     lateralSpeed *= Math.pow(lateralGripFactor, dt);
 
-    // Reconstruct horizontal velocity & suppress micro-bounces over road Trimesh seams
+    // Reconstruct horizontal velocity & apply speed-based aerodynamic downforce
     vel.x = forward.x * forwardSpeed + right.x * lateralSpeed;
     vel.z = forward.z * forwardSpeed + right.z * lateralSpeed;
     const horizontalSpeed = Math.hypot(vel.x, vel.z);
@@ -323,27 +329,38 @@ export class Car {
       vel.x *= speedScale;
       vel.z *= speedScale;
     }
-    if (horizontalSpeed > 4.0 && vel.y > 1.6) {
-      vel.y = 1.6;
+    if (horizontalSpeed > 4.0) {
+      // Keep car planted to road slopes & suppress micro-bounces over Trimesh seams
+      if (vel.y > 1.2) vel.y = 1.2;
+      if (vel.y > -2.5 && vel.y <= 0.5) {
+        vel.y -= Math.min(3.5, horizontalSpeed * 0.08) * dt;
+      }
     }
 
-    // Steering (yaw angular velocity proportional to movement speed)
+    // Weighted, speed-sensitive steering: builds up smoothly (never twitchy) & stays stable at 160 km/h
     const absSpeed = Math.abs(forwardSpeed);
-    if (absSpeed > 0.2 && steerInput !== 0) {
-      const speedFactor = Math.min(1, absSpeed / 3.5);
+    const steerBlend = 1 - Math.exp(-(steerInput !== 0 ? 9.5 : 13.0) * dt);
+    this.smoothedSteer += (steerInput - this.smoothedSteer) * steerBlend;
+
+    if (absSpeed > 0.25 && Math.abs(this.smoothedSteer) > 0.005) {
+      const lowSpeedRamp = Math.min(1, absSpeed / 4.2);
+      // Reduce yaw sensitivity smoothly at high speeds so steering feels heavy and planted
+      const highSpeedStability = 1.0 - Math.min(0.42, (absSpeed / MAX_FORWARD_SPEED) * 0.42);
       const dirSign = forwardSpeed >= 0 ? 1 : -1;
       const driftMult = handbrake ? DRIFT_TURN_BOOST : 1.0;
-      this.body.angularVelocity.y =
-        steerInput * TURN_SPEED * speedFactor * dirSign * driftMult;
+      const targetYawRate =
+        this.smoothedSteer * TURN_SPEED * lowSpeedRamp * highSpeedStability * dirSign * driftMult;
+      const yawLerp = 1 - Math.exp(-11.0 * dt);
+      this.body.angularVelocity.y += (targetYawRate - this.body.angularVelocity.y) * yawLerp;
     } else {
-      this.body.angularVelocity.y *= Math.pow(0.02, dt);
+      this.body.angularVelocity.y *= Math.pow(0.005, dt);
     }
 
     this.speed = Math.hypot(vel.x, vel.z);
 
     // Visual wheel steering & spinning
-    const targetSteer = steerInput * 0.42;
-    this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, dt * 12);
+    const targetSteer = this.smoothedSteer * 0.4;
+    this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, dt * 14);
     this.frontLeftWheel.steerPivot.rotation.y = this.steerAngle;
     this.frontRightWheel.steerPivot.rotation.y = this.steerAngle;
 
@@ -353,13 +370,14 @@ export class Car {
     this.rearLeftWheel.spinGroup.rotation.x = this.wheelSpin;
     this.rearRightWheel.spinGroup.rotation.x = this.wheelSpin;
 
-    // RAGE / GTA IV-style heavy suspension body roll & pitch
+    // Weighted chassis suspension: squat on launch, nose-dive on brake, body roll on corners
     const bodyTiltTarget = this.gtaWrapper || this.proceduralGroup;
     if (bodyTiltTarget) {
-      const targetPitch = accelInput > 0 ? 0.032 : accelInput < 0 ? -0.042 : 0;
-      const targetRoll = -steerInput * Math.min(1, absSpeed / 12) * 0.06;
-      bodyTiltTarget.rotation.x += (targetPitch - bodyTiltTarget.rotation.x) * Math.min(1, dt * 8);
-      bodyTiltTarget.rotation.z += (targetRoll - bodyTiltTarget.rotation.z) * Math.min(1, dt * 8);
+      const targetPitch = accelInput > 0 ? 0.036 : accelInput < 0 ? -0.048 : 0;
+      const targetRoll = -this.smoothedSteer * Math.min(1, absSpeed / 11) * 0.068;
+      const suspLerp = 1 - Math.exp(-8.5 * dt);
+      bodyTiltTarget.rotation.x += (targetPitch - bodyTiltTarget.rotation.x) * suspLerp;
+      bodyTiltTarget.rotation.z += (targetRoll - bodyTiltTarget.rotation.z) * suspLerp;
     }
 
     // Dynamic brake light intensity (brighter when braking or handbraking)
