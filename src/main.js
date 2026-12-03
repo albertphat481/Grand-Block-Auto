@@ -87,6 +87,8 @@ const lobbyRoomInput = document.getElementById('lobby-room');
 const lobbyRandomRoomBtn = document.getElementById('lobby-random-room');
 const lobbyCopyLinkBtn = document.getElementById('lobby-copy-link');
 const lobbyQualitySelect = document.getElementById('lobby-quality');
+const lobbyRoomsList = document.getElementById('lobby-rooms-list');
+const lobbyRoomsCount = document.getElementById('lobby-rooms-count');
 const onlineBadge = document.getElementById('online-badge');
 const onlineStatusText = document.getElementById('online-status-text');
 const onlineChatPanel = document.getElementById('online-chat-panel');
@@ -110,6 +112,48 @@ if (lobbyQualitySelect) {
   lobbyQualitySelect.value = graphicsQuality;
 }
 
+function renderLobbyRooms(rooms) {
+  if (!lobbyRoomsList) return;
+  if (lobbyRoomsCount) {
+    lobbyRoomsCount.textContent = `${rooms.length} phòng`;
+  }
+  lobbyRoomsList.textContent = '';
+  if (!rooms.length) {
+    const empty = document.createElement('div');
+    empty.className = 'lobby-rooms-empty';
+    empty.textContent = 'Chưa có phòng nào đang mở — bấm VÀO PHÒNG ONLINE để tạo phòng mới!';
+    lobbyRoomsList.appendChild(empty);
+    return;
+  }
+  for (const r of rooms) {
+    const row = document.createElement('div');
+    row.className = 'lobby-room-item';
+
+    const meta = document.createElement('div');
+    meta.className = 'lobby-room-meta';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'lobby-room-name';
+    nameEl.textContent = r.room;
+    const subEl = document.createElement('span');
+    subEl.className = 'lobby-room-sub';
+    subEl.textContent = `Chủ phòng: ${r.host} • ${r.players} người online`;
+    meta.append(nameEl, subEl);
+
+    const joinBtn = document.createElement('button');
+    joinBtn.type = 'button';
+    joinBtn.className = 'lobby-room-join';
+    joinBtn.textContent = 'VÀO NGAY';
+    joinBtn.addEventListener('click', () => {
+      if (lobbyRoomInput) lobbyRoomInput.value = r.room;
+      setLobbyMode('online');
+      if (gameReady) requestLock();
+    });
+
+    row.append(meta, joinBtn);
+    lobbyRoomsList.appendChild(row);
+  }
+}
+
 function setLobbyMode(mode) {
   lobbyMode = mode;
   modeSoloBtn?.classList.toggle('active', mode === 'solo');
@@ -117,6 +161,11 @@ function setLobbyMode(mode) {
   modeOnlineBtn?.classList.toggle('active', mode === 'online');
   modeOnlineBtn?.setAttribute('aria-selected', String(mode === 'online'));
   lobbyOnlinePanel?.classList.toggle('hidden', mode !== 'online');
+  if (mode === 'online' && !overlay.classList.contains('hidden')) {
+    onlineManager?.startLobbyDiscovery(renderLobbyRooms);
+  } else {
+    onlineManager?.stopLobbyDiscovery();
+  }
   if (gameReady) {
     startBtn.textContent = mode === 'online' ? 'VÀO PHÒNG ONLINE' : 'BẮT ĐẦU CHƠI';
   }
@@ -143,11 +192,9 @@ lobbyCopyLinkBtn?.addEventListener('click', async () => {
   }
 });
 
-// Auto-switch to Online Mode if opened via ?room=INVITE_CODE
 const urlRoomParam = new URLSearchParams(window.location.search).get('room');
 if (urlRoomParam && lobbyRoomInput) {
   lobbyRoomInput.value = urlRoomParam.trim().toUpperCase().slice(0, 20);
-  setLobbyMode('online');
 }
 
 function appendChatMessage(sender, text) {
@@ -412,6 +459,11 @@ const onlineManager = new OnlineManager(scene, {
     }
   },
 });
+
+// Auto-switch to Online Mode & start live room discovery if opened via ?room=INVITE_CODE
+if (urlRoomParam) {
+  setLobbyMode('online');
+}
 
 function renderOnlineRoster() {
   if (!rosterOpen || !onlineRoster || !rosterList || !onlineManager.enabled) return;

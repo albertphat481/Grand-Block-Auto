@@ -759,6 +759,83 @@ body {
   color: #9bd6c0;
 }
 
+.lobby-rooms-box {
+  margin-top: 10px;
+  border: 1px solid rgba(52, 232, 158, 0.28);
+  border-radius: 4px;
+  background: rgba(7, 13, 18, 0.78);
+  padding: 8px 10px;
+}
+
+.lobby-rooms-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  font: 700 10px 'Roboto Mono', monospace;
+  letter-spacing: 0.8px;
+  color: #34e89e;
+}
+
+.lobby-rooms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.lobby-rooms-empty {
+  font: 600 11px 'Roboto Mono', monospace;
+  color: #7d96aa;
+  text-align: center;
+  padding: 8px 4px;
+}
+
+.lobby-room-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font: 600 11px 'Roboto Mono', monospace;
+  color: #e6eef5;
+}
+
+.lobby-room-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.lobby-room-name {
+  color: #f0b949;
+  font-weight: 700;
+}
+
+.lobby-room-sub {
+  font-size: 10px;
+  color: #8fb0c4;
+}
+
+.lobby-room-join {
+  padding: 4px 10px;
+  border: 1px solid #34e89e;
+  border-radius: 3px;
+  background: rgba(52, 232, 158, 0.2);
+  color: #6ff7c0;
+  font: 700 10px 'Roboto Mono', monospace;
+  cursor: pointer;
+}
+
+.lobby-room-join:hover {
+  background: #34e89e;
+  color: #081216;
+}
+
 #online-badge {
   margin-top: 8px;
   display: inline-flex;

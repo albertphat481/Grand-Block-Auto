@@ -6,7 +6,9 @@ const MQTT_BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt',
 ];
+const LOBBY_TOPIC = 'grandblockauto/_lobby/rooms';
 const STALE_PLAYER_MS = 12000;
+const STALE_ROOM_MS = 11000;
 
 function encodeMqttString(str) {
   const utf8 = new TextEncoder().encode(str);
@@ -122,11 +124,19 @@ export class OnlineManager {
     this.pingMs = null;
     this.lastPingSentAt = 0;
     this.pingTimer = null;
+    this.beaconTimer = null;
     this.reconnectTimer = null;
     this.sendAccum = 0;
     this.remotes = new Map();
     this.seenMsgIds = new Set();
     this._blipsBuf = [];
+
+    // Lobby room discovery state
+    this.lobbyBc = null;
+    this.lobbyWs = null;
+    this.lobbyRooms = new Map();
+    this.lobbyPruneTimer = null;
+    this.onRoomsUpdate = null;
 
     if (typeof window !== 'undefined') {
       window.addEventListener('beforeunload', () => {
@@ -138,10 +148,16 @@ export class OnlineManager {
   }
 
   connect(nickname, roomId) {
+    this.stopLobbyDiscovery();
     this.disconnect();
     this.enabled = true;
     this.nickname = (nickname || 'Claude').trim().slice(0, 16) || 'Claude';
-    this.roomId = (roomId || 'LIBERTY-1').trim().toUpperCase().slice(0, 20) || 'LIBERTY-1';
+    const cleanRoom = (roomId || 'LIBERTY-1')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9-_]/g, '')
+      .slice(0, 20);
+    this.roomId = cleanRoom || 'LIBERTY-1';
 
     if (typeof BroadcastChannel !== 'undefined') {
       try {
@@ -150,10 +166,167 @@ export class OnlineManager {
       } catch {
         this.bc = null;
       }
+      try {
+        this.lobbyBc = new BroadcastChannel('gba_online_lobby');
+      } catch {
+        this.lobbyBc = null;
+      }
     }
 
     this._connectWss();
-    this._emitStatus('ONLINE • ĐÃ VÀO PHÒNG');
+    this._publishRoomBeacon();
+    this.beaconTimer = setInterval(() => this._publishRoomBeacon(), 3500);
+    this._emitStatus('ONLINE');
+  }
+
+  _publishRoomBeacon() {
+    if (!this.enabled) return;
+    const beacon = {
+      type: 'room_beacon',
+      room: this.roomId,
+      host: this.nickname,
+      players: 1 + this.remotes.size,
+      ts: Date.now(),
+    };
+    if (this.lobbyBc) {
+      try {
+        this.lobbyBc.postMessage(beacon);
+      } catch {
+        // ignore
+      }
+    }
+    if (this.wsReady && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(buildMqttPublishPacket(LOBBY_TOPIC, JSON.stringify(beacon)));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  /**
+   * Listens to the global Liberty City room directory topic + BroadcastChannel
+   * so players in the Lobby Menu see all currently active online rooms in real time.
+   * @param {(rooms: Array<{room:string, host:string, players:number, lastSeen:number}>) => void} callback
+   */
+  startLobbyDiscovery(callback) {
+    this.onRoomsUpdate = callback;
+    this.lobbyRooms.clear();
+
+    const handleBeacon = (msg) => {
+      if (!msg || msg.type !== 'room_beacon' || !msg.room) return;
+      const key = String(msg.room).trim().toUpperCase();
+      if (!key) return;
+      const existing = this.lobbyRooms.get(key);
+      this.lobbyRooms.set(key, {
+        room: key,
+        host: msg.host || existing?.host || 'Player',
+        players: Math.max(1, Number(msg.players) || 1),
+        lastSeen: performance.now(),
+      });
+      this._emitLobbyRooms();
+    };
+
+    if (typeof BroadcastChannel !== 'undefined' && !this.lobbyBc) {
+      try {
+        this.lobbyBc = new BroadcastChannel('gba_online_lobby');
+        this.lobbyBc.onmessage = (ev) => handleBeacon(ev.data);
+      } catch {
+        this.lobbyBc = null;
+      }
+    } else if (this.lobbyBc) {
+      this.lobbyBc.onmessage = (ev) => handleBeacon(ev.data);
+    }
+
+    if (typeof WebSocket !== 'undefined' && !this.lobbyWs) {
+      try {
+        const ws = new WebSocket(MQTT_BROKERS[0], 'mqtt');
+        ws.binaryType = 'arraybuffer';
+        this.lobbyWs = ws;
+        ws.onopen = () => {
+          if (this.lobbyWs !== ws) return;
+          ws.send(buildMqttConnectPacket(`gba_lob_${this.playerId}`));
+        };
+        ws.onmessage = (ev) => {
+          if (this.lobbyWs !== ws) return;
+          const buf = new Uint8Array(ev.data);
+          let idx = 0;
+          while (idx < buf.length) {
+            const packetType = buf[idx] >> 4;
+            idx++;
+            let mult = 1;
+            let remLen = 0;
+            let b = 0;
+            do {
+              if (idx >= buf.length) return;
+              b = buf[idx++];
+              remLen += (b & 0x7f) * mult;
+              mult *= 128;
+            } while ((b & 0x80) !== 0);
+            const bodyEnd = Math.min(buf.length, idx + remLen);
+            if (packetType === 2) {
+              ws.send(buildMqttSubscribePacket(2, LOBBY_TOPIC));
+            } else if (packetType === 3 && idx + 2 <= bodyEnd) {
+              const topicLen = (buf[idx] << 8) | buf[idx + 1];
+              const payloadStart = idx + 2 + topicLen;
+              if (payloadStart <= bodyEnd) {
+                try {
+                  handleBeacon(JSON.parse(new TextDecoder().decode(buf.subarray(payloadStart, bodyEnd))));
+                } catch {
+                  // ignore
+                }
+              }
+            }
+            idx = bodyEnd;
+          }
+        };
+        ws.onerror = () => {};
+        ws.onclose = () => {
+          if (this.lobbyWs === ws) this.lobbyWs = null;
+        };
+      } catch {
+        this.lobbyWs = null;
+      }
+    }
+
+    if (!this.lobbyPruneTimer) {
+      this.lobbyPruneTimer = setInterval(() => {
+        const now = performance.now();
+        let changed = false;
+        for (const [key, info] of this.lobbyRooms.entries()) {
+          if (now - info.lastSeen > STALE_ROOM_MS) {
+            this.lobbyRooms.delete(key);
+            changed = true;
+          }
+        }
+        if (changed) this._emitLobbyRooms();
+      }, 3000);
+    }
+    this._emitLobbyRooms();
+  }
+
+  stopLobbyDiscovery() {
+    if (this.lobbyPruneTimer) {
+      clearInterval(this.lobbyPruneTimer);
+      this.lobbyPruneTimer = null;
+    }
+    if (this.lobbyWs) {
+      try {
+        this.lobbyWs.close();
+      } catch {
+        // ignore
+      }
+      this.lobbyWs = null;
+    }
+    if (this.lobbyBc && !this.enabled) {
+      this.lobbyBc.close();
+      this.lobbyBc = null;
+    }
+  }
+
+  _emitLobbyRooms() {
+    const list = [...this.lobbyRooms.values()].sort((a, b) => b.players - a.players);
+    this.onRoomsUpdate?.(list);
   }
 
   _connectWss() {
@@ -192,8 +365,9 @@ export class OnlineManager {
             ws.send(buildMqttSubscribePacket(1, `grandblockauto/${this.roomId}/state`));
             this.lastPingSentAt = performance.now();
             ws.send(new Uint8Array([0xc0, 0x00]));
-            this._emitStatus('ONLINE • KẾT NỐI TOÀN CẦU');
+            this._emitStatus('ONLINE');
             this._broadcast({ type: 'join', id: this.playerId, name: this.nickname });
+            this._publishRoomBeacon();
             this.pingTimer = setInterval(() => {
               if (this.wsReady && ws.readyState === WebSocket.OPEN) {
                 this.lastPingSentAt = performance.now();
@@ -254,6 +428,10 @@ export class OnlineManager {
       clearInterval(this.pingTimer);
       this.pingTimer = null;
     }
+    if (this.beaconTimer) {
+      clearInterval(this.beaconTimer);
+      this.beaconTimer = null;
+    }
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -261,6 +439,10 @@ export class OnlineManager {
     if (this.bc) {
       this.bc.close();
       this.bc = null;
+    }
+    if (this.lobbyBc) {
+      this.lobbyBc.close();
+      this.lobbyBc = null;
     }
     if (this.ws) {
       try {
@@ -473,7 +655,8 @@ export class OnlineManager {
 
   _emitStatus(label) {
     const pingText = this.pingMs ? ` • ${this.pingMs}ms` : '';
-    this.onStatus?.(`${label}${pingText}`, 1 + this.remotes.size);
+    const prefix = label.includes(this.roomId) ? label : `${label} • ${this.roomId}`;
+    this.onStatus?.(`${prefix}${pingText}`, 1 + this.remotes.size);
   }
 
   update(dt, localState) {
