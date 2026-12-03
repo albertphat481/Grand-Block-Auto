@@ -81,7 +81,8 @@ export class AICar {
       if (
         rayResult.hasHit &&
         rayResult.body !== this.car.body &&
-        rayResult.hitPointWorld.y > 0.12
+        Math.abs(rayResult.hitNormalWorld.y) < 0.5 &&
+        rayResult.hitPointWorld.y > pos.y - 0.15
       ) {
         return true;
       }

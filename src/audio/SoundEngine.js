@@ -73,7 +73,9 @@ export class SoundEngine {
     this.radioIndex = 0;
     this.radioAudio = null;
     this.radioPlaying = false;
+    this.stationOffsets = new Map();
     this.onRadioError = null;
+    this.onRadioChange = null;
     this.miscomAudio = new Audio('/audio/miscom.wav');
     this.miscomAudio.volume = 0.65;
 
@@ -252,8 +254,8 @@ export class SoundEngine {
   }
 
   cycleRadio() {
-    this.radioIndex = (this.radioIndex + 1) % this.radioStations.length;
     this.stopRadio();
+    this.radioIndex = (this.radioIndex + 1) % this.radioStations.length;
     this.startRadio();
     return this.getRadioStationName();
   }
@@ -268,8 +270,34 @@ export class SoundEngine {
     }
     const audio = new Audio(station.url);
     this.radioAudio = audio;
-    audio.loop = true;
+    // Never loop the same short clip endlessly — advance smoothly to the next station track when finished
+    audio.loop = false;
     audio.volume = 0.42;
+
+    const savedOffset = this.stationOffsets.get(station.name) || 0;
+    audio.addEventListener('loadedmetadata', () => {
+      if (this.radioAudio !== audio || !Number.isFinite(audio.duration) || audio.duration <= 2) return;
+      if (savedOffset > 0.5 && savedOffset < audio.duration - 2.0) {
+        audio.currentTime = savedOffset;
+      }
+    });
+
+    audio.addEventListener('ended', () => {
+      if (this.radioAudio !== audio) return;
+      this.stationOffsets.set(station.name, 0);
+      // Automatically rotate to the next music station (skipping RADIO OFF)
+      const musicCount = this.radioStations.filter((s) => Boolean(s.url)).length;
+      if (musicCount > 1) {
+        let nextIdx = (this.radioIndex + 1) % this.radioStations.length;
+        if (!this.radioStations[nextIdx].url) {
+          nextIdx = (nextIdx + 1) % this.radioStations.length;
+        }
+        this.radioIndex = nextIdx;
+        this.onRadioChange?.(this.radioStations[this.radioIndex].name);
+      }
+      this.startRadio();
+    });
+
     let errorHandled = false;
     const reportPlaybackError = (error) => {
       if (this.radioAudio !== audio || errorHandled) return;
@@ -290,8 +318,11 @@ export class SoundEngine {
   stopRadio() {
     this.radioPlaying = false;
     if (this.radioAudio) {
+      const station = this.radioStations[this.radioIndex];
+      if (station && station.url && Number.isFinite(this.radioAudio.currentTime)) {
+        this.stationOffsets.set(station.name, this.radioAudio.currentTime);
+      }
       this.radioAudio.pause();
-      this.radioAudio.currentTime = 0;
       this.radioAudio = null;
     }
   }

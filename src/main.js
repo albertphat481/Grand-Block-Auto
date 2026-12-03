@@ -375,6 +375,7 @@ let playerHp = 100;
 let isWasted = false;
 let wastedTimer = 0;
 let spawnGraceTimer = 3.0;
+let ramDamageCooldown = 0;
 let playerRammingContacts = new Set();
 let HOSPITAL_POS = mapWorldPosition(-46, 1.2, -23);
 
@@ -1111,6 +1112,11 @@ soundEngine.onRadioError = (stationName) => {
     radioHud.textContent = `${stationName} — KHÔNG THỂ PHÁT`;
   }
 };
+soundEngine.onRadioChange = (stationName) => {
+  if (activeVehicle) {
+    radioHud.textContent = stationName;
+  }
+};
 
 function findNearestCar() {
   let nearest = null;
@@ -1760,6 +1766,9 @@ function animate() {
   if (spawnGraceTimer > 0) {
     spawnGraceTimer -= rawDt;
   }
+  if (ramDamageCooldown > 0) {
+    ramDamageCooldown = Math.max(0, ramDamageCooldown - dt);
+  }
 
   // Recover from a missed collision surface on any GTA III island, not just
   // the original Portland-sized fallback-city bounds.
@@ -1778,38 +1787,40 @@ function animate() {
     }
   }
 
-  // Car-vs-Player ramming damage on foot (strict 3D elevation + visible mesh + line-of-sight check)
+  // Car-vs-Player ramming damage on foot:
+  // ONLY apply damage on ACTUAL physical contact in Cannon-es world.contacts
+  // with a visible car moving directly toward the player (eliminates all phantom hits).
   if (!isWasted && !activeVehicle) {
     const pp = player.body.position;
     const currentContacts = new Set();
     for (const c of allCars) {
-      if (!c.mesh.visible || c.exploded) continue;
+      if (!c.mesh.visible || c.exploded || c.speed <= 9.0) continue;
       const cp = c.body.position;
-      if (
-        c.speed > 7.0 &&
-        Math.abs(pp.y - cp.y) < 1.75 &&
-        Math.hypot(pp.x - cp.x, pp.z - cp.z) < 2.2
-      ) {
-        // Verify no solid building/wall lies between the car and the player
-        const losRay = new CANNON.RaycastResult();
-        world.raycastClosest(
-          new CANNON.Vec3(cp.x, cp.y + 0.3, cp.z),
-          new CANNON.Vec3(pp.x, pp.y + 0.3, pp.z),
-          { skipBackfaces: true },
-          losRay
-        );
-        const blockedByWall =
-          losRay.hasHit &&
-          losRay.body !== c.body &&
-          losRay.body !== player.body;
-        if (blockedByWall) continue;
+      if (Math.abs(pp.y - cp.y) > 1.35) continue;
+      const dx = pp.x - cp.x;
+      const dz = pp.z - cp.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 2.4) continue;
 
-        currentContacts.add(c);
-        if (!playerRammingContacts.has(c)) {
-          fx.spawnBlood(new THREE.Vector3(pp.x, pp.y + 0.4, pp.z));
-          damagePlayer(Math.round(Math.min(40, c.speed * 2.4)));
-          player.body.velocity.y = 4.5;
-        }
+      // Must have real physical contact between this car body and the player body
+      const hasPhysicalContact = world.contacts.some(
+        (ct) =>
+          (ct.bi === c.body && ct.bj === player.body) ||
+          (ct.bi === player.body && ct.bj === c.body)
+      );
+      if (!hasPhysicalContact) continue;
+
+      // Car must actually be moving toward the player
+      const cv = c.body.velocity;
+      const approach = (cv.x * dx + cv.z * dz) / Math.max(0.01, dist);
+      if (approach < 3.5) continue;
+
+      currentContacts.add(c);
+      if (!playerRammingContacts.has(c) && ramDamageCooldown <= 0) {
+        ramDamageCooldown = 1.25;
+        fx.spawnBlood(new THREE.Vector3(pp.x, pp.y + 0.4, pp.z));
+        damagePlayer(Math.round(Math.min(35, c.speed * 1.9)));
+        player.body.velocity.y = 4.2;
       }
     }
     playerRammingContacts = currentContacts;
