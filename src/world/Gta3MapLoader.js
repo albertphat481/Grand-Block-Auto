@@ -418,7 +418,11 @@ export class Gta3MapLoader {
     await Promise.all(
       colFiles.map(async (rel) => {
         try {
-          const response = await fetch(`/game/${rel}`);
+          let response = await fetch(`/game/${rel}`);
+          if (!response.ok) {
+            const lowerName = rel.split('/').pop().toLowerCase();
+            response = await fetch(`/game/col/${lowerName}`);
+          }
           if (!response.ok) {
             unavailableCollisionFiles.push(`${rel} (${response.status})`);
             return;
