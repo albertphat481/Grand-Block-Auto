@@ -827,22 +827,28 @@ export class Gta3MapLoader {
   }
 
   /**
-   * Raycasts downward against loaded Cannon-es map colliders to find the exact
-   * playable road/ground surface Y at (x, z).
+   * Raycasts downward against loaded Cannon-es map colliders near the known road
+   * elevation (never from y=60 sky, which would hit building roofs or elevated tracks)
+   * to find the exact playable road/sidewalk surface Y at (x, z).
    */
   getSurfaceY(x, z, fallbackY = 0) {
+    const g = this.getGroundHeightAt(x, z, 36);
+    const baseY = g ? g.height : fallbackY;
     const result = new CANNON.RaycastResult();
     this.world.raycastClosest(
-      new CANNON.Vec3(x, 60, z),
-      new CANNON.Vec3(x, -25, z),
+      new CANNON.Vec3(x, baseY + 2.8, z),
+      new CANNON.Vec3(x, baseY - 3.5, z),
       { skipBackfaces: false },
       result
     );
-    if (result.hasHit && result.hitNormalWorld.y > 0.35) {
+    if (
+      result.hasHit &&
+      result.hitNormalWorld.y > 0.45 &&
+      Math.abs(result.hitPointWorld.y - baseY) <= 2.6
+    ) {
       return result.hitPointWorld.y;
     }
-    const g = this.getGroundHeightAt(x, z, 48);
-    return g ? g.height : fallbackY;
+    return baseY;
   }
 
   async _loadRegion(centerX, centerZ, onProgress) {

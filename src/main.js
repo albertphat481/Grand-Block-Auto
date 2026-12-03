@@ -624,11 +624,14 @@ const reportMapProgress = (message) => {
       statPickups[1].mesh.position.set(ax, gta3Loader.getSurfaceY(ax, az, spawnY) + 0.65, az);
     }
 
-    const snapRoadPos = (x, z, fallbackY = spawnY) =>
-      new THREE.Vector3(x, gta3Loader.getSurfaceY(x, z, fallbackY) + 0.12, z);
+    const snapRoadPos = (x, z, fallbackY = spawnY) => {
+      const y = gta3Loader.getSurfaceY(x, z, fallbackY);
+      return new THREE.Vector3(x, y + 0.12, z);
+    };
+    const roadElev = (road) => road.pos[2] + gta3Loader.worldRoot.position.y;
 
     const missionOnePosition = missionRoads.length > 4
-      ? snapRoadPos(missionRoads[4].worldX, missionRoads[4].worldZ)
+      ? snapRoadPos(missionRoads[4].worldX, missionRoads[4].worldZ, roadElev(missionRoads[4]))
       : snapRoadPos(baseSafehouse.x + 18, baseSafehouse.z - 12);
     missionDirector.addMissionGiver(missionOnePosition, {
       id: 'luigi-date-night',
@@ -871,12 +874,17 @@ function maintainCityPedestrians(dt, focusPosition) {
       );
       if (!route) return;
 
-      // Ground every waypoint onto the exact road/sidewalk collision surface
+      // Ground every waypoint strictly onto the road/sidewalk surface (never roofs or sky)
       const groundedRoute = route.map((pt) => {
         const grounded = pt.clone();
-        grounded.height = gta3Loader.getSurfaceY(pt.x, pt.y, pt.height ?? 0);
+        const roadBaseY = pt.height ?? focusPosition.y;
+        const surfaceY = gta3Loader.getSurfaceY(pt.x, pt.y, roadBaseY);
+        grounded.height =
+          Math.abs(surfaceY - roadBaseY) <= 2.5 ? surfaceY : roadBaseY;
         return grounded;
       });
+      // Reject routes whose elevation is far above/below the player's current street level
+      if (Math.abs(groundedRoute[0].height - focusPosition.y) > 5.0) return;
 
       const shirtPalette = ['#4b5d73', '#7a3b3b', '#3d6347', '#8c6d3f', '#524966', '#2e3844', '#7a5238'];
       const shirtColor = shirtPalette[Math.floor(Math.random() * shirtPalette.length)];
