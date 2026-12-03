@@ -83,7 +83,7 @@ function setWorldMapOpen(open) {
   mapDialog.setAttribute('aria-hidden', String(!open));
   mapToggle.setAttribute('aria-expanded', String(open));
   if (open) mapClose.focus();
-  else mapToggle.focus();
+  else document.activeElement?.blur();
 }
 
 helpToggle.addEventListener('click', (e) => {
@@ -111,7 +111,7 @@ scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0019);
 const camera = new THREE.PerspectiveCamera(
   65,
   window.innerWidth / window.innerHeight,
-  0.2,
+  0.55,
   1400
 );
 
@@ -554,9 +554,14 @@ const reportMapProgress = (message) => {
           return distance < nearestDistance ? road : nearest;
         }, null);
       if (hospitalRoad) {
+        const hy = gta3Loader.getSurfaceY(
+          hospitalRoad.worldX,
+          hospitalRoad.worldZ,
+          hospitalRoad.pos[2] + gta3Loader.worldRoot.position.y
+        );
         HOSPITAL_POS = new THREE.Vector3(
           hospitalRoad.worldX,
-          hospitalRoad.pos[2] + gta3Loader.worldRoot.position.y + 1.2,
+          hy + 1.1,
           hospitalRoad.worldZ
         );
       }
@@ -579,8 +584,11 @@ const reportMapProgress = (message) => {
       }
     );
 
-    const baseSafehouse = HOSPITAL_POS.clone();
-    baseSafehouse.y += 1.2;
+    const baseSafehouse = new THREE.Vector3(
+      HOSPITAL_POS.x,
+      gta3Loader.getSurfaceY(HOSPITAL_POS.x, HOSPITAL_POS.z, 0) + 0.12,
+      HOSPITAL_POS.z
+    );
     missionDirector.addSafehouse(baseSafehouse, 'Sweeney Safehouse');
 
     const missionRoads = gta3Loader.allInstances
@@ -591,9 +599,42 @@ const reportMapProgress = (message) => {
         return da - db;
       });
 
+    // Snap AI cars onto real Portland roads instead of the old fake 7x7 grid
+    aiCars.forEach((ai, i) => {
+      const road = missionRoads[(i * 3 + 5) % Math.max(1, missionRoads.length)];
+      if (road) {
+        const ry = gta3Loader.getSurfaceY(road.worldX, road.worldZ, spawnY);
+        ai.car.body.position.set(road.worldX, ry + 0.65, road.worldZ);
+        ai.car.body.velocity.set(0, 0, 0);
+        ai.car.syncMesh();
+      }
+    });
+
+    // Snap Taxi Mission rings & Health/Armor pickups onto real road surfaces
+    if (missionRoads.length >= 6) {
+      const rStart = missionRoads[1];
+      const rDest = missionRoads[Math.min(12, missionRoads.length - 1)];
+      streetServices.repositionMissions(
+        new THREE.Vector3(rStart.worldX, gta3Loader.getSurfaceY(rStart.worldX, rStart.worldZ, spawnY) + 0.08, rStart.worldZ),
+        new THREE.Vector3(rDest.worldX, gta3Loader.getSurfaceY(rDest.worldX, rDest.worldZ, spawnY) + 0.08, rDest.worldZ)
+      );
+    }
+    if (statPickups[0]) {
+      const hy = gta3Loader.getSurfaceY(HOSPITAL_POS.x, HOSPITAL_POS.z + 4, spawnY);
+      statPickups[0].mesh.position.set(HOSPITAL_POS.x, hy + 0.65, HOSPITAL_POS.z + 4);
+    }
+    if (statPickups[1] && missionRoads[3]) {
+      const ax = missionRoads[3].worldX;
+      const az = missionRoads[3].worldZ;
+      statPickups[1].mesh.position.set(ax, gta3Loader.getSurfaceY(ax, az, spawnY) + 0.65, az);
+    }
+
+    const snapRoadPos = (x, z, fallbackY = spawnY) =>
+      new THREE.Vector3(x, gta3Loader.getSurfaceY(x, z, fallbackY) + 0.12, z);
+
     const missionOnePosition = missionRoads.length
-      ? new THREE.Vector3(missionRoads[0].worldX, baseSafehouse.y, missionRoads[0].worldZ)
-      : new THREE.Vector3(baseSafehouse.x + 18, baseSafehouse.y, baseSafehouse.z - 12);
+      ? snapRoadPos(missionRoads[0].worldX, missionRoads[0].worldZ)
+      : snapRoadPos(baseSafehouse.x + 18, baseSafehouse.z - 12);
     missionDirector.addMissionGiver(missionOnePosition, {
       id: 'luigi-date-night',
       giverName: 'LUIGI GOTERELL',
@@ -605,15 +646,15 @@ const reportMapProgress = (message) => {
         { speaker: 'Luigi', text: 'Không đi lan man. Nhiệm vụ bắt đầu khi cậu vào xe và tới vòng vàng.', duration: 4.2, angle: 1.1, distance: 7 },
       ],
       phases: [
-        { type: 'drive', label: 'LÊN XE', position: missionOnePosition.clone().add(new THREE.Vector3(8, 0, 8)), radius: 3.4, timeLimit: 50, color: '#f2c14e', lines: [] },
-        { type: 'drive', label: 'ĐƯA KHÁCH', position: new THREE.Vector3(baseSafehouse.x - 22, baseSafehouse.y, baseSafehouse.z + 18), radius: 3.8, timeLimit: 55, color: '#55b9ff', lines: [
+        { type: 'drive', label: 'LÊN XE', position: snapRoadPos(missionOnePosition.x + 8, missionOnePosition.z + 8), radius: 3.8, timeLimit: 50, color: '#f2c14e', lines: [] },
+        { type: 'drive', label: 'ĐƯA KHÁCH', position: snapRoadPos(baseSafehouse.x - 22, baseSafehouse.z + 18), radius: 4.2, timeLimit: 55, color: '#55b9ff', lines: [
           { speaker: 'Luigi', text: 'Nhanh lên. Luigi không thích chờ.', duration: 3.8, angle: 2.2, distance: 8 },
         ] },
       ],
       repeatable: false,
     });
 
-    const joeyPosition = missionOnePosition.clone().add(new THREE.Vector3(14, 0, 10));
+    const joeyPosition = snapRoadPos(missionOnePosition.x + 14, missionOnePosition.z + 10);
     missionDirector.addMissionGiver(joeyPosition, {
       id: 'joey-motor-parts',
       giverName: 'JOEY LEONE',
@@ -625,15 +666,15 @@ const reportMapProgress = (message) => {
         { speaker: 'Joey', text: 'Lái xe đến bến kiểm tra ở phía bắc rồi báo đã an toàn.', duration: 4.4, angle: 1.5, distance: 7 },
       ],
       phases: [
-        { type: 'drive', label: 'LÁI XE NGUYÊN VẸN', position: joeyPosition.clone().add(new THREE.Vector3(-2, 0, 22)), radius: 4.2, timeLimit: 65, color: '#f2c14e', lines: [] },
-        { type: 'drive', label: 'GIAO XE', position: joeyPosition.clone().add(new THREE.Vector3(18, 0, 32)), radius: 4.2, timeLimit: 60, color: '#55b9ff', lines: [
+        { type: 'drive', label: 'LÁI XE NGUYÊN VẸN', position: snapRoadPos(joeyPosition.x - 2, joeyPosition.z + 22), radius: 4.5, timeLimit: 65, color: '#f2c14e', lines: [] },
+        { type: 'drive', label: 'GIAO XE', position: snapRoadPos(joeyPosition.x + 18, joeyPosition.z + 32), radius: 4.5, timeLimit: 60, color: '#55b9ff', lines: [
           { speaker: 'Joey', text: 'Đừng để cảnh sát chặn đường. Hai phút nữa là vụ này bị lộ.', duration: 4.0, angle: 2.4, distance: 8 },
         ] },
       ],
       repeatable: false,
     });
 
-    const eightPosition = joeyPosition.clone().add(new THREE.Vector3(-18, 0, -14));
+    const eightPosition = snapRoadPos(joeyPosition.x - 18, joeyPosition.z - 14);
     missionDirector.addMissionGiver(eightPosition, {
       id: '8ball-car-shop',
       giverName: '8-BALL',
@@ -645,8 +686,8 @@ const reportMapProgress = (message) => {
         { speaker: '8-Ball', text: 'Cậu lái; tôi lo cửa. Không gây truy nã.', duration: 4.2, angle: 1.4, distance: 7.5 },
       ],
       phases: [
-        { type: 'drive', label: 'TÌM GARAGE', position: eightPosition.clone().add(new THREE.Vector3(8, 0, -16)), radius: 4.2, timeLimit: 70, color: '#f2c14e', lines: [] },
-        { type: 'drive', label: 'ĐƯA XE VÀO GARAGE', position: eightPosition.clone().add(new THREE.Vector3(20, 0, -26)), radius: 4.5, timeLimit: 55, color: '#55b9ff', lines: [
+        { type: 'drive', label: 'TÌM GARAGE', position: snapRoadPos(eightPosition.x + 8, eightPosition.z - 16), radius: 4.5, timeLimit: 70, color: '#f2c14e', lines: [] },
+        { type: 'drive', label: 'ĐƯA XE VÀO GARAGE', position: snapRoadPos(eightPosition.x + 20, eightPosition.z - 26), radius: 4.8, timeLimit: 55, color: '#55b9ff', lines: [
           { speaker: '8-Ball', text: 'Nhấn phanh. Đưa xe thẳng vào vòng xanh.', duration: 3.8, angle: 2.4, distance: 8 },
         ] },
       ],

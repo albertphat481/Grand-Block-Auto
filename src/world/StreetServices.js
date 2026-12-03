@@ -188,6 +188,20 @@ export class StreetServices {
   }
 
   /**
+   * Repositions the Taxi mission rings onto real GTA III road surfaces.
+   */
+  repositionMissions(startVec, destVec) {
+    if (startVec) {
+      this.startPos.copy(startVec);
+      this.blueRing.position.copy(startVec);
+    }
+    if (destVec) {
+      this.destPos.copy(destVec);
+      this.yellowRing.position.copy(destVec);
+    }
+  }
+
+  /**
    * @param {number} dt
    * @param {import('./Car.js').Car | null} activeVehicle
    * @param {object} callbacks

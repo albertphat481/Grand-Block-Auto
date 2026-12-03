@@ -229,7 +229,7 @@ export class MissionDirector {
       }
     }
 
-    this.updateInteraction(playerPosition);
+    this.updateInteraction(playerPosition, activeVehicle);
   }
 
   setTarget(phase) {
@@ -241,9 +241,10 @@ export class MissionDirector {
     this.targets.push(marker);
   }
 
-  updateInteraction(playerPosition) {
-    if (this.active || this.cutscene) {
+  updateInteraction(playerPosition, activeVehicle = null) {
+    if (this.active || this.cutscene || activeVehicle) {
       this.prompt.classList.add('hidden');
+      this.pendingInteraction = null;
       return;
     }
 
@@ -259,6 +260,7 @@ export class MissionDirector {
 
     if (!nearest) {
       this.prompt.classList.add('hidden');
+      this.pendingInteraction = null;
       return;
     }
 

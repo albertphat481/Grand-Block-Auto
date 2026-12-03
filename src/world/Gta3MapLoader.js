@@ -758,8 +758,11 @@ export class Gta3MapLoader {
         this.mapScale;
       const side = new THREE.Vector2(-forward.y, forward.x);
       const center = new THREE.Vector2(road.worldX, road.worldZ);
-      const sidewalkHeight =
-        road.pos[2] + this.worldRoot.position.y + 0.16;
+      const sidewalkHeight = this.getSurfaceY(
+        road.worldX,
+        road.worldZ,
+        road.pos[2] + this.worldRoot.position.y
+      );
 
       for (const direction of [-1, 1]) {
         const sidewalk = center.clone().addScaledVector(side, sidewalkOffset * direction);
