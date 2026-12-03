@@ -263,6 +263,7 @@ const cars = [
 const aiCars = [
   new AICar(scene, world, carMaterial, {
     color: '#5a636e',
+    name: 'SENTINEL',
     waypoints: mapWorldRoute(
       createRoadLoop(
         -CITY_GRID_STEP / 2,
@@ -274,7 +275,8 @@ const aiCars = [
     startIndex: 0,
   }),
   new AICar(scene, world, carMaterial, {
-    color: '#c49622',
+    color: '#d4a11e',
+    name: 'CABBIE',
     waypoints: mapWorldRoute(
       createRoadLoop(
         -CITY_GRID_STEP * 1.5,
@@ -287,6 +289,7 @@ const aiCars = [
   }),
   new AICar(scene, world, carMaterial, {
     color: '#4e6348',
+    name: 'MANANA',
     waypoints: mapWorldRoute(
       createRoadLoop(
         CITY_GRID_STEP / 2,
@@ -298,7 +301,8 @@ const aiCars = [
     startIndex: 2,
   }),
   new AICar(scene, world, carMaterial, {
-    color: '#733838',
+    color: '#9e2626',
+    name: 'STALLION',
     waypoints: mapWorldRoute(
       createRoadLoop(
         -CITY_GRID_STEP / 2,
@@ -310,7 +314,8 @@ const aiCars = [
     startIndex: 0,
   }),
   new AICar(scene, world, carMaterial, {
-    color: '#2c3d52',
+    color: '#1b2636',
+    name: 'POLICE',
     waypoints: mapWorldRoute(
       createRoadLoop(
         -CITY_GRID_STEP * 1.5,
@@ -322,10 +327,6 @@ const aiCars = [
     startIndex: 3,
   }),
 ];
-const aiNames = ['SENTINEL', 'CABBIE', 'MANANA', 'STALLION', 'POLICE'];
-aiCars.forEach((ai, i) => {
-  ai.car.name = aiNames[i % aiNames.length];
-});
 
 // GTA III pedestrians are streamed around the player from the original ped IDEs.
 const npcs = [];
@@ -482,54 +483,8 @@ const reportMapProgress = (message) => {
 (async () => {
   try {
     await gta3Loader.init();
-    const vehicleModelMap = {
-      KURUMA: 'kuruma',
-      TAXI: 'taxi',
-      BANSHEE: 'banshee',
-    };
-    const vehicleEntries = [...gta3Loader.modelDb.values()].filter(
-      (entry) =>
-        entry.kind === 'car' &&
-        gta3Loader.assets.gta3Img.has(`${entry.modelName}.dff`)
-    );
-    pedestrianEntries = gta3Loader.pedModels.filter(
-      (entry) =>
-        entry.modelName.toLowerCase() !== 'null' &&
-        gta3Loader.assets.gta3Img.has(`${entry.modelName}.dff`)
-    );
-    pedestrianModelOrder = [...pedestrianEntries];
-    shufflePedestrianModels();
-    const policeEntry = vehicleEntries.find(
-      (entry) => entry.modelName.toLowerCase() === 'police'
-    );
-    const aiVehicleEntries = aiCars.map((ai, index) => {
-      if (ai.car.name === 'POLICE' && policeEntry) return policeEntry;
-      const entry = vehicleEntries[(index * 13) % vehicleEntries.length];
-      if (entry) ai.car.name = entry.modelName.toUpperCase();
-      return entry;
-    });
-
-    await Promise.all([
-      player.attachGtaModel(gta3Loader.assets),
-      ...cars.map((car) => {
-        const preferred = vehicleModelMap[car.name] || 'kuruma';
-        const entry = gta3Loader.modelDb.get(preferred);
-        return car.attachGtaModel(
-          gta3Loader.assets,
-          entry?.modelName || preferred,
-          entry?.txdName || preferred
-        );
-      }),
-      ...aiCars.map((ai, index) => {
-        const entry = aiVehicleEntries[index];
-        const fallback = ai.car.name.toLowerCase();
-        return ai.car.attachGtaModel(
-          gta3Loader.assets,
-          entry?.modelName || fallback,
-          entry?.txdName || fallback
-        );
-      }),
-    ]);
+    // Player, Vehicles, and Pedestrians now use our redesigned sculpted Three.js models
+    // instead of overriding with GTA III .dff/.txd models, while keeping the full Liberty City map.
 
     await gta3Loader.loadAllMaps(reportMapProgress);
     const mapRoads = gta3Loader.getMinimapRoads();
@@ -830,7 +785,7 @@ function releasePedestrianTemplate(record) {
 }
 
 function maintainCityPedestrians(dt, focusPosition) {
-  if (!pedestrianEntries.length || !gta3Loader.allInstances.length) return;
+  if (!gta3Loader.allInstances.length) return;
 
   for (let i = npcs.length - 1; i >= 0; i--) {
     const npc = npcs[i];
@@ -875,17 +830,22 @@ function maintainCityPedestrians(dt, focusPosition) {
           )
         )
       );
-      const entry = nextPedestrianEntry();
-      if (!route || !entry) return;
+      if (!route) return;
 
-      const modelName = entry.modelName.toLowerCase();
-      const voiceGender = /female|wom|girl|prostitut/.test(modelName) ? 'female' : 'male';
+      // Ground every waypoint onto the exact road/sidewalk collision surface
+      const groundedRoute = route.map((pt) => {
+        const grounded = pt.clone();
+        grounded.height = gta3Loader.getSurfaceY(pt.x, pt.y, pt.height ?? 0);
+        return grounded;
+      });
+
+      const shirtPalette = ['#4b5d73', '#7a3b3b', '#3d6347', '#8c6d3f', '#524966', '#2e3844', '#7a5238'];
+      const shirtColor = shirtPalette[Math.floor(Math.random() * shirtPalette.length)];
+      const voiceGender = Math.random() < 0.35 ? 'female' : 'male';
       const npc = new NPC(scene, {
-        waypoints: route,
-        startCorner: Math.floor(Math.random() * route.length),
-        shirtColor: `#${Math.floor(Math.random() * 0xffffff)
-          .toString(16)
-          .padStart(6, '0')}`,
+        waypoints: groundedRoute,
+        startCorner: Math.floor(Math.random() * groundedRoute.length),
+        shirtColor,
         voiceGender,
         onVoice: (type, position, gender) => {
           if (!overlay.classList.contains('hidden')) return;
@@ -893,45 +853,11 @@ function maintainCityPedestrians(dt, focusPosition) {
         },
       });
       npcs.push(npc);
-
-      const templateRecord = getPedestrianModelTemplate(entry);
-      templateRecord.refCount++;
-      let templateReleased = false;
-      const releaseTemplate = () => {
-        if (templateReleased) return;
-        templateReleased = true;
-        releasePedestrianTemplate(templateRecord);
-      };
-      templateRecord.promise
-        .then(async (template) => {
-          if (template && !npc.removed) {
-            const attached = await npc.attachGtaModel(
-              gta3Loader.assets,
-              entry.modelName,
-              template
-            );
-            if (attached) {
-              npc.setModelReleaseCallback(releaseTemplate);
-              return;
-            }
-            releaseTemplate();
-            npc.remove();
-            return;
-          }
-          console.warn(`GTA III pedestrian model is unavailable: ${entry.modelName}`);
-          releaseTemplate();
-          npc.remove();
-        })
-        .catch((error) => {
-          console.warn(`Could not load GTA III pedestrian model ${entry.modelName}:`, error);
-          releaseTemplate();
-          npc.remove();
-        });
     } finally {
       pedestrianSpawnInProgress = false;
     }
   })().catch((error) => {
-    console.warn('Could not stream GTA III pedestrians:', error);
+    console.warn('Could not stream city pedestrians:', error);
   });
 }
 
@@ -1052,8 +978,8 @@ function firePistol() {
 }
 
 let activeVehicle = null;
-const ENTER_RADIUS = 3.0;
-const EXIT_MAX_SPEED = 4.0;
+const ENTER_RADIUS = 3.2;
+const EXIT_MAX_SPEED = 12.0;
 
 soundEngine.onRadioError = (stationName) => {
   if (activeVehicle) {

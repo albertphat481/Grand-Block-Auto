@@ -29,7 +29,7 @@ export class AICar {
    * @param {THREE.Vector2[]} options.waypoints
    * @param {number} [options.startIndex=0]
    */
-  constructor(scene, world, carMaterial, { color, waypoints, startIndex = 0 }) {
+  constructor(scene, world, carMaterial, { color, waypoints, startIndex = 0, name = 'SEDAN' }) {
     this.world = world;
     this.waypoints = waypoints;
     this.targetIndex = (startIndex + 1) % waypoints.length;
@@ -45,6 +45,7 @@ export class AICar {
       color,
       position: new THREE.Vector3(startPt.x, 0.65, startPt.y),
       yaw: initialYaw,
+      name,
     });
 
     this.isBlocked = false;

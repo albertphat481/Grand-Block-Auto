@@ -78,24 +78,40 @@ export class PlayerController {
     this.mesh = new THREE.Group();
 
     const jacketMat = new THREE.MeshStandardMaterial({
-      color: '#232830', // Claude-style dark leather jacket
+      color: '#1b1f26', // Sleek black leather jacket (Claude Speed)
+      roughness: 0.42,
+      metalness: 0.18,
+    });
+    const teeMat = new THREE.MeshStandardMaterial({
+      color: '#2c313a',
       roughness: 0.85,
     });
     const pantsMat = new THREE.MeshStandardMaterial({
-      color: '#343d36', // Muted olive-grey cargo pants
-      roughness: 0.9,
+      color: '#43513e', // Classic olive cargo pants
+      roughness: 0.88,
+    });
+    const beltMat = new THREE.MeshStandardMaterial({
+      color: '#141518',
+      roughness: 0.5,
+      metalness: 0.3,
+    });
+    const buckleMat = new THREE.MeshStandardMaterial({
+      color: '#b8c0c8',
+      roughness: 0.3,
+      metalness: 0.85,
     });
     const skinMat = new THREE.MeshStandardMaterial({
-      color: '#c79b79',
-      roughness: 0.85,
+      color: '#d4a380',
+      roughness: 0.72,
     });
     const hairMat = new THREE.MeshStandardMaterial({
-      color: '#1b1614',
-      roughness: 0.9,
+      color: '#1c1613',
+      roughness: 0.82,
     });
     const shoeMat = new THREE.MeshStandardMaterial({
-      color: '#141518',
-      roughness: 0.95,
+      color: '#16181c',
+      roughness: 0.65,
+      metalness: 0.15,
     });
 
     // Feet at local y = 0 relative to visualRoot; visualRoot sits at -0.90 from body center
@@ -103,86 +119,130 @@ export class PlayerController {
     this.visualRoot.position.y = -0.9;
     this.mesh.add(this.visualRoot);
 
-    // Torso (Claude-style dark leather jacket with collar & zipper)
-    const torso = new THREE.Mesh(
-      new THREE.BoxGeometry(0.54, 0.62, 0.28),
+    // Sculpted Torso (tapered leather jacket + open front tee + popped collar + belt)
+    const torsoGroup = new THREE.Group();
+    const chest = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.2, 0.58, 12),
       jacketMat
     );
-    torso.position.y = 1.03;
-    torso.castShadow = true;
-    this.visualRoot.add(torso);
+    chest.scale.set(1.18, 1, 0.68);
+    chest.position.y = 1.06;
+    chest.castShadow = true;
+    torsoGroup.add(chest);
+
+    const innerTee = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.1, 0.52, 8),
+      teeMat
+    );
+    innerTee.scale.set(1.0, 1, 0.75);
+    innerTee.position.set(0, 1.07, 0.11);
+    torsoGroup.add(innerTee);
 
     const collar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.38, 0.08, 0.3),
+      new THREE.CylinderGeometry(0.16, 0.18, 0.11, 12, 1, true, Math.PI * 0.15, Math.PI * 1.7),
       jacketMat
     );
-    collar.position.y = 1.33;
-    this.visualRoot.add(collar);
+    collar.position.set(0, 1.36, -0.01);
+    torsoGroup.add(collar);
 
-    const teeShirt = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.48, 0.04),
-      new THREE.MeshStandardMaterial({ color: '#14171c', roughness: 0.9 })
+    const belt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.205, 0.205, 0.07, 12),
+      beltMat
     );
-    teeShirt.position.set(0, 1.04, 0.14);
-    this.visualRoot.add(teeShirt);
+    belt.scale.set(1.18, 1, 0.7);
+    belt.position.y = 0.77;
+    torsoGroup.add(belt);
 
-    // Head
-    const head = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.34, 0.32),
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.04), buckleMat);
+    buckle.position.set(0, 0.77, 0.145);
+    torsoGroup.add(buckle);
+    this.visualRoot.add(torsoGroup);
+
+    // Neck & Sculpted Head
+    const neck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.075, 0.085, 0.12, 10),
       skinMat
     );
-    head.position.y = 1.53;
-    head.castShadow = true;
-    this.visualRoot.add(head);
+    neck.position.y = 1.38;
+    this.visualRoot.add(neck);
 
-    // Hair cap
-    const hair = new THREE.Mesh(
-      new THREE.BoxGeometry(0.34, 0.12, 0.35),
+    const headGroup = new THREE.Group();
+    headGroup.position.y = 1.54;
+    const cranium = new THREE.Mesh(
+      new THREE.SphereGeometry(0.155, 16, 14),
+      skinMat
+    );
+    cranium.scale.set(0.95, 1.12, 1.0);
+    cranium.castShadow = true;
+    headGroup.add(cranium);
+
+    const hairTop = new THREE.Mesh(
+      new THREE.SphereGeometry(0.162, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
       hairMat
     );
-    hair.position.set(0, 1.67, -0.01);
-    hair.castShadow = true;
-    this.visualRoot.add(hair);
+    hairTop.scale.set(0.97, 1.1, 1.04);
+    hairTop.position.set(0, 0.02, -0.01);
+    hairTop.castShadow = true;
+    headGroup.add(hairTop);
 
-    // Arms (pivoted at shoulder y = 1.30) with distinct hands
-    const armGeo = new THREE.BoxGeometry(0.17, 0.44, 0.17);
-    armGeo.translate(0, -0.2, 0);
-    const handGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
-    handGeo.translate(0, -0.47, 0);
+    const bangs = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.06, 0.1),
+      hairMat
+    );
+    bangs.position.set(0, 0.11, 0.11);
+    bangs.rotation.x = 0.18;
+    headGroup.add(bangs);
+    this.visualRoot.add(headGroup);
 
-    this.leftArmPivot = new THREE.Group();
-    this.leftArmPivot.position.set(-0.37, 1.3, 0);
-    const leftArm = new THREE.Mesh(armGeo, jacketMat);
-    const leftHand = new THREE.Mesh(handGeo, skinMat);
-    leftArm.castShadow = true;
-    this.leftArmPivot.add(leftArm, leftHand);
+    // Articulated Arms (shoulder cap + tapered sleeve + rounded hand)
+    const buildArm = (side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.31, 1.3, 0);
+
+      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), jacketMat);
+      shoulder.castShadow = true;
+      pivot.add(shoulder);
+
+      const sleeve = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.082, 0.064, 0.44, 10),
+        jacketMat
+      );
+      sleeve.position.y = -0.22;
+      sleeve.castShadow = true;
+      pivot.add(sleeve);
+
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 10), skinMat);
+      hand.scale.set(0.85, 1.15, 0.85);
+      hand.position.y = -0.47;
+      hand.castShadow = true;
+      pivot.add(hand);
+
+      return pivot;
+    };
+
+    this.leftArmPivot = buildArm(-1);
     this.visualRoot.add(this.leftArmPivot);
 
-    this.rightArmPivot = new THREE.Group();
-    this.rightArmPivot.position.set(0.37, 1.3, 0);
-    const rightArm = new THREE.Mesh(armGeo, jacketMat);
-    const rightHand = new THREE.Mesh(handGeo, skinMat);
-    rightArm.castShadow = true;
-    this.rightArmPivot.add(rightArm, rightHand);
+    this.rightArmPivot = buildArm(1);
 
-    // Low-poly Pistol attached to right hand (visible when weapon === 'pistol')
+    // Detailed Low-Poly Pistol attached to right hand (visible when weapon === 'pistol')
     this.pistolGroup = new THREE.Group();
     this.pistolGroup.position.set(0, -0.46, 0.12);
     const gunMat = new THREE.MeshStandardMaterial({
       color: '#1b1e24',
-      roughness: 0.4,
-      metalness: 0.6,
+      roughness: 0.32,
+      metalness: 0.72,
     });
-    const barrel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.09, 0.28),
-      gunMat
-    );
+    const slideMat = new THREE.MeshStandardMaterial({
+      color: '#464d57',
+      roughness: 0.25,
+      metalness: 0.85,
+    });
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.075, 0.27), slideMat);
     barrel.position.set(0, 0.04, 0.1);
-    const grip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.07, 0.16, 0.09),
-      gunMat
-    );
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.15, 0.085), gunMat);
     grip.position.set(0, -0.05, 0);
+    grip.rotation.x = 0.18;
     this.pistolGroup.add(barrel, grip);
 
     this.muzzlePoint = new THREE.Object3D();
@@ -193,29 +253,34 @@ export class PlayerController {
 
     this.visualRoot.add(this.rightArmPivot);
 
-    // Legs (pivoted at hip y = 0.72)
-    const legGeo = new THREE.BoxGeometry(0.22, 0.62, 0.24);
-    legGeo.translate(0, -0.31, 0);
-    const bootGeo = new THREE.BoxGeometry(0.23, 0.12, 0.28);
-    bootGeo.translate(0, -0.66, 0.02);
+    // Articulated Legs (tapered cargo pants + pockets + chunky boots)
+    const buildLeg = (side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.125, 0.74, 0);
 
-    this.leftLegPivot = new THREE.Group();
-    this.leftLegPivot.position.set(-0.14, 0.72, 0);
-    const leftLeg = new THREE.Mesh(legGeo, pantsMat);
-    const leftBoot = new THREE.Mesh(bootGeo, shoeMat);
-    leftLeg.castShadow = true;
-    leftBoot.castShadow = true;
-    this.leftLegPivot.add(leftLeg, leftBoot);
-    this.visualRoot.add(this.leftLegPivot);
+      const thigh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.102, 0.082, 0.62, 10),
+        pantsMat
+      );
+      thigh.position.y = -0.31;
+      thigh.castShadow = true;
+      pivot.add(thigh);
 
-    this.rightLegPivot = new THREE.Group();
-    this.rightLegPivot.position.set(0.14, 0.72, 0);
-    const rightLeg = new THREE.Mesh(legGeo, pantsMat);
-    const rightBoot = new THREE.Mesh(bootGeo, shoeMat);
-    rightLeg.castShadow = true;
-    rightBoot.castShadow = true;
-    this.rightLegPivot.add(rightLeg, rightBoot);
-    this.visualRoot.add(this.rightLegPivot);
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.12), pantsMat);
+      pocket.position.set(side * 0.085, -0.22, 0.01);
+      pivot.add(pocket);
+
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.13, 0.25), shoeMat);
+      boot.position.set(0, -0.67, 0.04);
+      boot.castShadow = true;
+      pivot.add(boot);
+
+      return pivot;
+    };
+
+    this.leftLegPivot = buildLeg(-1);
+    this.rightLegPivot = buildLeg(1);
+    this.visualRoot.add(this.leftLegPivot, this.rightLegPivot);
 
     this.scene.add(this.mesh);
   }

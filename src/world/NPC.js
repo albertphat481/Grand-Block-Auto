@@ -53,65 +53,127 @@ export class NPC {
     this.mesh = new THREE.Group();
     this.mesh.position.set(startPt.x, startPt.height ?? SIDEWALK_Y, startPt.y);
 
+    const archetypes = [
+      { shirt: '#23272e', pants: '#1a1d22', hair: '#1a1512', hat: 'fedora', shades: true },  // Mafia
+      { shirt: '#274366', pants: '#192230', hair: '#121214', hat: null, shades: false },    // Triad
+      { shirt: shirtColor, pants: '#2d3742', hair: '#3b281c', hat: 'cap', shades: false },  // Street
+      { shirt: '#5e4b3c', pants: '#2c2926', hair: '#2b221b', hat: null, shades: true },     // Business
+      { shirt: '#22334a', pants: '#18212e', hair: '#1c1815', hat: 'cop', shades: false },   // LCPD Cop
+    ];
+    const style = archetypes[Math.floor(Math.random() * archetypes.length)];
+    const skinTones = ['#d6a684', '#c48f6b', '#8d5b3c', '#e0b799'];
+    const skinHex = skinTones[Math.floor(Math.random() * skinTones.length)];
+
     this.shirtMat = new THREE.MeshStandardMaterial({
-      color: shirtColor,
-      roughness: 0.85,
+      color: style.shirt,
+      roughness: 0.72,
+      metalness: 0.1,
     });
     this.pantsMat = new THREE.MeshStandardMaterial({
-      color: '#252a30',
-      roughness: 0.9,
+      color: style.pants,
+      roughness: 0.85,
     });
     this.skinMat = new THREE.MeshStandardMaterial({
-      color: '#c49674',
+      color: skinHex,
+      roughness: 0.75,
+    });
+    const hairMat = new THREE.MeshStandardMaterial({
+      color: style.hair,
       roughness: 0.85,
+    });
+    const shoeMat = new THREE.MeshStandardMaterial({
+      color: '#15171a',
+      roughness: 0.7,
     });
     const shirtMat = this.shirtMat;
     const pantsMat = this.pantsMat;
     const skinMat = this.skinMat;
 
+    // Tapered sculpted torso
     const torso = new THREE.Mesh(
-      new THREE.BoxGeometry(0.48, 0.58, 0.25),
+      new THREE.CylinderGeometry(0.21, 0.18, 0.56, 10),
       shirtMat
     );
-    torso.position.y = 0.96;
+    torso.scale.set(1.15, 1, 0.68);
+    torso.position.y = 0.99;
     torso.castShadow = true;
     this.mesh.add(torso);
 
-    const head = new THREE.Mesh(
-      new THREE.BoxGeometry(0.3, 0.3, 0.3),
+    // Neck + Rounded Head
+    const neck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.075, 0.1, 8),
       skinMat
     );
-    head.position.y = 1.44;
+    neck.position.y = 1.3;
+    this.mesh.add(neck);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.145, 12, 10),
+      skinMat
+    );
+    head.scale.set(0.95, 1.1, 1);
+    head.position.y = 1.46;
     head.castShadow = true;
     this.mesh.add(head);
 
-    const legGeo = new THREE.BoxGeometry(0.18, 0.62, 0.2);
-    legGeo.translate(0, -0.31, 0);
-    this.leftLeg = new THREE.Group();
-    this.leftLeg.position.set(-0.12, 0.66, 0);
-    const lMesh = new THREE.Mesh(legGeo, pantsMat);
-    lMesh.castShadow = true;
-    this.leftLeg.add(lMesh);
-    this.mesh.add(this.leftLeg);
+    const hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.152, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      hairMat
+    );
+    hair.position.set(0, 1.48, -0.01);
+    this.mesh.add(hair);
 
-    this.rightLeg = new THREE.Group();
-    this.rightLeg.position.set(0.12, 0.66, 0);
-    const rMesh = new THREE.Mesh(legGeo, pantsMat);
-    rMesh.castShadow = true;
-    this.rightLeg.add(rMesh);
-    this.mesh.add(this.rightLeg);
+    if (style.shades) {
+      const shades = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.045, 0.06),
+        shoeMat
+      );
+      shades.position.set(0, 1.47, 0.12);
+      this.mesh.add(shades);
+    }
+    if (style.hat === 'fedora' || style.hat === 'cop') {
+      const hatMat = new THREE.MeshStandardMaterial({
+        color: style.hat === 'cop' ? '#182436' : '#1b1d22',
+        roughness: 0.75,
+      });
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.025, 12), hatMat);
+      brim.position.set(0, 1.56, 0.02);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.145, 0.1, 10), hatMat);
+      crown.position.set(0, 1.61, 0);
+      this.mesh.add(brim, crown);
+    }
 
-    const armGeo = new THREE.BoxGeometry(0.15, 0.5, 0.16);
-    armGeo.translate(0, -0.22, 0);
-    this.leftArm = new THREE.Group();
-    this.leftArm.position.set(-0.33, 1.22, 0);
-    this.leftArm.add(new THREE.Mesh(armGeo, shirtMat));
-    this.mesh.add(this.leftArm);
+    // Articulated Legs
+    const buildLeg = (side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.11, 0.7, 0);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.07, 0.6, 8), pantsMat);
+      leg.position.y = -0.3;
+      leg.castShadow = true;
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.21), shoeMat);
+      shoe.position.set(0, -0.63, 0.03);
+      pivot.add(leg, shoe);
+      return pivot;
+    };
+    this.leftLeg = buildLeg(-1);
+    this.rightLeg = buildLeg(1);
+    this.mesh.add(this.leftLeg, this.rightLeg);
 
-    this.rightArm = new THREE.Group();
-    this.rightArm.position.set(0.33, 1.22, 0);
-    this.rightArm.add(new THREE.Mesh(armGeo, shirtMat));
-    this.mesh.add(this.rightArm);
+    // Articulated Arms
+    const buildArm = (side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.28, 1.22, 0);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.056, 0.42, 8), shirtMat);
+      sleeve.position.y = -0.21;
+      sleeve.castShadow = true;
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), skinMat);
+      hand.position.y = -0.44;
+      pivot.add(sleeve, hand);
+      return pivot;
+    };
+    this.leftArm = buildArm(-1);
+    this.rightArm = buildArm(1);
+    this.mesh.add(this.leftArm, this.rightArm);
 
     // Tag all child meshes for raycast hit detection
     this.placeholderGeometries = new Set();
