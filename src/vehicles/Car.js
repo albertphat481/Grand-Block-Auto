@@ -37,6 +37,8 @@ export class Car {
     this.onSparks = null;
     this.onExplode = null;
     this.gtaWrapper = null;
+    this.sirenActive = false;
+    this.sirenClock = 0;
 
     this.initPhysics(carMaterial, position, yaw);
     this.initMesh(color);
@@ -273,11 +275,12 @@ export class Car {
       ? (input.left ? 1 : 0) - (input.right ? 1 : 0)
       : 0;
     const handbrake = Boolean(input && input.handbrake);
+    const boostMult = input && input.boost ? 1.45 : 1.0;
 
     // Longitudinal acceleration / braking / reverse
     if (accelInput > 0) {
       if (forwardSpeed < MAX_FORWARD_SPEED) {
-        forwardSpeed += ACCEL_FORCE * dt;
+        forwardSpeed += ACCEL_FORCE * boostMult * dt;
       }
     } else if (accelInput < 0) {
       if (forwardSpeed > 0.5) {
@@ -350,6 +353,44 @@ export class Car {
       bodyTiltTarget.rotation.z += (targetRoll - bodyTiltTarget.rotation.z) * Math.min(1, dt * 8);
     }
 
+    // Dynamic brake light intensity (brighter when braking or handbraking)
+    if (this.taillightMat && !this.exploded) {
+      const braking = accelInput < 0 || handbrake;
+      this.taillightMat.emissiveIntensity = braking ? 4.4 : 2.0;
+    }
+
+    // Alternating LCPD red/blue siren lightbar flash
+    if (this.policeRedMat && this.policeBlueMat && !this.exploded) {
+      if (this.sirenActive) {
+        this.sirenClock += dt * 7.5;
+        const redOn = Math.sin(this.sirenClock * Math.PI) >= 0;
+        this.policeRedMat.color.set(redOn ? '#ff2424' : '#3a0b0b');
+        this.policeBlueMat.color.set(redOn ? '#0b1c3d' : '#2e9bff');
+      } else {
+        this.policeRedMat.color.set('#b82020');
+        this.policeBlueMat.color.set('#1f66c4');
+      }
+    }
+
+    this.syncMesh();
+  }
+
+  /**
+   * Rescues a car wedged against a wall, curb, or lamppost by lifting it cleanly
+   * upright and nudging it slightly away from obstacles.
+   */
+  unstuck() {
+    if (this.exploded) return;
+    const fwd = new CANNON.Vec3(0, 0, -1);
+    this.body.quaternion.vmult(fwd, fwd);
+    const yaw = Math.atan2(-fwd.x, -fwd.z);
+    this.body.position.y += 0.9;
+    this.body.position.x -= fwd.x * 0.8;
+    this.body.position.z -= fwd.z * 0.8;
+    this.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yaw);
+    this.body.velocity.set(0, 0, 0);
+    this.body.angularVelocity.set(0, 0, 0);
+    this.body.wakeUp();
     this.syncMesh();
   }
 

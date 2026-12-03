@@ -42,8 +42,11 @@ export class PlayerController {
     this.jumpQueued = false;
     this.walkCycle = 0;
     this.stateLabel = 'IDLE';
-    this.weapon = 'fist'; // 'fist' | 'pistol'
+    this.weapon = 'fist'; // 'fist' | 'pistol' | 'uzi' | 'shotgun'
     this.isAiming = false;
+    this.punchTimer = 0;
+    this.recoilTimer = 0;
+    this.cameraMode = 0; // 0: Normal | 1: Close | 2: Wide
 
     this.initPhysics(playerMaterial);
     this.initMesh();
@@ -251,6 +254,46 @@ export class PlayerController {
     this.pistolGroup.visible = false;
     this.rightArmPivot.add(this.pistolGroup);
 
+    // Micro-SMG (Uzi) attached to right hand
+    this.uziGroup = new THREE.Group();
+    this.uziGroup.position.set(0, -0.46, 0.14);
+    const uziBody = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.1, 0.3), gunMat);
+    uziBody.position.set(0, 0.04, 0.06);
+    const uziBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 8), slideMat);
+    uziBarrel.rotation.x = Math.PI / 2;
+    uziBarrel.position.set(0, 0.05, 0.26);
+    const uziMag = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.24, 0.06), gunMat);
+    uziMag.position.set(0, -0.1, 0.04);
+    this.uziMuzzle = new THREE.Object3D();
+    this.uziMuzzle.position.set(0, 0.05, 0.35);
+    this.uziGroup.add(uziBody, uziBarrel, uziMag, this.uziMuzzle);
+    this.uziGroup.visible = false;
+    this.rightArmPivot.add(this.uziGroup);
+
+    // Pump Shotgun attached to right hand
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: '#5a361e',
+      roughness: 0.72,
+    });
+    this.shotgunGroup = new THREE.Group();
+    this.shotgunGroup.position.set(0, -0.45, 0.12);
+    const sgBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.62, 10), slideMat);
+    sgBarrel.rotation.x = Math.PI / 2;
+    sgBarrel.position.set(0, 0.06, 0.26);
+    const sgTube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.5, 8), gunMat);
+    sgTube.rotation.x = Math.PI / 2;
+    sgTube.position.set(0, 0.02, 0.22);
+    const sgPump = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.068, 0.2), woodMat);
+    sgPump.position.set(0, 0.02, 0.28);
+    const sgStock = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.12, 0.28), woodMat);
+    sgStock.position.set(0, 0.0, -0.14);
+    sgStock.rotation.x = -0.18;
+    this.shotgunMuzzle = new THREE.Object3D();
+    this.shotgunMuzzle.position.set(0, 0.06, 0.58);
+    this.shotgunGroup.add(sgBarrel, sgTube, sgPump, sgStock, this.shotgunMuzzle);
+    this.shotgunGroup.visible = false;
+    this.rightArmPivot.add(this.shotgunGroup);
+
     this.visualRoot.add(this.rightArmPivot);
 
     // Articulated Legs (tapered cargo pants + pockets + chunky boots)
@@ -378,9 +421,24 @@ export class PlayerController {
   setWeapon(weapon) {
     this.weapon = weapon;
     this.pistolGroup.visible = weapon === 'pistol';
-    if (weapon !== 'pistol') {
+    this.uziGroup.visible = weapon === 'uzi';
+    this.shotgunGroup.visible = weapon === 'shotgun';
+    if (weapon === 'fist') {
       this.isAiming = false;
     }
+  }
+
+  triggerPunch() {
+    this.punchTimer = 0.28;
+  }
+
+  triggerRecoil() {
+    this.recoilTimer = 0.16;
+  }
+
+  cycleCameraMode() {
+    this.cameraMode = (this.cameraMode + 1) % 3;
+    return this.cameraMode;
   }
 
   /**
@@ -430,7 +488,13 @@ export class PlayerController {
 
   getMuzzleWorldPosition(targetVec) {
     this.mesh.updateMatrixWorld(true);
-    return this.muzzlePoint.getWorldPosition(targetVec);
+    const activeMuzzle =
+      this.weapon === 'uzi'
+        ? this.uziMuzzle
+        : this.weapon === 'shotgun'
+          ? this.shotgunMuzzle
+          : this.muzzlePoint;
+    return activeMuzzle.getWorldPosition(targetVec);
   }
 
   checkGrounded() {
@@ -560,16 +624,30 @@ export class PlayerController {
       }
     }
 
-    // Raise right arm forward when aiming pistol
-    if (this.weapon === 'pistol' && this.isAiming) {
-      this.rightArmPivot.rotation.x = -Math.PI / 2 + this.cameraPitch * 0.6;
+    // Raise right arm when aiming/firing any firearm, or animate melee right hook punch
+    if (this.punchTimer > 0) {
+      this.punchTimer = Math.max(0, this.punchTimer - dt);
+      const t = Math.sin((this.punchTimer / 0.28) * Math.PI);
+      this.rightArmPivot.rotation.x = -Math.PI * 0.55 * t;
+      this.rightArmPivot.rotation.z = -0.35 * t;
+      this.leftArmPivot.rotation.x = 0.25 * t;
+    } else {
+      this.rightArmPivot.rotation.z = 0;
+      if (this.recoilTimer > 0) {
+        this.recoilTimer = Math.max(0, this.recoilTimer - dt);
+      }
+      if (this.weapon !== 'fist' && (this.isAiming || this.recoilTimer > 0)) {
+        const recoilKick = (this.recoilTimer / 0.16) * 0.22;
+        this.rightArmPivot.rotation.x = -Math.PI / 2 + this.cameraPitch * 0.6 - recoilKick;
+      }
     }
 
     this.updateCamera();
   }
 
   updateCamera() {
-    const dist = this.isAiming ? 3.2 : CAMERA_DISTANCE;
+    const modeDist = this.cameraMode === 1 ? 3.8 : this.cameraMode === 2 ? 7.6 : CAMERA_DISTANCE;
+    const dist = this.isAiming ? 3.1 : modeDist;
     const shoulderOffset = this.isAiming ? 0.55 : 0;
     const rightX = Math.cos(this.cameraYaw);
     const rightZ = -Math.sin(this.cameraYaw);

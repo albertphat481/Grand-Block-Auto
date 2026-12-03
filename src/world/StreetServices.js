@@ -89,6 +89,11 @@ export class StreetServices {
     this.garagePos = expandMapPosition(40.5, 5.5);
     this.garageCooldown = 0;
 
+    // Ammu-Nation Resupply Zone (Armor + Full Ammo for $150)
+    this.ammuPos = expandMapPosition(-10, 12);
+    this.ammuPos.y = 0.06;
+    this.ammuCooldown = 0;
+
     // Taxi Mission state
     this.startPos = expandMapPosition(8, CITY_GRID_STEP / 2);
     this.startPos.y = 0.05;
@@ -185,12 +190,16 @@ export class StreetServices {
     this.yellowRing.position.copy(this.destPos);
     this.yellowRing.visible = false;
     this.scene.add(this.yellowRing);
+
+    this.ammuRing = createMissionRing('#d968ff');
+    this.ammuRing.position.copy(this.ammuPos);
+    this.scene.add(this.ammuRing);
   }
 
   /**
-   * Repositions the Taxi mission rings onto real GTA III road surfaces.
+   * Repositions the Taxi mission rings & Ammu-Nation onto real GTA III road surfaces.
    */
-  repositionMissions(startVec, destVec) {
+  repositionMissions(startVec, destVec, ammuVec = null) {
     if (startVec) {
       this.startPos.copy(startVec);
       this.blueRing.position.copy(startVec);
@@ -198,6 +207,10 @@ export class StreetServices {
     if (destVec) {
       this.destPos.copy(destVec);
       this.yellowRing.position.copy(destVec);
+    }
+    if (ammuVec) {
+      this.ammuPos.copy(ammuVec);
+      this.ammuRing.position.copy(ammuVec);
     }
   }
 
@@ -211,9 +224,13 @@ export class StreetServices {
     const pulse = 1 + Math.sin(this.pulseTime * 4) * 0.06;
     this.blueRing.scale.set(pulse, 1, pulse);
     this.yellowRing.scale.set(pulse, 1, pulse);
+    this.ammuRing.scale.set(pulse, 1, pulse);
 
     if (this.garageCooldown > 0) {
       this.garageCooldown -= dt;
+    }
+    if (this.ammuCooldown > 0) {
+      this.ammuCooldown -= dt;
     }
 
     // 1. Check Pay 'n' Spray trigger

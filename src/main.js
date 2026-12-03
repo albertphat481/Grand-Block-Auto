@@ -54,6 +54,9 @@ const healthFillEl = document.querySelector('.health-fill');
 const healthValEl = document.querySelector('.gta-bar-wrap[title="Máu"] .bar-val');
 const iconFist = document.getElementById('icon-fist');
 const iconPistol = document.getElementById('icon-pistol');
+const iconUzi = document.getElementById('icon-uzi');
+const iconShotgun = document.getElementById('icon-shotgun');
+const weaponAmmoEl = document.getElementById('weapon-ammo');
 const crosshair = document.getElementById('crosshair');
 const helpToggle = document.getElementById('help-toggle');
 const helpPopover = document.getElementById('help-popover');
@@ -553,6 +556,9 @@ const reportMapProgress = (message) => {
         showBanner('GAME SAVED', 'SAFEHOUSE SẴN SÀNG', 3.2);
       }
     );
+    // Restore saved money from LocalStorage (or give $500 starter pocket money for new game)
+    const restoredMoney = missionDirector.moneyAtSave > 0 ? missionDirector.moneyAtSave : 500;
+    updateMoney(restoredMoney - money);
 
     const baseSafehouse = new THREE.Vector3(
       HOSPITAL_POS.x,
@@ -581,13 +587,15 @@ const reportMapProgress = (message) => {
       }
     });
 
-    // Snap Taxi Mission rings & Health/Armor pickups onto distinct real road surfaces
+    // Snap Taxi Mission rings, Ammu-Nation & Health/Armor pickups onto distinct real road surfaces
     if (missionRoads.length >= 14) {
       const rStart = missionRoads[6];
       const rDest = missionRoads[Math.min(18, missionRoads.length - 1)];
+      const rAmmu = missionRoads[3];
       streetServices.repositionMissions(
         new THREE.Vector3(rStart.worldX, gta3Loader.getSurfaceY(rStart.worldX, rStart.worldZ, spawnY) + 0.08, rStart.worldZ),
-        new THREE.Vector3(rDest.worldX, gta3Loader.getSurfaceY(rDest.worldX, rDest.worldZ, spawnY) + 0.08, rDest.worldZ)
+        new THREE.Vector3(rDest.worldX, gta3Loader.getSurfaceY(rDest.worldX, rDest.worldZ, spawnY) + 0.08, rDest.worldZ),
+        new THREE.Vector3(rAmmu.worldX, gta3Loader.getSurfaceY(rAmmu.worldX, rAmmu.worldZ, spawnY) + 0.08, rAmmu.worldZ)
       );
     }
     if (statPickups[0]) {
@@ -877,8 +885,10 @@ function maintainCityPedestrians(dt, focusPosition) {
 }
 
 let wantedLevel = 0;
+let wantedDecayTimer = 0;
 function setWantedLevel(level) {
   wantedLevel = Math.max(0, Math.min(5, level));
+  if (wantedLevel > 0) wantedDecayTimer = 32;
   wantedStarEls.forEach((el, idx) => {
     el.classList.toggle('active', idx < wantedLevel);
   });
@@ -902,10 +912,45 @@ function showBanner(title, sub, duration = 3.5) {
   bannerTimer = duration;
 }
 
+const WEAPONS = ['fist', 'pistol', 'uzi', 'shotgun'];
+const ammo = { pistol: 60, uzi: 120, shotgun: 24 };
+let fireCooldown = 0;
+let mouseFireHeld = false;
+
+function updateAmmoHud() {
+  if (!weaponAmmoEl) return;
+  weaponAmmoEl.textContent =
+    player.weapon === 'fist' ? '∞' : String(ammo[player.weapon] ?? 0);
+}
+
 function selectWeapon(weapon) {
   player.setWeapon(weapon);
   iconFist.classList.toggle('hidden', weapon !== 'fist');
   iconPistol.classList.toggle('hidden', weapon !== 'pistol');
+  if (iconUzi) iconUzi.classList.toggle('hidden', weapon !== 'uzi');
+  if (iconShotgun) iconShotgun.classList.toggle('hidden', weapon !== 'shotgun');
+  updateAmmoHud();
+}
+
+function tryAmmuNationPurchase() {
+  if (activeVehicle || streetServices.ammuCooldown > 0) return false;
+  const pp = player.body.position;
+  const dist = Math.hypot(pp.x - streetServices.ammuPos.x, pp.z - streetServices.ammuPos.z);
+  if (dist > 3.6) return false;
+  streetServices.ammuCooldown = 2.0;
+  if (money < 150) {
+    showBanner('AMMU-NATION', 'CẦN $150 ĐỂ MUA ĐẦY ĐẠN & GIÁP', 2.4);
+    return true;
+  }
+  updateMoney(-150);
+  setPlayerArmor(100);
+  ammo.pistol = 90;
+  ammo.uzi = 180;
+  ammo.shotgun = 36;
+  updateAmmoHud();
+  soundEngine.playPickup();
+  showBanner('AMMU-NATION', 'ĐẦY GIÁP & ĐẠN LỤC • UZI • SHOTGUN (-$150)', 3.0);
+  return true;
 }
 
 // Combat effects (muzzle flash & bullet tracers)
@@ -914,66 +959,65 @@ const raycaster = new THREE.Raycaster();
 const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: '#ffcf54' });
 const tracerMat = new THREE.LineBasicMaterial({ color: '#ffe484' });
 
-function firePistol() {
-  if (activeVehicle || player.weapon !== 'pistol') return;
-
-  soundEngine.playGunshot();
-
-  // Compute muzzle origin
-  const muzzlePos = player.getMuzzleWorldPosition(new THREE.Vector3());
-
-  // Raycast from camera center crosshair
-  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-  const hits = raycaster.intersectObjects(scene.children, true);
-
-  let hitPoint = raycaster.ray.origin
-    .clone()
-    .add(raycaster.ray.direction.clone().multiplyScalar(65));
-
-  for (const hit of hits) {
-    // Ignore player's own mesh or temporary tracer/flash effects
-    let isSelf = false;
-    let cur = hit.object;
-    while (cur) {
-      if (cur === player.mesh || cur.userData.isEffect) {
-        isSelf = true;
+function performMeleePunch() {
+  fireCooldown = 0.36;
+  player.triggerPunch();
+  const pp = player.body.position;
+  const fwdX = Math.sin(player.characterYaw);
+  const fwdZ = Math.cos(player.characterYaw);
+  for (const npc of npcs) {
+    if (npc.isDead) continue;
+    const dx = npc.mesh.position.x - pp.x;
+    const dz = npc.mesh.position.z - pp.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 2.35) {
+      const dot = (dx * fwdX + dz * fwdZ) / Math.max(0.01, dist);
+      if (dot > 0.25 || dist < 1.2) {
+        fx.spawnBlood(new THREE.Vector3(npc.mesh.position.x, npc.mesh.position.y + 1.1, npc.mesh.position.z));
+        const killed = npc.takeDamage(38, pp);
+        if (killed) {
+          spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
+          addWantedStar();
+        }
         break;
       }
-      cur = cur.parent;
     }
-    if (isSelf) continue;
+  }
+}
 
-    hitPoint = hit.point;
+function fireWeapon() {
+  if (activeVehicle || isWasted || fireCooldown > 0) return;
 
-    // Check if hit an NPC
-    if (hit.object.userData.npc) {
-      const npc = hit.object.userData.npc;
-      fx.spawnBlood(hit.point);
-      const killed = npc.takeDamage(40, player.body.position);
-      if (killed) {
-        spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
-        addWantedStar();
-      }
-    } else {
-      // Check if hit any car (AI or parked)
-      let rootObj = hit.object;
-      while (rootObj.parent && rootObj.parent !== scene) {
-        rootObj = rootObj.parent;
-      }
-      const hitAi = aiCars.find((ai) => ai.car.mesh === rootObj);
-      const hitParked = cars.find((c) => c.mesh === rootObj);
-      const targetCar = hitAi ? hitAi.car : hitParked;
-      if (targetCar) {
-        targetCar.takeDamage(18, hit.point);
-        if (hitAi) addWantedStar();
-      }
-    }
-    break;
+  if (player.weapon === 'fist') {
+    performMeleePunch();
+    return;
   }
 
-  // Muzzle flash sphere + light
+  const w = player.weapon;
+  if ((ammo[w] ?? 0) <= 0) {
+    showBanner('HẾT ĐẠN', 'ĐẾN VÒNG TÍM AMMU-NATION ĐỂ MUA THÊM ĐẠN', 2.2);
+    selectWeapon('fist');
+    return;
+  }
+
+  const stats =
+    w === 'uzi'
+      ? { cooldown: 0.1, pellets: 1, spread: 0.025, npcDmg: 22, carDmg: 11, range: 58 }
+      : w === 'shotgun'
+        ? { cooldown: 0.78, pellets: 6, spread: 0.068, npcDmg: 26, carDmg: 12, range: 36 }
+        : { cooldown: 0.26, pellets: 1, spread: 0.008, npcDmg: 42, carDmg: 18, range: 68 };
+
+  ammo[w] = Math.max(0, ammo[w] - 1);
+  updateAmmoHud();
+  fireCooldown = stats.cooldown;
+  player.triggerRecoil();
+  soundEngine.playGunshot();
+
+  const muzzlePos = player.getMuzzleWorldPosition(new THREE.Vector3());
+
+  // Muzzle flash sphere
   const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.14, 6, 6),
+    new THREE.SphereGeometry(w === 'shotgun' ? 0.22 : 0.14, 6, 6),
     muzzleFlashMat
   );
   flash.position.copy(muzzlePos);
@@ -981,15 +1025,66 @@ function firePistol() {
   scene.add(flash);
   activeEffects.push({ obj: flash, ttl: 0.07 });
 
-  // Bullet tracer line
-  const tracerGeo = new THREE.BufferGeometry().setFromPoints([
-    muzzlePos,
-    hitPoint,
-  ]);
-  const tracer = new THREE.Line(tracerGeo, tracerMat);
-  tracer.userData.isEffect = true;
-  scene.add(tracer);
-  activeEffects.push({ obj: tracer, ttl: 0.1 });
+  const spreadNdc = new THREE.Vector2();
+  for (let p = 0; p < stats.pellets; p++) {
+    spreadNdc.set(
+      (Math.random() - 0.5) * stats.spread * 2,
+      (Math.random() - 0.5) * stats.spread * 2
+    );
+    raycaster.setFromCamera(spreadNdc, camera);
+    const hits = raycaster.intersectObjects(scene.children, true);
+
+    let hitPoint = raycaster.ray.origin
+      .clone()
+      .add(raycaster.ray.direction.clone().multiplyScalar(stats.range));
+
+    for (const hit of hits) {
+      let isSelf = false;
+      let cur = hit.object;
+      while (cur) {
+        if (cur === player.mesh || cur.userData.isEffect) {
+          isSelf = true;
+          break;
+        }
+        cur = cur.parent;
+      }
+      if (isSelf) continue;
+
+      hitPoint = hit.point;
+
+      if (hit.object.userData.npc) {
+        const npc = hit.object.userData.npc;
+        fx.spawnBlood(hit.point);
+        const killed = npc.takeDamage(stats.npcDmg, player.body.position);
+        if (killed) {
+          spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
+          addWantedStar();
+        }
+      } else {
+        let rootObj = hit.object;
+        while (rootObj.parent && rootObj.parent !== scene) {
+          rootObj = rootObj.parent;
+        }
+        const hitAi = aiCars.find((ai) => ai.car.mesh === rootObj);
+        const hitParked = cars.find((c) => c.mesh === rootObj);
+        const targetCar = hitAi ? hitAi.car : hitParked;
+        if (targetCar) {
+          targetCar.takeDamage(stats.carDmg, hit.point);
+          if (hitAi) addWantedStar();
+        }
+      }
+      break;
+    }
+
+    const tracerGeo = new THREE.BufferGeometry().setFromPoints([
+      muzzlePos,
+      hitPoint,
+    ]);
+    const tracer = new THREE.Line(tracerGeo, tracerMat);
+    tracer.userData.isEffect = true;
+    scene.add(tracer);
+    activeEffects.push({ obj: tracer, ttl: 0.09 });
+  }
 }
 
 let activeVehicle = null;
@@ -1173,11 +1268,24 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyH') hornPressed = true;
   if (e.code === 'Digit1') selectWeapon('fist');
   if (e.code === 'Digit2') selectWeapon('pistol');
+  if (e.code === 'Digit3') selectWeapon('uzi');
+  if (e.code === 'Digit4') selectWeapon('shotgun');
+  if (e.code === 'KeyV' && !e.repeat) {
+    const mode = player.cycleCameraMode();
+    const labels = ['CAMERA TIÊU CHUẨN', 'CAMERA GẦN', 'CAMERA TOÀN CẢNH'];
+    showBanner(labels[mode], 'NHẤN V ĐỂ ĐỔI GÓC NHÌN', 1.5);
+  }
+  if (e.code === 'KeyN' && !e.repeat && activeVehicle && !isWasted) {
+    activeVehicle.unstuck();
+    showBanner('ĐÃ GỠ KẸT XE', 'XE ĐÃ ĐƯỢC CÂN BẰNG TRỞ LẠI', 1.8);
+  }
   if (e.code === 'KeyR' && !e.repeat && activeVehicle) {
     radioHud.textContent = soundEngine.cycleRadio();
   }
   if (e.code === 'KeyE' && !e.repeat && !isWasted) {
-    if (missionDirector) missionDirector.interact(money);
+    if (!tryAmmuNationPurchase() && missionDirector) {
+      missionDirector.interact(money);
+    }
   }
   if (e.code === 'KeyF' && !e.repeat && !isWasted) {
     if (activeVehicle) {
@@ -1191,20 +1299,29 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   if (e.code === 'KeyH') hornPressed = false;
 });
+window.addEventListener('wheel', (e) => {
+  if (activeVehicle || worldMapOpen || !overlay.classList.contains('hidden')) return;
+  const idx = WEAPONS.indexOf(player.weapon);
+  const nextIdx = (idx + (e.deltaY > 0 ? 1 : WEAPONS.length - 1)) % WEAPONS.length;
+  selectWeapon(WEAPONS[nextIdx]);
+}, { passive: true });
 
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('mousedown', (e) => {
   soundEngine.unlock();
   if (!overlay.classList.contains('hidden')) return;
-  if (e.button === 2 && !activeVehicle && player.weapon === 'pistol') {
+  if (e.button === 2 && !activeVehicle && player.weapon !== 'fist') {
     player.isAiming = true;
-  } else if (e.button === 0 && !activeVehicle && player.weapon === 'pistol') {
-    firePistol();
+  } else if (e.button === 0 && !activeVehicle) {
+    mouseFireHeld = true;
+    fireWeapon();
   }
 });
 window.addEventListener('mouseup', (e) => {
   if (e.button === 2) {
     player.isAiming = false;
+  } else if (e.button === 0) {
+    mouseFireHeld = false;
   }
 });
 
@@ -1227,7 +1344,7 @@ function updateVehicleCamera(car, dt) {
   const targetY = car.body.position.y + 1.4;
   const targetZ = car.body.position.z;
 
-  const dist = 7.2;
+  const dist = player.cameraMode === 1 ? 5.2 : player.cameraMode === 2 ? 9.6 : 7.2;
   const horizDist = dist * Math.cos(player.cameraPitch);
   const vertDist = dist * Math.sin(player.cameraPitch);
 
@@ -1306,6 +1423,55 @@ const _allCarsBuf = [];
 const _npcThreatsBuf = [];
 const _policeFwd = new CANNON.Vec3();
 
+// Dynamic 24-hour Day/Night sky, fog & light interpolation (zero per-frame GC)
+const _skyNight = new THREE.Color(0x28364a);
+const _skyDawn = new THREE.Color(0xc98b6b);
+const _skyDay = new THREE.Color(0x7fb4dc);
+const _skyDusk = new THREE.Color(0x5d7188);
+const _sunNight = new THREE.Color(0x7aa4d6);
+const _sunDay = new THREE.Color(0xfff1d6);
+const _sunDusk = new THREE.Color(0xffb87a);
+const _curSky = new THREE.Color();
+const _curSun = new THREE.Color();
+let nextSkyUpdate = 0;
+
+function updateDayNightCycle(minutes) {
+  const hour = minutes / 60;
+  let dirInt = 1.45;
+  let hemiInt = 1.35;
+  if (hour >= 5.5 && hour < 8.5) {
+    const t = (hour - 5.5) / 3.0;
+    _curSky.copy(_skyNight).lerp(_skyDawn, Math.min(1, t * 1.4));
+    if (t > 0.5) _curSky.lerp(_skyDay, (t - 0.5) * 2);
+    _curSun.copy(_sunNight).lerp(_sunDay, t);
+    dirInt = 0.85 + t * 0.95;
+    hemiInt = 0.95 + t * 0.55;
+  } else if (hour >= 8.5 && hour < 17.0) {
+    _curSky.copy(_skyDay);
+    _curSun.copy(_sunDay);
+    dirInt = 1.8;
+    hemiInt = 1.5;
+  } else if (hour >= 17.0 && hour < 20.5) {
+    const t = (hour - 17.0) / 3.5;
+    _curSky.copy(_skyDay).lerp(_skyDusk, t);
+    _curSun.copy(_sunDay).lerp(_sunDusk, t);
+    dirInt = 1.8 - t * 0.45;
+    hemiInt = 1.5 - t * 0.25;
+  } else {
+    const isLateEvening = hour >= 20.5 && hour < 23.0;
+    const t = isLateEvening ? (hour - 20.5) / 2.5 : 1.0;
+    _curSky.copy(_skyDusk).lerp(_skyNight, t);
+    _curSun.copy(_sunDusk).lerp(_sunNight, t);
+    dirInt = 1.35 - t * 0.5;
+    hemiInt = 1.25 - t * 0.3;
+  }
+  scene.background.copy(_curSky);
+  scene.fog.color.copy(_curSky);
+  dirLight.color.copy(_curSun);
+  dirLight.intensity = dirInt;
+  hemiLight.intensity = hemiInt;
+}
+
 function animate() {
   requestAnimationFrame(animate);
 
@@ -1346,23 +1512,57 @@ function animate() {
     lastClockText = nextClockText;
     hudClock.textContent = nextClockText;
   }
+  if (clock.elapsedTime >= nextSkyUpdate) {
+    updateDayNightCycle(gameMinutes);
+    nextSkyUpdate = clock.elapsedTime + 0.25;
+  }
+
+  // Automatic weapon fire cooldown & continuous Uzi fire while holding Left Click
+  if (fireCooldown > 0) fireCooldown = Math.max(0, fireCooldown - dt);
+  if (mouseFireHeld && !activeVehicle && player.weapon === 'uzi' && fireCooldown <= 0) {
+    fireWeapon();
+  }
+
+  // Natural Wanted Level decay when staying out of sight of police
+  if (wantedLevel >= 1 && !isWasted) {
+    const focusP = activeVehicle ? activeVehicle.body.position : player.body.position;
+    let policeNear = false;
+    for (const ai of aiCars) {
+      if (ai.car.name === 'POLICE' && !ai.car.exploded) {
+        if (Math.hypot(ai.car.body.position.x - focusP.x, ai.car.body.position.z - focusP.z) < 28) {
+          policeNear = true;
+          break;
+        }
+      }
+    }
+    if (!policeNear) {
+      wantedDecayTimer -= dt;
+      if (wantedDecayTimer <= 0) {
+        setWantedLevel(wantedLevel - 1);
+      }
+    }
+  }
 
   for (const car of cars) {
-    const carInput =
-      car === activeVehicle
-        ? {
-            forward: player.keys.forward,
-            backward: player.keys.backward,
-            left: player.keys.left,
-            right: player.keys.right,
-            handbrake: player.keys.jump,
-          }
-        : null;
+    const isPlayerCar = car === activeVehicle;
+    car.sirenActive = isPlayerCar && car.name === 'POLICE' && (wantedLevel >= 1 || hornPressed);
+    const carInput = isPlayerCar
+      ? {
+          forward: player.keys.forward,
+          backward: player.keys.backward,
+          left: player.keys.left,
+          right: player.keys.right,
+          handbrake: player.keys.jump,
+          boost: player.keys.sprint,
+        }
+      : null;
     car.update(dt, carInput);
   }
 
   for (const ai of aiCars) {
-    if (wantedLevel >= 1 && ai.car.name === 'POLICE' && !ai.car.exploded && !isWasted) {
+    const isChasingCop = wantedLevel >= 1 && ai.car.name === 'POLICE' && !ai.car.exploded && !isWasted;
+    ai.car.sirenActive = isChasingCop;
+    if (isChasingCop) {
       // Police cruiser actively chases the player when Wanted >= 1
       const targetPos = activeVehicle ? activeVehicle.body.position : player.body.position;
       const cp = ai.car.body.position;
@@ -1561,7 +1761,7 @@ function animate() {
 
   crosshair.classList.toggle(
     'aiming',
-    !activeVehicle && player.weapon === 'pistol' && player.isAiming
+    !activeVehicle && player.weapon !== 'fist' && player.isAiming
   );
 
   // Synthesized audio (engine, H horn, police siren on wanted)
@@ -1636,6 +1836,11 @@ function animate() {
         x: streetServices.garagePos.x,
         z: streetServices.garagePos.z,
         color: '#34c77b', // Pay 'n' Spray
+      },
+      {
+        x: streetServices.ammuPos.x,
+        z: streetServices.ammuPos.z,
+        color: '#d968ff', // Ammu-Nation
       },
       {
         x: HOSPITAL_POS.x,

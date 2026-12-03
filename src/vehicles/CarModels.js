@@ -546,15 +546,11 @@ export function buildHighPolyCarMesh(car, colorHex) {
     // Aerodynamic Capsule Red/White/Blue Roof Lightbar
     const barMount = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.05, 0.2), darkTrimMat);
     barMount.position.set(0, 0.74, 0.18);
-    const redPod = new THREE.Mesh(
-      trim.lightbarDome,
-      new THREE.MeshBasicMaterial({ color: '#ff2424' })
-    );
+    car.policeRedMat = new THREE.MeshBasicMaterial({ color: '#ff2424' });
+    const redPod = new THREE.Mesh(trim.lightbarDome, car.policeRedMat);
     redPod.position.set(-0.34, 0.8, 0.18);
-    const bluePod = new THREE.Mesh(
-      trim.lightbarDome,
-      new THREE.MeshBasicMaterial({ color: '#2488ff' })
-    );
+    car.policeBlueMat = new THREE.MeshBasicMaterial({ color: '#2488ff' });
+    const bluePod = new THREE.Mesh(trim.lightbarDome, car.policeBlueMat);
     bluePod.position.set(0.34, 0.8, 0.18);
     const whitePod = new THREE.Mesh(
       new THREE.BoxGeometry(0.18, 0.12, 0.14),
