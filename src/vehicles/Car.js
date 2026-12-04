@@ -49,7 +49,9 @@ export class Car {
             ? 132 / 3.6
             : upper === 'BOBCAT' || upper === 'PATRIOT' || upper === 'LANDSTALKER'
               ? 142 / 3.6
-              : MAX_FORWARD_SPEED;
+              : upper.includes('FERRARI') || upper.includes('URUS')
+                ? 178 / 3.6
+                : MAX_FORWARD_SPEED;
     this.health = this.isMgTank
       ? 520
       : this.isTank
@@ -321,11 +323,30 @@ export class Car {
       : 0;
     const handbrake = Boolean(input && input.handbrake);
     const boostMult = input && input.boost ? 1.4 : 1.0;
-    const isSuper = this.name === 'INFERNUS' || this.name === 'CHEETAH';
+    const isSuper =
+      this.name === 'INFERNUS' ||
+      this.name === 'CHEETAH' ||
+      this.name.includes('FERRARI') ||
+      this.name.includes('URUS');
     const isSport = isSuper || this.name === 'BANSHEE' || this.name === 'STALLION' || this.name === 'DIABLO';
     const isPolice = this.name === 'POLICE' || this.name === 'MAFIA';
     const isHeavy = this.isFiretruck || this.isSwat || this.name === 'AMBULANCE';
-    const powerMult = isSuper ? 1.32 : this.name === 'DIABLO' ? 1.24 : isSport ? 1.16 : isPolice ? 1.1 : isHeavy ? 0.88 : 1.0;
+    const powerMult =
+      this.name.includes('FERRARI')
+        ? 1.38
+        : this.name.includes('URUS')
+          ? 1.34
+          : isSuper
+            ? 1.32
+            : this.name === 'DIABLO'
+              ? 1.24
+              : isSport
+                ? 1.16
+                : isPolice
+                  ? 1.1
+                  : isHeavy
+                    ? 0.88
+                    : 1.0;
 
     // Progressive torque curve: strong planted launch, smooth pull, aerodynamic drag at top speed
     const maxSpd = this.maxForwardSpeed || MAX_FORWARD_SPEED;

@@ -6,6 +6,7 @@ import { PlayerController } from './player/PlayerController.js';
 import { Car, MAX_VEHICLE_SPEED_KMH } from './vehicles/Car.js';
 import { AICar, createRoadLoop } from './vehicles/AICar.js';
 import { NPC } from './world/NPC.js';
+import { PoliceOfficer } from './world/PoliceOfficer.js';
 import { StreetServices } from './world/StreetServices.js';
 import { MissionDirector } from './world/MissionDirector.js';
 import { RainSystem } from './world/RainSystem.js';
@@ -632,6 +633,18 @@ const cars = [
     yaw: Math.PI,
     name: 'ENFORCER',
   }),
+  new Car(scene, world, carMaterial, {
+    color: '#d4b817', // Lamborghini Urus Super-SUV (Giallo Auge yellow)
+    position: mapWorldPosition(-7.5, 0.65, 22),
+    yaw: Math.PI / 2,
+    name: 'LAMBORGHINI URUS',
+  }),
+  new Car(scene, world, carMaterial, {
+    color: '#d41717', // Ferrari F430 Supercar (Rosso Corsa red)
+    position: mapWorldPosition(7.5, 0.65, 22),
+    yaw: -Math.PI / 2,
+    name: 'FERRARI 430',
+  }),
 ];
 
 // 8 AI Traffic & Patrol Cars driving along real Portland roads
@@ -685,6 +698,13 @@ const aiCars = [
     startIndex: 0,
   }),
 ];
+
+// Attach visible LCPD officers inside every AI Police Cruiser
+for (const ai of aiCars) {
+  if (ai.car.name === 'POLICE') {
+    ai.officer = new PoliceOfficer(scene, ai.car);
+  }
+}
 
 // GTA III pedestrians are streamed around the player from the original ped IDEs.
 const npcs = [];
@@ -1084,6 +1104,8 @@ const reportMapProgress = (message) => {
       missionRoads[2] ? { x: missionRoads[2].worldX - 2.5, z: missionRoads[2].worldZ } : { x: 12.5, z: 14 }, // BOBCAT Pickup
       missionRoads[7] ? { x: missionRoads[7].worldX, z: missionRoads[7].worldZ } : { x: -18, z: 4 }, // FIRETRUCK
       missionRoads[8] ? { x: missionRoads[8].worldX, z: missionRoads[8].worldZ } : { x: 18, z: 4 }, // ENFORCER SWAT
+      { x: -6.5, z: 22.0 }, // LAMBORGHINI URUS right near spawn
+      { x: 6.5, z: 22.0 },  // FERRARI 430 right near spawn
     ];
     cars.forEach((car, i) => {
       const spot = starterRoadOffsets[i % starterRoadOffsets.length];
@@ -1648,6 +1670,13 @@ function fireWeapon() {
       if (hit.object.userData.remotePlayerId) {
         hitRemoteId = hit.object.userData.remotePlayerId;
         fx.spawnBlood(hit.point);
+      } else if (hit.object.userData.policeOfficer) {
+        const cop = hit.object.userData.policeOfficer;
+        fx.spawnBlood(hit.point);
+        if (cop.takeDamage(stats.npcDmg)) {
+          spawnCashPickup(cop.mesh.position.x, cop.mesh.position.z);
+          addWantedStar();
+        }
       } else if (hit.object.userData.npc) {
         const npc = hit.object.userData.npc;
         fx.spawnBlood(hit.point);
@@ -1727,6 +1756,12 @@ function enterVehicle(car) {
   // If hijacking an AI patrol car, convert it to a player-drivable car
   const aiIdx = aiCars.findIndex((a) => a.car === car);
   if (aiIdx !== -1) {
+    const hijackedAi = aiCars[aiIdx];
+    if (hijackedAi.officer) {
+      hijackedAi.officer.seatedMesh.visible = false;
+      hijackedAi.officer.mesh.visible = false;
+      hijackedAi.officer.isDead = true;
+    }
     aiCars.splice(aiIdx, 1);
     cars.push(car);
   }
@@ -2358,9 +2393,53 @@ function animate() {
 
     const isChasingCop = wantedLevel >= 1 && ai.car.name === 'POLICE' && !ai.car.exploded && !isWasted;
     ai.car.sirenActive = isChasingCop;
-    if (isChasingCop) {
+    const targetPos = activeVehicle ? activeVehicle.body.position : player.body.position;
+    const targetSpeed = activeVehicle
+      ? activeVehicle.speed
+      : Math.hypot(player.body.velocity.x, player.body.velocity.z);
+    let officerHoldsCar = false;
+    if (ai.officer) {
+      officerHoldsCar = ai.officer.update(dt, {
+        wantedLevel,
+        targetPos,
+        targetSpeed,
+        playerInCar: Boolean(activeVehicle),
+        isWasted,
+        world,
+        getSurfaceY: (x, z, fallback) => gta3Loader.getSurfaceY(x, z, fallback),
+        onShoot: (muzzleOrigin, target) => {
+          soundEngine.playGunshot('pistol');
+          const aimTarget = new THREE.Vector3(
+            target.x + (Math.random() - 0.5) * 0.65,
+            target.y + 0.9,
+            target.z + (Math.random() - 0.5) * 0.65
+          );
+          const flash = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), muzzleFlashMat);
+          flash.position.copy(muzzleOrigin);
+          flash.userData.isEffect = true;
+          scene.add(flash);
+          activeEffects.push({ obj: flash, ttl: 0.06 });
+
+          const tracerGeo = new THREE.BufferGeometry().setFromPoints([muzzleOrigin, aimTarget]);
+          const tracer = new THREE.Line(tracerGeo, tracerMat);
+          tracer.userData.isEffect = true;
+          scene.add(tracer);
+          activeEffects.push({ obj: tracer, ttl: 0.08 });
+
+          if (!activeVehicle && !isWasted) {
+            fx.spawnBlood(new THREE.Vector3(target.x, target.y + 0.9, target.z));
+            damagePlayer(8);
+          } else if (activeVehicle && !activeVehicle.exploded) {
+            activeVehicle.takeDamage(8, aimTarget);
+          }
+        },
+      });
+    }
+
+    if (officerHoldsCar) {
+      ai.car.update(dt, { forward: false, backward: false, left: false, right: false, handbrake: true });
+    } else if (isChasingCop) {
       // Police cruiser actively chases the player on the same road plane when Wanted >= 1
-      const targetPos = activeVehicle ? activeVehicle.body.position : player.body.position;
       const dx = targetPos.x - cp.x;
       const dz = targetPos.z - cp.z;
       const dist = Math.hypot(dx, dz);
@@ -2421,7 +2500,7 @@ function animate() {
   }
   for (let i = npcs.length - 1; i >= 0; i--) {
     const npc = npcs[i];
-    npc.update(dt, _npcThreatsBuf, player.body.position, npcs);
+    npc.update(dt, _npcThreatsBuf, player.body.position, npcs, world);
     if (npc.removed) {
       npcs.splice(i, 1);
     }

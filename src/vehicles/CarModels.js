@@ -16,22 +16,25 @@ function getCachedGeo(key, factory) {
  */
 function buildBodyGeometry(variant) {
   return getCachedGeo(`body_${variant}`, () => {
-    const isSport = variant === 'sport' || variant === 'supercar';
-    const isSuper = variant === 'supercar';
+    const isFerrari = variant === 'ferrari';
+    const isUrus = variant === 'urus';
+    const isSuper = variant === 'supercar' || isFerrari;
+    const isSport = variant === 'sport' || isSuper;
     const isCompact = variant === 'compact';
-    const isSuv = variant === 'suv';
+    const isPickup = variant === 'pickup';
+    const isSuv = variant === 'suv' || isPickup || isUrus;
     const isVan = variant === 'van';
 
-    const frontZ = isCompact ? -1.98 : isSuper ? -2.22 : -2.14;
-    const rearZ = isCompact ? 1.98 : isSuper ? 2.22 : isVan ? 2.24 : 2.14;
+    const frontZ = isCompact ? -1.96 : isFerrari ? -2.26 : isSuper ? -2.22 : isUrus ? -2.2 : -2.14;
+    const rearZ = isCompact ? 1.96 : isFerrari ? 2.24 : isSuper ? 2.22 : isUrus ? 2.2 : isVan ? 2.24 : 2.14;
     const fArchZ = -1.28;
     const rArchZ = 1.28;
-    const archR = isSuv ? 0.46 : 0.42;
-    const sillY = isSuv ? -0.22 : -0.27;
-    const beltY = isSuper ? 0.12 : isSport ? 0.16 : isSuv ? 0.30 : isVan ? 0.34 : 0.22;
-    const noseY = isSuper ? -0.07 : isSport ? -0.02 : isSuv ? 0.16 : isVan ? 0.14 : 0.06;
-    const hoodY = isSuper ? 0.10 : isSport ? 0.15 : isSuv ? 0.29 : isVan ? 0.26 : 0.21;
-    const trunkY = isSuper ? 0.24 : isSport ? 0.22 : isSuv ? 0.32 : isVan ? 0.36 : isCompact ? 0.28 : 0.23;
+    const archR = isUrus ? 0.47 : isSuv ? 0.46 : 0.42;
+    const sillY = isFerrari ? -0.31 : isSuper ? -0.29 : isUrus ? -0.2 : isSuv ? -0.22 : -0.27;
+    const beltY = isFerrari ? 0.08 : isSuper ? 0.12 : isSport ? 0.16 : isUrus ? 0.29 : isSuv ? 0.30 : isVan ? 0.34 : 0.22;
+    const noseY = isFerrari ? -0.10 : isSuper ? -0.07 : isSport ? -0.02 : isUrus ? 0.12 : isSuv ? 0.16 : isVan ? 0.14 : 0.06;
+    const hoodY = isFerrari ? 0.05 : isSuper ? 0.10 : isSport ? 0.15 : isUrus ? 0.25 : isSuv ? 0.29 : isVan ? 0.26 : 0.21;
+    const trunkY = isFerrari ? 0.22 : isSuper ? 0.24 : isSport ? 0.22 : isUrus ? 0.35 : isSuv ? 0.32 : isVan ? 0.36 : isCompact ? 0.28 : 0.23;
 
     const s = new THREE.Shape();
     // Start at front bottom chin
@@ -73,14 +76,14 @@ function buildBodyGeometry(variant) {
       frontZ + 0.08, sillY + 0.04
     );
 
-    const width = isSport ? 1.84 : 1.78;
+    const width = isUrus ? 1.94 : isFerrari ? 1.92 : isSport ? 1.86 : 1.78;
     const geo = new THREE.ExtrudeGeometry(s, {
       depth: width,
       bevelEnabled: true,
-      bevelThickness: 0.11,
-      bevelSize: 0.07,
-      bevelSegments: 4,
-      curveSegments: 16,
+      bevelThickness: 0.12,
+      bevelSize: 0.075,
+      bevelSegments: 6,
+      curveSegments: 24,
     });
     // Center along extrusion depth (currently Z) then rotate so extrusion is along X,
     // shapeX maps to +Z (front=-Z, rear=+Z), shapeY maps to +Y.
@@ -97,18 +100,21 @@ function buildBodyGeometry(variant) {
  */
 function buildCabinGeometry(variant) {
   return getCachedGeo(`cabin_${variant}`, () => {
-    const isSport = variant === 'sport' || variant === 'supercar';
-    const isSuper = variant === 'supercar';
+    const isFerrari = variant === 'ferrari';
+    const isUrus = variant === 'urus';
+    const isSuper = variant === 'supercar' || isFerrari;
+    const isSport = variant === 'sport' || isSuper;
     const isCompact = variant === 'compact';
+    const isPickup = variant === 'pickup';
     const isSuv = variant === 'suv';
     const isVan = variant === 'van';
 
-    const baseY = isSuper ? 0.09 : isSport ? 0.13 : isSuv ? 0.27 : isVan ? 0.31 : 0.19;
-    const roofY = isSuper ? 0.48 : isSport ? 0.56 : isSuv ? 0.90 : isVan ? 1.08 : 0.68;
-    const frontBaseZ = isSuper ? -0.96 : isSport ? -0.78 : isVan ? -1.25 : -0.82;
-    const frontRoofZ = isSuper ? -0.26 : isSport ? -0.18 : isSuv ? -0.45 : isVan ? -0.88 : -0.32;
-    const rearRoofZ = isSuper ? 0.52 : isSport ? 0.72 : isSuv ? 1.62 : isVan ? 2.04 : isCompact ? 1.15 : 0.88;
-    const rearBaseZ = isSuper ? 1.72 : isSport ? 1.56 : isSuv ? 1.90 : isVan ? 2.14 : isCompact ? 1.76 : 1.44;
+    const baseY = isFerrari ? 0.06 : isSuper ? 0.09 : isSport ? 0.13 : isUrus ? 0.26 : isSuv || isPickup ? 0.27 : isVan ? 0.31 : 0.19;
+    const roofY = isFerrari ? 0.44 : isSuper ? 0.48 : isSport ? 0.56 : isUrus ? 0.80 : isSuv || isPickup ? 0.90 : isVan ? 1.08 : 0.68;
+    const frontBaseZ = isFerrari ? -1.04 : isSuper ? -0.96 : isSport ? -0.78 : isUrus ? -0.92 : isVan ? -1.25 : -0.82;
+    const frontRoofZ = isFerrari ? -0.22 : isSuper ? -0.26 : isSport ? -0.18 : isUrus ? -0.26 : isSuv || isPickup ? -0.45 : isVan ? -0.88 : -0.32;
+    const rearRoofZ = isFerrari ? 0.42 : isSuper ? 0.52 : isSport ? 0.72 : isUrus ? 0.98 : isPickup ? 0.45 : isSuv ? 1.62 : isVan ? 2.04 : isCompact ? 1.15 : 0.88;
+    const rearBaseZ = isFerrari ? 1.62 : isSuper ? 1.72 : isSport ? 1.56 : isUrus ? 1.98 : isPickup ? 0.56 : isSuv ? 1.90 : isVan ? 2.14 : isCompact ? 1.76 : 1.44;
 
     const s = new THREE.Shape();
     s.moveTo(frontBaseZ, baseY);
@@ -132,14 +138,14 @@ function buildCabinGeometry(variant) {
     );
     s.closePath();
 
-    const width = isSport ? 1.38 : 1.44;
+    const width = isFerrari ? 1.36 : isUrus ? 1.50 : isSport ? 1.38 : 1.44;
     const geo = new THREE.ExtrudeGeometry(s, {
       depth: width,
       bevelEnabled: true,
-      bevelThickness: 0.09,
-      bevelSize: 0.055,
-      bevelSegments: 4,
-      curveSegments: 14,
+      bevelThickness: 0.095,
+      bevelSize: 0.058,
+      bevelSegments: 5,
+      curveSegments: 20,
     });
     geo.translate(0, 0, -width / 2);
     geo.rotateY(-Math.PI / 2);
@@ -153,20 +159,21 @@ function buildCabinGeometry(variant) {
  */
 function buildGlassGeometry(variant) {
   return getCachedGeo(`glass_${variant}`, () => {
-    const isSport = variant === 'sport' || variant === 'supercar';
-    const isSuper = variant === 'supercar';
+    const isFerrari = variant === 'ferrari';
+    const isUrus = variant === 'urus';
+    const isSuper = variant === 'supercar' || isFerrari;
+    const isSport = variant === 'sport' || isSuper;
     const isCompact = variant === 'compact';
+    const isPickup = variant === 'pickup';
     const isSuv = variant === 'suv';
     const isVan = variant === 'van';
 
-    // Protrude cleanly past cabin bevel on front/rear slopes & sides so there is zero
-    // z-fighting and dark reflective windshields are 100% visible from every angle.
-    const baseY = isSuper ? 0.14 : isSport ? 0.19 : isSuv ? 0.34 : isVan ? 0.38 : 0.25;
-    const roofY = isSuper ? 0.44 : isSport ? 0.52 : isSuv ? 0.82 : isVan ? 0.84 : 0.63;
-    const frontBaseZ = (isSuper ? -0.96 : isSport ? -0.78 : isVan ? -1.25 : -0.82) - 0.055;
-    const frontRoofZ = (isSuper ? -0.26 : isSport ? -0.18 : isSuv ? -0.45 : isVan ? -0.88 : -0.32) - 0.045;
-    const rearRoofZ = (isSuper ? 0.52 : isSport ? 0.72 : isSuv ? 1.62 : isVan ? 0.15 : isCompact ? 1.15 : 0.88) + 0.045;
-    const rearBaseZ = (isSuper ? 1.72 : isSport ? 1.56 : isSuv ? 1.90 : isVan ? 0.22 : isCompact ? 1.76 : 1.44) + 0.055;
+    const baseY = isFerrari ? 0.11 : isSuper ? 0.14 : isSport ? 0.19 : isUrus ? 0.32 : isSuv || isPickup ? 0.34 : isVan ? 0.38 : 0.25;
+    const roofY = isFerrari ? 0.40 : isSuper ? 0.44 : isSport ? 0.52 : isUrus ? 0.74 : isSuv || isPickup ? 0.82 : isVan ? 0.84 : 0.63;
+    const frontBaseZ = (isFerrari ? -1.04 : isSuper ? -0.96 : isSport ? -0.78 : isUrus ? -0.92 : isVan ? -1.25 : -0.82) - 0.055;
+    const frontRoofZ = (isFerrari ? -0.22 : isSuper ? -0.26 : isSport ? -0.18 : isUrus ? -0.26 : isSuv || isPickup ? -0.45 : isVan ? -0.88 : -0.32) - 0.045;
+    const rearRoofZ = (isFerrari ? 0.42 : isSuper ? 0.52 : isSport ? 0.72 : isUrus ? 0.98 : isPickup ? 0.45 : isSuv ? 1.62 : isVan ? 0.15 : isCompact ? 1.15 : 0.88) + 0.045;
+    const rearBaseZ = (isFerrari ? 1.62 : isSuper ? 1.72 : isSport ? 1.56 : isUrus ? 1.98 : isPickup ? 0.56 : isSuv ? 1.90 : isVan ? 0.22 : isCompact ? 1.76 : 1.44) + 0.055;
 
     const s = new THREE.Shape();
     s.moveTo(frontBaseZ, baseY);
@@ -183,14 +190,14 @@ function buildGlassGeometry(variant) {
     );
     s.closePath();
 
-    const width = isSport ? 1.52 : 1.58;
+    const width = isFerrari ? 1.50 : isUrus ? 1.64 : isSport ? 1.52 : 1.58;
     const geo = new THREE.ExtrudeGeometry(s, {
       depth: width,
       bevelEnabled: true,
-      bevelThickness: 0.045,
-      bevelSize: 0.018,
-      bevelSegments: 3,
-      curveSegments: 14,
+      bevelThickness: 0.048,
+      bevelSize: 0.02,
+      bevelSegments: 4,
+      curveSegments: 20,
     });
     geo.translate(0, 0, -width / 2);
     geo.rotateY(-Math.PI / 2);
@@ -200,21 +207,23 @@ function buildGlassGeometry(variant) {
 }
 
 /**
- * Creates a smooth curved hood bulge/scoop.
+ * Creates a high-poly sculpted hood with power-bulges & aerodynamic creases.
  */
 function buildHoodGeometry(variant) {
   return getCachedGeo(`hood_${variant}`, () => {
-    const isSport = variant === 'sport';
-    const geo = new THREE.BoxGeometry(isSport ? 1.34 : 1.46, 0.06, 1.12, 4, 2, 6);
+    const isSport = variant === 'sport' || variant === 'supercar' || variant === 'ferrari';
+    const isUrus = variant === 'urus';
+    const geo = new THREE.BoxGeometry(isSport ? 1.38 : isUrus ? 1.54 : 1.46, 0.065, 1.16, 10, 2, 12);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const y = pos.getY(i);
       const z = pos.getZ(i);
-      // Crown the hood subtly across X and taper down toward the front (-Z)
-      const crown = Math.cos((x / 0.8) * (Math.PI / 2)) * 0.035;
-      const slope = z < 0 ? z * 0.045 : 0;
-      pos.setY(i, y + crown + slope);
+      const crown = Math.cos((x / 0.82) * (Math.PI / 2)) * 0.04;
+      // Sculpted twin character creases on exotic/Lamborghini/Ferrari hoods
+      const crease = isUrus || isSport ? Math.exp(-Math.pow((Math.abs(x) - 0.36) / 0.12, 2)) * 0.028 : 0;
+      const slope = z < 0 ? z * (isSport ? 0.06 : 0.045) : 0;
+      pos.setY(i, y + crown + crease + slope);
     }
     geo.computeVertexNormals();
     return geo;
@@ -222,19 +231,18 @@ function buildHoodGeometry(variant) {
 }
 
 /**
- * Creates a rounded sculpted bumper with curved corners.
+ * Creates a rounded high-poly sculpted bumper with curved corners.
  */
 function buildBumperGeometry() {
   return getCachedGeo('bumper_sculpted', () => {
-    const geo = new THREE.BoxGeometry(1.94, 0.2, 0.24, 10, 3, 4);
+    const geo = new THREE.BoxGeometry(1.96, 0.21, 0.25, 16, 4, 6);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const y = pos.getY(i);
       const z = pos.getZ(i);
-      const edgeT = Math.abs(x) / 0.97;
-      // Wrap bumper corners gracefully back toward wheel wells
-      const wrap = edgeT * edgeT * 0.09;
+      const edgeT = Math.abs(x) / 0.98;
+      const wrap = edgeT * edgeT * 0.1;
       pos.setZ(i, z - Math.sign(z || 1) * wrap * 0.5);
       pos.setY(i, y * (1 - edgeT * edgeT * 0.18));
     }
@@ -244,51 +252,45 @@ function buildBumperGeometry() {
 }
 
 /**
- * Creates high-poly wheel parts: rounded tire profile (LatheGeometry), deep alloy barrel,
- * 5 sculpted Y-spokes, brake rotor disc, and brake caliper.
+ * Creates high-poly wheel parts: 36-seg rounded tire profile, 32-seg deep alloy barrel,
+ * sculpted alloy spokes, drilled brake rotor disc, and Brembo brake caliper.
  */
 function getWheelGeometries() {
-  return getCachedGeo('wheel_parts_hipoly', () => {
-    // Rounded tire sidewall profile revolved 28 segments around Y, then rotated to X axis
+  return getCachedGeo('wheel_parts_hipoly_v2', () => {
     const tireProfile = [
-      new THREE.Vector2(0.22, -0.13),
-      new THREE.Vector2(0.31, -0.145),
-      new THREE.Vector2(0.35, -0.115),
-      new THREE.Vector2(0.36, -0.06),
-      new THREE.Vector2(0.36, 0.06),
-      new THREE.Vector2(0.35, 0.115),
-      new THREE.Vector2(0.31, 0.145),
-      new THREE.Vector2(0.22, 0.13),
+      new THREE.Vector2(0.22, -0.135),
+      new THREE.Vector2(0.31, -0.15),
+      new THREE.Vector2(0.35, -0.12),
+      new THREE.Vector2(0.365, -0.065),
+      new THREE.Vector2(0.365, 0.065),
+      new THREE.Vector2(0.35, 0.12),
+      new THREE.Vector2(0.31, 0.15),
+      new THREE.Vector2(0.22, 0.135),
     ];
-    const tire = new THREE.LatheGeometry(tireProfile, 28);
+    const tire = new THREE.LatheGeometry(tireProfile, 36);
     tire.rotateZ(Math.PI / 2);
 
-    // Deep alloy rim lip + inner barrel
     const rimProfile = [
-      new THREE.Vector2(0.23, -0.125),
-      new THREE.Vector2(0.20, -0.12),
+      new THREE.Vector2(0.235, -0.13),
+      new THREE.Vector2(0.205, -0.122),
       new THREE.Vector2(0.18, -0.04),
       new THREE.Vector2(0.18, 0.04),
-      new THREE.Vector2(0.20, 0.12),
-      new THREE.Vector2(0.23, 0.125),
+      new THREE.Vector2(0.205, 0.122),
+      new THREE.Vector2(0.235, 0.13),
     ];
-    const rim = new THREE.LatheGeometry(rimProfile, 24);
+    const rim = new THREE.LatheGeometry(rimProfile, 32);
     rim.rotateZ(Math.PI / 2);
 
-    const hub = new THREE.CylinderGeometry(0.065, 0.075, 0.22, 16);
+    const hub = new THREE.CylinderGeometry(0.065, 0.075, 0.22, 20);
     hub.rotateZ(Math.PI / 2);
 
-    // Tapered alloy spoke
-    const spoke = new THREE.BoxGeometry(0.19, 0.21, 0.042);
-
-    // Metallic brake rotor disc
-    const rotor = new THREE.CylinderGeometry(0.175, 0.175, 0.035, 20);
+    const spoke = new THREE.BoxGeometry(0.19, 0.21, 0.04);
+    const thinSpoke = new THREE.BoxGeometry(0.19, 0.215, 0.022);
+    const rotor = new THREE.CylinderGeometry(0.18, 0.18, 0.035, 28);
     rotor.rotateZ(Math.PI / 2);
+    const caliper = new THREE.BoxGeometry(0.08, 0.14, 0.095);
 
-    // Sport brake caliper (sized cleanly to show through 5-spoke rims)
-    const caliper = new THREE.BoxGeometry(0.075, 0.13, 0.09);
-
-    return { tire, rim, hub, spoke, rotor, caliper };
+    return { tire, rim, hub, spoke, thinSpoke, rotor, caliper };
   });
 }
 
@@ -342,28 +344,36 @@ export function buildHighPolyCarMesh(car, colorHex) {
   car.mesh.add(car.proceduralGroup);
 
   const isPolice = upperName === 'POLICE';
-  const isSuper = upperName === 'INFERNUS' || upperName === 'CHEETAH';
+  const isFerrari = upperName.includes('FERRARI') || upperName.includes('430');
+  const isUrus = upperName.includes('URUS');
+  const isSuper = isFerrari || upperName === 'INFERNUS' || upperName === 'CHEETAH';
   const isDiablo = upperName === 'DIABLO';
   const isSport = isSuper || isDiablo || upperName === 'BANSHEE' || upperName === 'STALLION';
   const isTaxi = upperName === 'TAXI' || upperName === 'CABBIE';
   const isCompact = upperName === 'MANANA';
   const isPickup = upperName === 'BOBCAT';
-  const isSuv = isPickup || upperName === 'PATRIOT' || upperName === 'LANDSTALKER';
+  const isSuv = isUrus || isPickup || upperName === 'PATRIOT' || upperName === 'LANDSTALKER';
   const isFiretruck = upperName === 'FIRETRUCK';
   const isSwat = upperName === 'ENFORCER';
   const isVan = upperName === 'AMBULANCE' || isFiretruck || isSwat;
   const isMafia = upperName === 'MAFIA';
-  const variant = isSuper
-    ? 'supercar'
-    : isSport
-      ? 'sport'
-      : isSuv
-        ? 'suv'
-        : isVan
-          ? 'van'
-          : isCompact
-            ? 'compact'
-            : 'sedan';
+  const variant = isFerrari
+    ? 'ferrari'
+    : isUrus
+      ? 'urus'
+      : isSuper
+        ? 'supercar'
+        : isSport
+          ? 'sport'
+          : isPickup
+            ? 'pickup'
+            : isSuv
+              ? 'suv'
+              : isVan
+                ? 'van'
+                : isCompact
+                  ? 'compact'
+                  : 'sedan';
 
   // Automotive metallic paint & trims
   car.bodyMat = new THREE.MeshStandardMaterial({
@@ -378,9 +388,9 @@ export function buildHighPolyCarMesh(car, colorHex) {
             : isMafia
               ? '#111419'
               : colorHex,
-    roughness: isSwat ? 0.45 : isSuper ? 0.14 : 0.19,
-    metalness: isSwat ? 0.4 : isSuper ? 0.68 : 0.56,
-    envMapIntensity: isSuper ? 1.7 : 1.45,
+    roughness: isSwat ? 0.45 : isSuper || isUrus ? 0.13 : 0.19,
+    metalness: isSwat ? 0.4 : isSuper || isUrus ? 0.72 : 0.56,
+    envMapIntensity: isSuper || isUrus ? 1.75 : 1.45,
   });
   const bodyMat = car.bodyMat;
 
@@ -505,8 +515,8 @@ export function buildHighPolyCarMesh(car, colorHex) {
   pg.add(underbody);
 
   // 7. Sculpted Front & Rear Bumpers + Radiator Intake Grille
-  const frontZ = isCompact ? -2.02 : -2.17;
-  const rearZ = isCompact ? 2.02 : 2.17;
+  const frontZ = isCompact ? -2.0 : isFerrari ? -2.28 : isUrus ? -2.23 : -2.17;
+  const rearZ = isCompact ? 2.0 : isFerrari ? 2.26 : isUrus ? 2.23 : 2.17;
 
   car.frontBumper = new THREE.Mesh(buildBumperGeometry(), darkTrimMat);
   car.frontBumper.position.set(0, -0.19, frontZ + 0.05);
@@ -548,7 +558,7 @@ export function buildHighPolyCarMesh(car, colorHex) {
   }
 
   // 9. Dual / Quad Chrome Exhaust Tips
-  const exhaustOffsets = isSport ? [-0.62, -0.46, 0.46, 0.62] : [-0.52, 0.52];
+  const exhaustOffsets = isSport || isUrus ? [-0.62, -0.46, 0.46, 0.62] : [-0.52, 0.52];
   for (const ex of exhaustOffsets) {
     const pipe = new THREE.Mesh(trim.exhaust, chromeMat);
     pipe.position.set(ex, -0.24, rearZ + 0.04);
@@ -601,7 +611,7 @@ export function buildHighPolyCarMesh(car, colorHex) {
     whitePod.position.set(0, 0.8, 0.18);
     pg.add(barMount, redPod, bluePod, whitePod);
   } else if (isTaxi) {
-    // Illuminated Liberty Cab Roof Sign
+    // Illuminated Liberty Cab Roof Sign + Iconic Black/Yellow Side Checker Trim
     const taxiBase = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.24), darkTrimMat);
     taxiBase.position.set(0, 0.74, 0.18);
     const taxiSign = new THREE.Mesh(
@@ -614,6 +624,70 @@ export function buildHighPolyCarMesh(car, colorHex) {
     );
     taxiSign.position.set(0, 0.84, 0.18);
     pg.add(taxiBase, taxiSign);
+    for (let cz = -0.8; cz <= 0.8; cz += 0.32) {
+      const checkL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.1, 0.15), darkTrimMat);
+      checkL.position.set(-0.97, 0.02, cz);
+      const checkR = checkL.clone();
+      checkR.position.x = 0.97;
+      pg.add(checkL, checkR);
+    }
+  } else if (isFerrari) {
+    // Ferrari 430: Twin F1 Nose Intakes, Side Scuderia Scoops, Glass Rear Engine Bay over Red V8 & Carbon Diffuser
+    for (const sx of [-0.54, 0.54]) {
+      const intake = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.16, 0.14), grilleMat);
+      intake.position.set(sx, -0.17, frontZ - 0.02);
+      const sideScoop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.58), grilleMat);
+      sideScoop.position.set(sx < 0 ? -1.015 : 1.015, 0.02, 0.58);
+      pg.add(intake, sideScoop);
+    }
+    const f1Splitter = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.045, 0.26), darkTrimMat);
+    f1Splitter.position.set(0, -0.29, frontZ - 0.06);
+    // Transparent engine bay glass revealing twin red Ferrari V8 intake plenums
+    const engineGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.03, 0.88),
+      new THREE.MeshStandardMaterial({ color: '#1b2838', roughness: 0.05, metalness: 0.9, transparent: true, opacity: 0.55 })
+    );
+    engineGlass.position.set(0, 0.305, 1.24);
+    engineGlass.rotation.x = 0.14;
+    const redPlenumMat = new THREE.MeshStandardMaterial({ color: '#d41c1c', roughness: 0.35, metalness: 0.45 });
+    for (const vx of [-0.22, 0.22]) {
+      const plenum = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.66, 12), redPlenumMat);
+      plenum.rotation.x = Math.PI / 2;
+      plenum.position.set(vx, 0.19, 1.25);
+      pg.add(plenum);
+    }
+    const rearDiffuser = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.14, 0.16), darkTrimMat);
+    rearDiffuser.position.set(0, -0.26, rearZ + 0.03);
+    for (const fx of [-0.48, -0.16, 0.16, 0.48]) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.22), darkTrimMat);
+      fin.position.set(fx, -0.26, rearZ + 0.05);
+      pg.add(fin);
+    }
+    const yellowBadge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.04), new THREE.MeshBasicMaterial({ color: '#ffd426' }));
+    yellowBadge.position.set(0, -0.02, frontZ - 0.02);
+    pg.add(f1Splitter, engineGlass, rearDiffuser, yellowBadge);
+  } else if (isUrus) {
+    // Lamborghini Urus: Hexagonal Aero Splitter, Y-Blade Intakes, Hood Vents, Carbon Flares & Coupe-SUV Dual Wing
+    const hexGrille = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.24, 0.12), grilleMat);
+    hexGrille.position.set(0, -0.1, frontZ - 0.01);
+    const aeroLip = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.055, 0.24), darkTrimMat);
+    aeroLip.position.set(0, -0.23, frontZ - 0.06);
+    for (const sx of [-0.52, 0.52]) {
+      const yStrake = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.14), bodyMat);
+      yStrake.position.set(sx, -0.1, frontZ - 0.03);
+      yStrake.rotation.z = sx < 0 ? 0.32 : -0.32;
+      const hoodVent = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.36), grilleMat);
+      hoodVent.position.set(sx * 0.85, 0.29, -1.34);
+      pg.add(yStrake, hoodVent);
+    }
+    const roofWing = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.055, 0.26), darkTrimMat);
+    roofWing.position.set(0, 0.83, 1.12);
+    roofWing.rotation.x = 0.12;
+    const deckLip = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.05, 0.18), darkTrimMat);
+    deckLip.position.set(0, 0.37, 2.04);
+    const lamboDiffuser = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.14, 0.16), darkTrimMat);
+    lamboDiffuser.position.set(0, -0.22, rearZ + 0.04);
+    pg.add(hexGrille, aeroLip, roofWing, deckLip, lamboDiffuser);
   } else if (isSport) {
     // Dual Center Racing Stripes + Sculpted Hood Vent + High Rear Spoiler Wing
     for (const sx of [-0.14, 0.14]) {
@@ -644,9 +718,9 @@ export function buildHighPolyCarMesh(car, colorHex) {
       // Mid-engine exotic side air scoops & rear louver deck
       const intakeGeo = new THREE.BoxGeometry(0.14, 0.2, 0.62);
       const inL = new THREE.Mesh(intakeGeo, grilleMat);
-      inL.position.set(-0.98, 0.04, 0.52);
+      inL.position.set(-1.015, 0.04, 0.52);
       const inR = new THREE.Mesh(intakeGeo, grilleMat);
-      inR.position.set(0.98, 0.04, 0.52);
+      inR.position.set(1.015, 0.04, 0.52);
       pg.add(inL, inR);
     }
     if (isDiablo) {
@@ -773,6 +847,25 @@ export function buildHighPolyCarMesh(car, colorHex) {
     const lip = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.06, 0.18), bodyMat);
     lip.position.set(0, 0.28, 1.98);
     pg.add(lip);
+  } else if (isCompact) {
+    // Manana Compact Hatchback: roof whip antenna & rear wiper/hatch trim
+    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.42, 6), darkTrimMat);
+    antenna.position.set(-0.45, 0.88, 0.95);
+    antenna.rotation.x = 0.22;
+    const hatchTrim = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.05, 0.1), darkTrimMat);
+    hatchTrim.position.set(0, 0.3, rearZ - 0.16);
+    pg.add(antenna, hatchTrim);
+  } else {
+    // Standard Sedan (KURUMA / SENTINEL): front chin spoiler & recessed fog lamps
+    const chin = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.05, 0.16), bodyMat);
+    chin.position.set(0, -0.27, frontZ - 0.02);
+    for (const sx of [-0.62, 0.62]) {
+      const fog = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.06, 10), car.headlightMat);
+      fog.rotation.x = Math.PI / 2;
+      fog.position.set(sx, -0.18, frontZ - 0.02);
+      pg.add(fog);
+    }
+    pg.add(chin);
   }
 
   // 12. Twin Recessed Round Projector Headlights & Wraparound Taillights (on car.mesh)
@@ -819,10 +912,12 @@ export function buildHighPolyCarMesh(car, colorHex) {
     rotor.position.x = x < 0 ? 0.03 : -0.03;
     spinGroup.add(tire, rim, hub, rotor);
 
-    // 5 sculpted radial spokes
-    for (let k = 0; k < 5; k++) {
-      const angle = (k / 5) * Math.PI * 2;
-      const spoke = new THREE.Mesh(wg.spoke, alloyMat);
+    // Sculpted radial spokes: 10-spoke Y/twin-spoke for Ferrari/Urus, 5-spoke for standard cars
+    const spokeCount = isFerrari || isUrus ? 10 : 5;
+    const spokeGeo = isFerrari || isUrus ? wg.thinSpoke : wg.spoke;
+    for (let k = 0; k < spokeCount; k++) {
+      const angle = (k / spokeCount) * Math.PI * 2;
+      const spoke = new THREE.Mesh(spokeGeo, isUrus ? darkTrimMat : alloyMat);
       spoke.position.set(
         x < 0 ? -0.04 : 0.04,
         Math.cos(angle) * 0.11,
@@ -837,7 +932,7 @@ export function buildHighPolyCarMesh(car, colorHex) {
     return { steerPivot, spinGroup };
   };
 
-  const wheelTrack = isSport ? 0.94 : 0.91;
+  const wheelTrack = isUrus ? 0.98 : isSport ? 0.95 : 0.91;
   car.frontLeftWheel = makeWheel(-wheelTrack, -1.28);
   car.frontRightWheel = makeWheel(wheelTrack, -1.28);
   car.rearLeftWheel = makeWheel(-wheelTrack, 1.28);

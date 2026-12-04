@@ -157,3 +157,15 @@ test('new vehicle classes (DIABLO, BOBCAT, FIRETRUCK, ENFORCER) instantiate with
   enforcer.takeDamage(100, null, { armorPiercing: true });
   assert.equal(enforcer.health, 160);
 });
+
+test('LAMBORGHINI URUS and FERRARI 430 instantiate with 178 km/h supercar tuning', () => {
+  const scene = new THREE.Scene();
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, 0, 0) });
+  const mat = new CANNON.Material();
+
+  const urus = new Car(scene, world, mat, { color: '#d4b817', position: new THREE.Vector3(), name: 'LAMBORGHINI URUS' });
+  const ferrari = new Car(scene, world, mat, { color: '#d41717', position: new THREE.Vector3(5, 0, 0), name: 'FERRARI 430' });
+
+  assert.ok(urus.maxForwardSpeed > 177 / 3.6 && urus.maxForwardSpeed < 179 / 3.6);
+  assert.ok(ferrari.maxForwardSpeed > 177 / 3.6 && ferrari.maxForwardSpeed < 179 / 3.6);
+});

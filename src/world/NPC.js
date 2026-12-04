@@ -1,7 +1,11 @@
 import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
 import { buildHighPolyHumanoid } from './HumanModel.js';
 
 const SIDEWALK_Y = 0.16;
+const _npcRayFrom = new CANNON.Vec3();
+const _npcRayTo = new CANNON.Vec3();
+const _npcRayResult = new CANNON.RaycastResult();
 
 export class NPC {
   /**
@@ -50,6 +54,11 @@ export class NPC {
     this.isDead = false;
     this.removed = false;
     this.despawnTimer = 8.0;
+    this.wallStuckTimer = 0;
+    this.wallTurnSign = Math.random() < 0.5 ? 1 : -1;
+    this.avoidDirX = 0;
+    this.avoidDirZ = 0;
+    this.avoidTimer = 0;
 
     this.mesh = new THREE.Group();
     this.mesh.position.set(startPt.x, startPt.height ?? SIDEWALK_Y, startPt.y);
@@ -184,7 +193,19 @@ export class NPC {
     this.takeDamage(35);
   }
 
-  update(dt, threats = [], listenerPosition = null, neighbors = []) {
+  probeWall(world, x, y, z, dirX, dirZ, probeDist = 0.9) {
+    if (!world) return null;
+    _npcRayFrom.set(x, y + 0.9, z);
+    _npcRayTo.set(x + dirX * probeDist, y + 0.9, z + dirZ * probeDist);
+    _npcRayResult.reset();
+    world.raycastClosest(_npcRayFrom, _npcRayTo, { skipBackfaces: true }, _npcRayResult);
+    if (_npcRayResult.hasHit && Math.abs(_npcRayResult.hitNormalWorld.y) < 0.55) {
+      return _npcRayResult;
+    }
+    return null;
+  }
+
+  update(dt, threats = [], listenerPosition = null, neighbors = [], world = null) {
     if (this.removed) return;
 
     if (this.isDead) {
@@ -279,9 +300,80 @@ export class NPC {
     if (moveLength > 0.001) {
       moveX /= moveLength;
       moveZ /= moveLength;
+
+      if (this.avoidTimer > 0) {
+        this.avoidTimer = Math.max(0, this.avoidTimer - dt);
+        moveX = moveX * 0.3 + this.avoidDirX * 0.7;
+        moveZ = moveZ * 0.3 + this.avoidDirZ * 0.7;
+        const al = Math.hypot(moveX, moveZ);
+        if (al > 0.001) {
+          moveX /= al;
+          moveZ /= al;
+        }
+      }
+
       const step = Math.min(activeSpeed * dt, fleeing ? activeSpeed * dt : dist);
-      this.mesh.position.x += moveX * step;
-      this.mesh.position.z += moveZ * step;
+      let blocked = false;
+      if (world) {
+        const curX = this.mesh.position.x;
+        const curY = this.mesh.position.y;
+        const curZ = this.mesh.position.z;
+        const hit = this.probeWall(world, curX, curY, curZ, moveX, moveZ, Math.max(0.85, step + 0.55));
+        if (hit) {
+          // Project desired movement onto wall tangent so NPC slides around buildings instead of clipping
+          const nx = hit.hitNormalWorld.x;
+          const nz = hit.hitNormalWorld.z;
+          const nLen = Math.hypot(nx, nz) || 1;
+          const unx = nx / nLen;
+          const unz = nz / nLen;
+          const dot = moveX * unx + moveZ * unz;
+          let slideX = moveX - Math.min(0, dot) * unx;
+          let slideZ = moveZ - Math.min(0, dot) * unz;
+          const slideLen = Math.hypot(slideX, slideZ);
+          if (slideLen > 0.15) {
+            slideX /= slideLen;
+            slideZ /= slideLen;
+          } else {
+            // Head-on wall: turn 90 degrees along wall tangent
+            slideX = -unz * this.wallTurnSign;
+            slideZ = unx * this.wallTurnSign;
+          }
+
+          if (!this.probeWall(world, curX, curY, curZ, slideX, slideZ, 0.75)) {
+            moveX = slideX;
+            moveZ = slideZ;
+            this.avoidDirX = slideX;
+            this.avoidDirZ = slideZ;
+            this.avoidTimer = 0.55;
+            this.wallStuckTimer = 0;
+          } else if (!this.probeWall(world, curX, curY, curZ, -slideX, -slideZ, 0.75)) {
+            this.wallTurnSign *= -1;
+            moveX = -slideX;
+            moveZ = -slideZ;
+            this.avoidDirX = moveX;
+            this.avoidDirZ = moveZ;
+            this.avoidTimer = 0.65;
+            this.wallStuckTimer = 0;
+          } else {
+            // Cornered: step gently away from wall normal and skip blocked waypoint
+            blocked = true;
+            this.mesh.position.x += unx * Math.min(0.12, step);
+            this.mesh.position.z += unz * Math.min(0.12, step);
+            this.wallStuckTimer += dt;
+            if (!fleeing && this.wallStuckTimer > 0.7) {
+              this.targetIdx = (this.targetIdx + 1) % this.waypoints.length;
+              this.wallStuckTimer = 0;
+            }
+          }
+        } else {
+          this.wallStuckTimer = 0;
+        }
+      }
+
+      if (!blocked) {
+        this.mesh.position.x += moveX * step;
+        this.mesh.position.z += moveZ * step;
+      }
       const targetHeight = target.height ?? SIDEWALK_Y;
       this.mesh.position.y += (targetHeight - this.mesh.position.y) * Math.min(1, dt * 8);
       const targetYaw = Math.atan2(moveX, moveZ);
