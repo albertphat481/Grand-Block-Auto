@@ -92,7 +92,15 @@ const lobbyNicknameInput = document.getElementById('lobby-nickname');
 const lobbyRoomInput = document.getElementById('lobby-room');
 const lobbyRandomRoomBtn = document.getElementById('lobby-random-room');
 const lobbyCopyLinkBtn = document.getElementById('lobby-copy-link');
+const lobbyPlatformSelect = document.getElementById('lobby-platform');
 const lobbyQualitySelect = document.getElementById('lobby-quality');
+const mobileControlsEl = document.getElementById('mobile-controls');
+const mobileFootLeft = document.getElementById('mobile-foot-left');
+const mobileFootRight = document.getElementById('mobile-foot-right');
+const mobileDriveLeft = document.getElementById('mobile-drive-left');
+const mobileDriveRight = document.getElementById('mobile-drive-right');
+const touchJoystickEl = document.getElementById('touch-joystick');
+const joystickKnobEl = document.getElementById('joystick-knob');
 const lobbyRoomsList = document.getElementById('lobby-rooms-list');
 const lobbyRoomsCount = document.getElementById('lobby-rooms-count');
 const onlineBadge = document.getElementById('online-badge');
@@ -107,6 +115,11 @@ let rosterOpen = false;
 let nextRosterRefresh = 0;
 
 let lobbyMode = 'solo'; // 'solo' | 'online'
+const defaultPlatform =
+  window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 900
+    ? 'mobile'
+    : 'pc';
+let controlMode = localStorage.getItem('gba-platform') || defaultPlatform;
 let graphicsQuality = localStorage.getItem('gba-quality') || 'high';
 if (lobbyNicknameInput) {
   lobbyNicknameInput.value = localStorage.getItem('gba-nickname') || 'Claude';
@@ -114,9 +127,32 @@ if (lobbyNicknameInput) {
 if (lobbyRoomInput) {
   lobbyRoomInput.value = localStorage.getItem('gba-room') || 'LIBERTY-1';
 }
+if (lobbyPlatformSelect) {
+  lobbyPlatformSelect.value = controlMode;
+}
 if (lobbyQualitySelect) {
   lobbyQualitySelect.value = graphicsQuality;
 }
+
+function applyControlMode(mode) {
+  controlMode = mode === 'mobile' ? 'mobile' : 'pc';
+  localStorage.setItem('gba-platform', controlMode);
+  if (mobileControlsEl) {
+    mobileControlsEl.classList.toggle('hidden', controlMode !== 'mobile');
+  }
+  if (controlMode === 'mobile') {
+    document.exitPointerLock?.();
+    const inCar = Boolean(activeVehicle);
+    mobileFootLeft?.classList.toggle('hidden', inCar);
+    mobileFootRight?.classList.toggle('hidden', inCar);
+    mobileDriveLeft?.classList.toggle('hidden', !inCar);
+    mobileDriveRight?.classList.toggle('hidden', !inCar);
+  }
+}
+applyControlMode(controlMode);
+lobbyPlatformSelect?.addEventListener('change', (e) => {
+  applyControlMode(e.target.value);
+});
 
 function renderLobbyRooms(rooms) {
   if (!lobbyRoomsList) return;
@@ -645,6 +681,18 @@ const cars = [
     yaw: -Math.PI / 2,
     name: 'FERRARI 430',
   }),
+  new Car(scene, world, carMaterial, {
+    color: '#474f48', // PANZER 47MM parked right at spawn
+    position: mapWorldPosition(-3.8, 0.7, 27.0),
+    yaw: 0,
+    name: 'PANZER 47MM',
+  }),
+  new Car(scene, world, carMaterial, {
+    color: '#5a5e52', // PANZERKAMPFWAGEN MASCHINENGEWEHR parked right at spawn
+    position: mapWorldPosition(3.8, 0.7, 27.0),
+    yaw: 0,
+    name: 'PANZERKAMPFWAGEN MASCHINENGEWEHR',
+  }),
 ];
 
 // 8 AI Traffic & Patrol Cars driving along real Portland roads
@@ -1106,6 +1154,8 @@ const reportMapProgress = (message) => {
       missionRoads[8] ? { x: missionRoads[8].worldX, z: missionRoads[8].worldZ } : { x: 18, z: 4 }, // ENFORCER SWAT
       { x: -6.5, z: 22.0 }, // LAMBORGHINI URUS right near spawn
       { x: 6.5, z: 22.0 },  // FERRARI 430 right near spawn
+      { x: -3.8, z: 27.0 }, // PANZER 47MM right at spawn
+      { x: 3.8, z: 27.0 },  // PANZERKAMPFWAGEN MASCHINENGEWEHR right at spawn
     ];
     cars.forEach((car, i) => {
       const spot = starterRoadOffsets[i % starterRoadOffsets.length];
@@ -1795,6 +1845,12 @@ function enterVehicle(car) {
   } else if (car.isTank) {
     showBanner('PANZER 47MM', 'CHUỘT TRÁI: BẮN PHÁO CHỐNG TĂNG 47MM (1 PHÁT NỔ XE)', 3.2);
   }
+  if (controlMode === 'mobile') {
+    mobileFootLeft?.classList.add('hidden');
+    mobileFootRight?.classList.add('hidden');
+    mobileDriveLeft?.classList.remove('hidden');
+    mobileDriveRight?.classList.remove('hidden');
+  }
   soundEngine.startRadio();
 }
 
@@ -1846,6 +1902,12 @@ function exitVehicle(force = false) {
   }
   radioHud.classList.add('hidden');
   soundEngine.stopRadio();
+  if (controlMode === 'mobile') {
+    mobileFootLeft?.classList.remove('hidden');
+    mobileFootRight?.classList.remove('hidden');
+    mobileDriveLeft?.classList.add('hidden');
+    mobileDriveRight?.classList.add('hidden');
+  }
 }
 
 function hasVerticalSupport(body) {
@@ -2014,6 +2076,7 @@ window.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('mousedown', (e) => {
   soundEngine.unlock();
   if (!overlay.classList.contains('hidden')) return;
+  if (e.target?.closest?.('#mobile-controls')) return;
   if (e.button === 2 && !activeVehicle && player.weapon !== 'fist') {
     player.isAiming = true;
   } else if (e.button === 0 && activeVehicle && activeVehicle.isTank && !isWasted) {
@@ -2109,6 +2172,7 @@ async function requestLock() {
     localStorage.setItem('gba-nickname', nick);
     localStorage.setItem('gba-room', room);
     if (lobbyQualitySelect) applyQualityPreset(lobbyQualitySelect.value);
+    if (lobbyPlatformSelect) applyControlMode(lobbyPlatformSelect.value);
 
     if (lobbyMode === 'online') {
       onlineManager.connect(nick, room);
@@ -2121,6 +2185,7 @@ async function requestLock() {
       onlineChatPanel?.classList.add('hidden');
     }
   }
+  if (controlMode === 'mobile') return;
   try {
     const maybePromise = renderer.domElement.requestPointerLock?.();
     if (maybePromise && typeof maybePromise.catch === 'function') {
@@ -2133,10 +2198,183 @@ async function requestLock() {
 
 startBtn.addEventListener('click', requestLock);
 renderer.domElement.addEventListener('click', () => {
-  if (document.pointerLockElement !== renderer.domElement) {
+  if (controlMode !== 'mobile' && document.pointerLockElement !== renderer.domElement) {
     requestLock();
   }
 });
+
+// Mobile Virtual Joystick, Action Buttons & Touch-Drag Camera
+(() => {
+  if (touchJoystickEl && joystickKnobEl) {
+    let joyPointerId = null;
+    const maxRadius = 38;
+    const updateJoystick = (clientX, clientY) => {
+      const rect = touchJoystickEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxRadius) {
+        dx = (dx / dist) * maxRadius;
+        dy = (dy / dist) * maxRadius;
+      }
+      joystickKnobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      const deadzone = 12;
+      player.keys.forward = dy < -deadzone;
+      player.keys.backward = dy > deadzone;
+      player.keys.left = dx < -deadzone;
+      player.keys.right = dx > deadzone;
+    };
+    const resetJoystick = () => {
+      joyPointerId = null;
+      joystickKnobEl.style.transform = 'translate(-50%, -50%)';
+      player.keys.forward = false;
+      player.keys.backward = false;
+      player.keys.left = false;
+      player.keys.right = false;
+    };
+    touchJoystickEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      joyPointerId = e.pointerId;
+      touchJoystickEl.setPointerCapture?.(e.pointerId);
+      updateJoystick(e.clientX, e.clientY);
+    });
+    touchJoystickEl.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== joyPointerId) return;
+      e.preventDefault();
+      updateJoystick(e.clientX, e.clientY);
+    });
+    touchJoystickEl.addEventListener('pointerup', (e) => {
+      if (e.pointerId === joyPointerId) resetJoystick();
+    });
+    touchJoystickEl.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === joyPointerId) resetJoystick();
+    });
+  }
+
+  const bindHoldButton = (id, onDown, onUp) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    let activeId = null;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      soundEngine.unlock();
+      activeId = e.pointerId;
+      btn.setPointerCapture?.(e.pointerId);
+      onDown();
+    });
+    const release = (e) => {
+      if (e.pointerId !== activeId) return;
+      activeId = null;
+      onUp?.();
+    };
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+  };
+
+  const bindTapButton = (id, onTap) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      soundEngine.unlock();
+      onTap();
+    });
+  };
+
+  // On-foot mobile buttons
+  bindHoldButton('btn-sprint', () => { player.keys.sprint = true; }, () => { player.keys.sprint = false; });
+  bindHoldButton('btn-jump', () => { player.jumpQueued = true; player.keys.jump = true; }, () => { player.keys.jump = false; });
+  bindTapButton('btn-aim', () => {
+    if (!activeVehicle && player.weapon !== 'fist') player.isAiming = !player.isAiming;
+  });
+  bindHoldButton('btn-fire', () => {
+    if (!activeVehicle && !isWasted) {
+      mouseFireHeld = true;
+      fireWeapon();
+    }
+  }, () => { mouseFireHeld = false; });
+  bindTapButton('btn-enter-car', () => {
+    if (!activeVehicle && !isWasted) {
+      const car = findNearestCar();
+      if (car) enterVehicle(car);
+    }
+  });
+  bindTapButton('btn-interact', () => {
+    if (!isWasted && !tryAmmuNationPurchase() && missionDirector) {
+      missionDirector.interact(money);
+    }
+  });
+  bindTapButton('btn-weapon-swap', () => {
+    if (activeVehicle) return;
+    const idx = WEAPONS.indexOf(player.weapon);
+    selectWeapon(WEAPONS[(idx + 1) % WEAPONS.length]);
+  });
+
+  // Driving mobile buttons
+  bindHoldButton('btn-steer-left', () => { player.keys.left = true; }, () => { player.keys.left = false; });
+  bindHoldButton('btn-steer-right', () => { player.keys.right = true; }, () => { player.keys.right = false; });
+  bindHoldButton('btn-gas', () => { player.keys.forward = true; }, () => { player.keys.forward = false; });
+  bindHoldButton('btn-brake', () => { player.keys.backward = true; }, () => { player.keys.backward = false; });
+  bindHoldButton('btn-drift', () => { player.keys.jump = true; }, () => { player.keys.jump = false; });
+  bindHoldButton('btn-horn', () => { hornPressed = true; }, () => { hornPressed = false; });
+  bindTapButton('btn-radio', () => {
+    if (activeVehicle) radioHud.textContent = soundEngine.cycleRadio();
+  });
+  bindTapButton('btn-exit-car', () => {
+    if (activeVehicle && !isWasted) exitVehicle();
+  });
+  bindHoldButton('btn-drive-fire', () => {
+    if (activeVehicle && activeVehicle.isTank && !isWasted) {
+      mouseFireHeld = true;
+      if (activeVehicle.isMgTank) fireTankMg(activeVehicle);
+      else fireTank47mm(activeVehicle);
+    }
+  }, () => { mouseFireHeld = false; });
+
+  // Touch-drag on canvas to look around in Mobile mode
+  let camTouchId = null;
+  let camLastX = 0;
+  let camLastY = 0;
+  renderer.domElement.addEventListener('touchstart', (e) => {
+    if (controlMode !== 'mobile' || !overlay.classList.contains('hidden')) return;
+    if (camTouchId === null && e.changedTouches.length > 0) {
+      const t = e.changedTouches[0];
+      camTouchId = t.identifier;
+      camLastX = t.clientX;
+      camLastY = t.clientY;
+    }
+  }, { passive: true });
+  renderer.domElement.addEventListener('touchmove', (e) => {
+    if (controlMode !== 'mobile' || camTouchId === null) return;
+    for (const t of e.changedTouches) {
+      if (t.identifier === camTouchId) {
+        const dx = t.clientX - camLastX;
+        const dy = t.clientY - camLastY;
+        camLastX = t.clientX;
+        camLastY = t.clientY;
+        player.lastMouseMoveTime = performance.now();
+        player.cameraYaw -= dx * 0.0045;
+        player.cameraPitch = Math.max(-0.18, Math.min(1.15, player.cameraPitch + dy * 0.0045));
+        break;
+      }
+    }
+  }, { passive: true });
+  const endCamTouch = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === camTouchId) {
+        camTouchId = null;
+        break;
+      }
+    }
+  };
+  renderer.domElement.addEventListener('touchend', endCamTouch, { passive: true });
+  renderer.domElement.addEventListener('touchcancel', endCamTouch, { passive: true });
+})();
 
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;

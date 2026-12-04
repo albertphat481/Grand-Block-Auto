@@ -1114,7 +1114,7 @@ body {
   pointer-events: none;
 }
 
-/* Mobile Touch Controls (strictly hidden on desktop / non-touch devices) */
+/* Mobile Touch Controls (controlled by PC/Mobile mode in Lobby Menu) */
 #mobile-controls {
   position: fixed;
   inset: 0;
@@ -1123,10 +1123,12 @@ body {
   touch-action: none;
 }
 
-@media (hover: hover) and (pointer: fine) and (min-width: 1025px) {
-  #mobile-controls {
-    display: none !important;
-  }
+#mobile-controls .m-btn,
+#mobile-controls #touch-joystick {
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
 }
 
 @media (max-width: 600px) {
