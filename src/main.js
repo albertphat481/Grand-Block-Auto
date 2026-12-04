@@ -926,7 +926,12 @@ const reportMapProgress = (message) => {
 };
 (async () => {
   try {
-    await gta3Loader.init();
+    await Promise.race([
+      gta3Loader.init(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('GTA III map init timeout')), 5000)
+      ),
+    ]);
     // Player, Vehicles, and Pedestrians now use our redesigned sculpted Three.js models
     // instead of overriding with GTA III .dff/.txd models, while keeping the full Liberty City map.
 
@@ -1177,12 +1182,76 @@ const reportMapProgress = (message) => {
     if (startStatus) startStatus.textContent = 'BẢN ĐỒ LIBERTY CITY ĐÃ SẴN SÀNG';
     if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // GTA III EDITION';
   } catch (err) {
-    console.error('GTA III map failed to load; gameplay start is disabled:', err);
-    if (startStatus) {
-      startStatus.textContent = 'KHÔNG TẢI ĐƯỢC BẢN ĐỒ. HÃY TẢI LẠI TRANG.';
+    console.warn('GTA III map assets unavailable; falling back to built-in Liberty City:', err);
+    // Built-in CityBuilder city is already active in scene & physics world
+    const fallbackMoney = 500;
+    updateMoney(fallbackMoney - money);
+
+    missionDirector = new MissionDirector(
+      scene,
+      camera,
+      player,
+      scene,
+      npcs,
+      setWantedLevel,
+      updateMoney,
+      () => {
+        setPlayerHp(100);
+        setPlayerArmor(100);
+      },
+      () => {
+        showBanner('GAME SAVED', 'SAFEHOUSE SẴN SÀNG', 3.2);
+      }
+    );
+    missionDirector.addSafehouse(
+      new THREE.Vector3(HOSPITAL_POS.x, 0.12, HOSPITAL_POS.z),
+      'Sweeney Safehouse'
+    );
+    missionDirector.addMissionGiver(mapWorldPosition(14, 0.12, 24), {
+      id: 'luigi-date-night',
+      giverName: 'LUIGI GOTERELL',
+      title: 'Date Night',
+      reward: 1000,
+      completeLine: 'Được. Mang anh ta đến đúng chỗ. Claude còn sống và có thêm việc.',
+      lines: [
+        { speaker: 'Luigi', text: 'Claude, tớ cần cậu đưa một người khách tới Luigi’s Club.', duration: 4.0, angle: 0.4, distance: 6 },
+      ],
+      phases: [
+        { type: 'drive', label: 'LÊN XE', position: mapWorldPosition(26, 0.12, 28), radius: 4.0, timeLimit: 50, color: '#f2c14e', lines: [] },
+        { type: 'drive', label: 'ĐƯA KHÁCH', position: mapWorldPosition(-22, 0.12, 34), radius: 4.5, timeLimit: 55, color: '#55b9ff', lines: [] },
+      ],
+      repeatable: false,
+    });
+
+    const fallbackRoutes = [
+      mapWorldRoute(createRoadLoop(-CITY_GRID_STEP / 2, CITY_GRID_STEP / 2, -CITY_GRID_STEP / 2, CITY_GRID_STEP / 2, 7.5)),
+      mapWorldRoute(createRoadLoop(-CITY_GRID_STEP * 1.5, -CITY_GRID_STEP / 2, -CITY_GRID_STEP / 2, CITY_GRID_STEP / 2, 7.5)),
+      mapWorldRoute(createRoadLoop(CITY_GRID_STEP / 2, CITY_GRID_STEP * 1.5, -CITY_GRID_STEP / 2, CITY_GRID_STEP / 2, 7.5)),
+    ];
+    const shirtPalette = ['#4b6584', '#778ca3', '#a55eea', '#eb3b5a', '#20bf6b', '#d1d8e0'];
+    for (let i = 0; i < 12; i++) {
+      const route = fallbackRoutes[i % fallbackRoutes.length];
+      npcs.push(
+        new NPC(scene, {
+          waypoints: route,
+          startCorner: i % route.length,
+          shirtColor: shirtPalette[i % shirtPalette.length],
+          voiceGender: i % 3 === 0 ? 'female' : 'male',
+        })
+      );
     }
-    if (brandSubEl) brandSubEl.textContent = 'LỖI TẢI BẢN ĐỒ GTA III';
-    startBtn.textContent = 'BẢN ĐỒ CHƯA SẴN SÀNG';
+
+    for (const body of [player.body, ...cars.map((car) => car.body)]) {
+      lastSafePositions.set(body, {
+        position: body.position.clone(),
+        quaternion: body.quaternion.clone(),
+      });
+    }
+    gameReady = true;
+    startBtn.disabled = false;
+    startBtn.textContent = lobbyMode === 'online' ? 'VÀO PHÒNG ONLINE' : 'BẮT ĐẦU CHƠI';
+    if (startStatus) startStatus.textContent = 'LIBERTY CITY ĐÃ SẴN SÀNG';
+    if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // WEB EDITION';
   }
 })();
 

@@ -692,6 +692,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
 }
 
 .lobby-field span {
@@ -702,6 +703,9 @@ body {
 
 .lobby-field input,
 .lobby-field select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 8px 10px;
   border: 1px solid rgba(130, 155, 180, 0.35);
   border-radius: 4px;
@@ -1132,6 +1136,14 @@ body {
 }
 
 @media (max-width: 600px) {
+  .overlay-card {
+    padding: 20px 16px;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  .lobby-form {
+    grid-template-columns: 1fr;
+  }
   #hud-top-left {
     top: 14px;
     left: 14px;
