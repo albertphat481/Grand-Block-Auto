@@ -662,4 +662,57 @@ export class CityBuilder {
       this.buildingBodies.push(body);
     }
   }
+
+  /**
+   * Builds 2D triangle arrays compatible with Minimap.setAtlasData() so the
+   * tactical radar & interactive World Map render cleanly even in fallback mode.
+   */
+  getMinimapAtlasData() {
+    const pushQuad = (arr, x1, z1, x2, z2) => {
+      arr.push(x1, z1, x2, z1, x2, z2);
+      arr.push(x1, z1, x2, z2, x1, z2);
+    };
+
+    const land = [];
+    const parks = [];
+    const buildings = [];
+    const roads = [];
+
+    const E = CITY_HALF_EXTENT;
+    pushQuad(land, -E, -E, E, E);
+
+    // Street grid strips along X and Z between city blocks
+    for (let g = -GRID_HALF; g <= GRID_HALF + 1; g++) {
+      const roadCenter = g * STEP - STEP / 2;
+      pushQuad(roads, -E, roadCenter - ROAD_WIDTH / 2, E, roadCenter + ROAD_WIDTH / 2);
+      pushQuad(roads, roadCenter - ROAD_WIDTH / 2, -E, roadCenter + ROAD_WIDTH / 2, E);
+    }
+
+    // Parks & building blocks
+    for (let gx = -GRID_HALF; gx <= GRID_HALF; gx++) {
+      for (let gz = -GRID_HALF; gz <= GRID_HALF; gz++) {
+        const cx = gx * STEP;
+        const cz = gz * STEP;
+        const half = BLOCK_SIZE / 2;
+        if (PARK_BLOCKS.has(`${gx},${gz}`)) {
+          pushQuad(parks, cx - half, cz - half, cx + half, cz + half);
+        } else {
+          pushQuad(buildings, cx - half + 2, cz - half + 2, cx + half - 2, cz + half - 2);
+        }
+      }
+    }
+
+    return {
+      land: new Float32Array(land),
+      parks: new Float32Array(parks),
+      buildings: new Float32Array(buildings),
+      roads: new Float32Array(roads),
+      districts: [
+        { name: 'PORTLAND DOWNTOWN', x: 0, z: 0 },
+        { name: 'RED LIGHT DISTRICT', x: -STEP * 2, z: -STEP * 2 },
+        { name: 'CHINATOWN', x: STEP * 2, z: STEP * 2 },
+        { name: 'CALLAHAN HARBOR', x: -STEP * 2, z: STEP * 2 },
+      ],
+    };
+  }
 }

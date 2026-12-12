@@ -154,15 +154,33 @@ export class SoundEngine {
     this.hornOsc1.start();
     this.hornOsc2.start();
 
-    // Police siren (wailing triangle wave modulated in updateSiren)
+    // Police siren: dual-oscillator horn-loaded PA speaker (Wail + Yelp + Hi-Lo)
+    this.sirenFilter = this.ctx.createBiquadFilter();
+    this.sirenFilter.type = 'bandpass';
+    this.sirenFilter.frequency.value = 1050;
+    this.sirenFilter.Q.value = 1.1;
+
     this.sirenGain = this.ctx.createGain();
     this.sirenGain.gain.value = 0;
+
     this.sirenOsc = this.ctx.createOscillator();
-    this.sirenOsc.type = 'triangle';
-    this.sirenOsc.frequency.value = 620;
-    this.sirenOsc.connect(this.sirenGain);
+    this.sirenOsc.type = 'sawtooth';
+    this.sirenOsc.frequency.value = 680;
+
+    this.sirenOsc2 = this.ctx.createOscillator();
+    this.sirenOsc2.type = 'square';
+    this.sirenOsc2.frequency.value = 340;
+
+    this.sirenOsc2Gain = this.ctx.createGain();
+    this.sirenOsc2Gain.gain.value = 0.28;
+
+    this.sirenOsc.connect(this.sirenFilter);
+    this.sirenOsc2.connect(this.sirenOsc2Gain);
+    this.sirenOsc2Gain.connect(this.sirenFilter);
+    this.sirenFilter.connect(this.sirenGain);
     this.sirenGain.connect(this.ctx.destination);
     this.sirenOsc.start();
+    this.sirenOsc2.start();
   }
 
   /**
@@ -552,7 +570,8 @@ export class SoundEngine {
   }
 
   /**
-   * Modulates a distant police wail siren when Wanted Level >= 1.
+   * Modulates an authentic GTA-style Police Cruiser Siren (Wail -> Yelp -> Hi-Lo)
+   * when Wanted Level >= 1 or police horn is active.
    * @param {boolean} active
    * @param {number} timeSec
    */
@@ -562,14 +581,29 @@ export class SoundEngine {
     if (!active) {
       if (this.sirenActive) {
         this.sirenActive = false;
-        this.sirenGain.gain.setTargetAtTime(0, now, 0.12);
+        this.sirenGain.gain.setTargetAtTime(0, now, 0.1);
       }
       return;
     }
     this.sirenActive = true;
-    const freq = 660 + Math.sin(timeSec * 3.8) * 210;
-    this.sirenOsc.frequency.setTargetAtTime(freq, now, 0.04);
-    this.sirenGain.gain.setTargetAtTime(0.025, now, 0.15);
+    const cycle = timeSec % 8.0;
+    let freq = 720;
+    if (cycle < 4.0) {
+      // WAIL: smooth rising & falling pursuit sweep (620 Hz <-> 1220 Hz)
+      const phase = (1 - Math.cos((cycle / 4.0) * Math.PI * 2)) * 0.5;
+      freq = 620 + phase * 600;
+    } else if (cycle < 6.4) {
+      // YELP: rapid urgent pursuit sweep
+      const phase = (1 - Math.cos(((cycle - 4.0) / 0.34) * Math.PI * 2)) * 0.5;
+      freq = 680 + phase * 580;
+    } else {
+      // HI-LO: crisp two-tone cruiser cadence
+      freq = Math.floor((cycle - 6.4) / 0.27) % 2 === 0 ? 940 : 690;
+    }
+    this.sirenOsc.frequency.setTargetAtTime(freq, now, 0.02);
+    this.sirenOsc2?.frequency.setTargetAtTime(freq * 0.5, now, 0.02);
+    this.sirenFilter?.frequency.setTargetAtTime(freq * 1.25, now, 0.03);
+    this.sirenGain.gain.setTargetAtTime(0.055, now, 0.08);
   }
 
   playMissionPassed() {

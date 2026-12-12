@@ -1184,6 +1184,8 @@ const reportMapProgress = (message) => {
   } catch (err) {
     console.warn('GTA III map assets unavailable; falling back to built-in Liberty City:', err);
     // Built-in CityBuilder city is already active in scene & physics world
+    minimap.setAtlasData(city.getMinimapAtlasData());
+    worldMap.shareAtlasFrom(minimap);
     const fallbackMoney = 500;
     updateMoney(fallbackMoney - money);
 
@@ -2994,13 +2996,19 @@ function animate() {
     !activeVehicle && player.weapon !== 'fist' && player.isAiming
   );
 
-  // Synthesized audio (engine, H horn, police siren on wanted)
+  // Synthesized audio (engine, H horn, police siren on wanted or emergency vehicle horn)
   soundEngine.updateEngine(
     Boolean(activeVehicle),
     activeVehicle ? activeVehicle.speed : 0
   );
-  soundEngine.setHorn(Boolean(activeVehicle) && hornPressed);
-  soundEngine.updateSiren(wantedLevel >= 1, clock.elapsedTime);
+  const inEmergencyVehicle =
+    Boolean(activeVehicle) &&
+    (activeVehicle.name === 'POLICE' ||
+      activeVehicle.name === 'ENFORCER' ||
+      activeVehicle.name === 'AMBULANCE' ||
+      activeVehicle.name === 'FIRETRUCK');
+  soundEngine.setHorn(Boolean(activeVehicle) && hornPressed && !inEmergencyVehicle);
+  soundEngine.updateSiren(wantedLevel >= 1 || (inEmergencyVehicle && hornPressed), clock.elapsedTime);
 
   // Stat pickups (Health / Armor)
   for (const sp of statPickups) {
