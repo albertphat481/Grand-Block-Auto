@@ -12,6 +12,9 @@ export class ParticleFX {
     this.smallBoxGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
     this.smokeGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
     this.fireballGeo = new THREE.SphereGeometry(1, 12, 10);
+    this.skidGeo = new THREE.PlaneGeometry(0.28, 0.72);
+    this.skidGeo.rotateX(-Math.PI / 2);
+    this.skidMarks = [];
   }
 
   spawnBurst(pos, colorHex, count, speed, gravity = 14, ttl = 0.55, geo = this.smallBoxGeo) {
@@ -80,6 +83,79 @@ export class ParticleFX {
     this.spawnBurst(pos, color, 2, 1.4, -2.5, 0.42, this.smokeGeo);
   }
 
+  spawnTireSmoke(pos) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#cfd6de',
+      transparent: true,
+      opacity: 0.38,
+    });
+    const mesh = new THREE.Mesh(this.smokeGeo, mat);
+    mesh.position.copy(pos);
+    mesh.scale.setScalar(0.85);
+    mesh.userData.isEffect = true;
+    this.scene.add(mesh);
+
+    this.particles.push({
+      mesh,
+      vel: new THREE.Vector3(
+        (Math.random() - 0.5) * 1.4,
+        0.75 + Math.random() * 0.6,
+        (Math.random() - 0.5) * 1.4
+      ),
+      gravity: -0.35,
+      ttl: 0.55,
+      maxTtl: 0.55,
+      sharedMat: null,
+    });
+  }
+
+  spawnTurboFlame(pos, backwardDir) {
+    const color = Math.random() < 0.45 ? '#38bdf8' : '#ff7b1c';
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const mesh = new THREE.Mesh(this.smallBoxGeo, mat);
+    mesh.position.copy(pos);
+    mesh.scale.setScalar(1.35);
+    mesh.userData.isEffect = true;
+    this.scene.add(mesh);
+
+    this.particles.push({
+      mesh,
+      vel: new THREE.Vector3(
+        backwardDir.x * (6 + Math.random() * 3) + (Math.random() - 0.5) * 0.9,
+        0.4 + (Math.random() - 0.5) * 0.5,
+        backwardDir.z * (6 + Math.random() * 3) + (Math.random() - 0.5) * 0.9
+      ),
+      gravity: 0.5,
+      ttl: 0.16,
+      maxTtl: 0.16,
+      sharedMat: null,
+    });
+  }
+
+  spawnSkidMark(x, y, z, yaw) {
+    if (this.skidMarks.length >= 90) {
+      const oldest = this.skidMarks.shift();
+      this.scene.remove(oldest.mesh);
+      oldest.mesh.material.dispose();
+    }
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#111317',
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(this.skidGeo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = yaw;
+    mesh.userData.isEffect = true;
+    this.scene.add(mesh);
+    this.skidMarks.push({ mesh, ttl: 4.5, maxTtl: 4.5 });
+  }
+
   spawnExplosion(pos) {
     // Expanding orange fireball
     const mat = new THREE.MeshBasicMaterial({
@@ -136,6 +212,18 @@ export class ParticleFX {
       const scale = 0.8 + progress * 4.6;
       fb.mesh.scale.setScalar(scale);
       fb.mesh.material.opacity = (1 - progress) * 0.9;
+    }
+
+    for (let i = this.skidMarks.length - 1; i >= 0; i--) {
+      const sm = this.skidMarks[i];
+      sm.ttl -= dt;
+      if (sm.ttl <= 0) {
+        this.scene.remove(sm.mesh);
+        sm.mesh.material.dispose();
+        this.skidMarks.splice(i, 1);
+      } else {
+        sm.mesh.material.opacity = (sm.ttl / sm.maxTtl) * 0.48;
+      }
     }
   }
 }

@@ -745,11 +745,17 @@ const aiCars = [
     waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP, CITY_GRID_STEP / 2, -CITY_GRID_STEP / 2, CITY_GRID_STEP)),
     startIndex: 0,
   }),
+  new AICar(scene, world, carMaterial, {
+    color: '#1a222d',
+    name: 'ENFORCER',
+    waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP * 1.5, CITY_GRID_STEP * 1.5, -CITY_GRID_STEP * 1.5, CITY_GRID_STEP * 1.5)),
+    startIndex: 2,
+  }),
 ];
 
-// Attach visible LCPD officers inside every AI Police Cruiser
+// Attach visible LCPD/SWAT officers inside AI Police & SWAT Enforcer vehicles
 for (const ai of aiCars) {
-  if (ai.car.name === 'POLICE') {
+  if (ai.car.name === 'POLICE' || ai.car.name === 'ENFORCER') {
     ai.officer = new PoliceOfficer(scene, ai.car);
   }
 }
@@ -903,8 +909,12 @@ function registerCarCallbacks(car) {
         (Math.random() - 0.5) * 6
       );
       triggerWasted();
-    } else if (distToPlayer < 6.5) {
-      triggerWasted();
+    } else {
+      updateMoney(150);
+      soundEngine.playPickup();
+      if (distToPlayer < 6.5) {
+        triggerWasted();
+      }
     }
   };
 }
@@ -1432,11 +1442,17 @@ function maintainCityPedestrians(dt, focusPosition) {
 let wantedLevel = 0;
 let wantedDecayTimer = 0;
 function setWantedLevel(level) {
+  const prev = wantedLevel;
   wantedLevel = Math.max(0, Math.min(5, level));
   if (wantedLevel > 0) wantedDecayTimer = 32;
   wantedStarEls.forEach((el, idx) => {
     el.classList.toggle('active', idx < wantedLevel);
   });
+  if (wantedLevel === 3 && prev < 3) {
+    showBanner('CẢNH BÁO TRUY NÃ ★3', 'XE BỌC THÉP SWAT ENFORCER ĐÃ VÀO CUỘC', 3.0);
+  } else if (wantedLevel === 5 && prev < 5) {
+    showBanner('TRUY NÃ TỐI ĐA ★5', 'TOÀN LỰC LƯỢNG LCPD & SWAT ĐANG VÂY BẮT', 3.2);
+  }
 }
 
 function addWantedStar() {
@@ -2117,7 +2133,9 @@ window.addEventListener('keydown', (e) => {
     showBanner('ĐÃ GỠ KẸT XE', 'XE ĐÃ ĐƯỢC CÂN BẰNG TRỞ LẠI', 1.8);
   }
   if (e.code === 'KeyR' && !e.repeat && activeVehicle) {
-    radioHud.textContent = soundEngine.cycleRadio();
+    const station = soundEngine.cycleRadio();
+    radioHud.textContent = station;
+    showBanner(station, 'NHẤN R ĐỂ ĐỔI ĐÀI RADIO', 1.5);
   }
   if (e.code === 'KeyE' && !e.repeat && !isWasted) {
     if (!tryAmmuNationPurchase() && missionDirector) {
@@ -2671,6 +2689,37 @@ function animate() {
         }
       : null;
     car.update(dt, carInput);
+
+    // Drift tire smoke, skid marks & Shift Turbo exhaust flames for player's active vehicle
+    if (isPlayerCar && !car.exploded && !car.isTank && emitSmokeNow) {
+      const fwd = new CANNON.Vec3(0, 0, -1);
+      const rgt = new CANNON.Vec3(1, 0, 0);
+      car.body.quaternion.vmult(fwd, fwd);
+      car.body.quaternion.vmult(rgt, rgt);
+      const cp = car.body.position;
+      const carYaw = Math.atan2(-fwd.x, -fwd.z);
+
+      if (player.keys.sprint && car.speed > 7.5) {
+        for (const side of [-0.52, 0.52]) {
+          fx.spawnTurboFlame(
+            new THREE.Vector3(
+              cp.x - fwd.x * 2.15 + rgt.x * side,
+              cp.y - 0.16,
+              cp.z - fwd.z * 2.15 + rgt.z * side
+            ),
+            new THREE.Vector3(-fwd.x, 0, -fwd.z)
+          );
+        }
+      }
+      if ((player.keys.jump || Math.abs(car.smoothedSteer) > 0.72) && car.speed > 9.5) {
+        for (const side of [-0.84, 0.84]) {
+          const rx = cp.x - fwd.x * 1.28 + rgt.x * side;
+          const rz = cp.z - fwd.z * 1.28 + rgt.z * side;
+          fx.spawnTireSmoke(new THREE.Vector3(rx, cp.y - 0.42, rz));
+          fx.spawnSkidMark(rx, cp.y - 0.52, rz, carYaw);
+        }
+      }
+    }
   }
 
   for (const ai of aiCars) {
@@ -2700,7 +2749,11 @@ function animate() {
       }
     }
 
-    const isChasingCop = wantedLevel >= 1 && ai.car.name === 'POLICE' && !ai.car.exploded && !isWasted;
+    const isChasingCop =
+      !ai.car.exploded &&
+      !isWasted &&
+      ((wantedLevel >= 1 && ai.car.name === 'POLICE') ||
+        (wantedLevel >= 3 && ai.car.name === 'ENFORCER'));
     ai.car.sirenActive = isChasingCop;
     const targetPos = activeVehicle ? activeVehicle.body.position : player.body.position;
     const targetSpeed = activeVehicle
