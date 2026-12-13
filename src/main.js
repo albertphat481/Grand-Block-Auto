@@ -121,6 +121,7 @@ const defaultPlatform =
     : 'pc';
 let controlMode = localStorage.getItem('gba-platform') || defaultPlatform;
 let graphicsQuality = localStorage.getItem('gba-quality') || 'high';
+let activeVehicle = null;
 if (lobbyNicknameInput) {
   lobbyNicknameInput.value = localStorage.getItem('gba-nickname') || 'Claude';
 }
@@ -389,17 +390,18 @@ oceanMesh.updateMatrix();
 scene.add(oceanMesh);
 
 const renderer = new THREE.WebGLRenderer({
-  antialias: window.devicePixelRatio < 1.5,
+  antialias: true,
   powerPreference: 'high-performance',
   stencil: false,
 });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.12;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.useLegacyLights = false;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -424,8 +426,8 @@ scene.add(hemiLight);
 const dirLight = new THREE.DirectionalLight(0xffb87a, 1.45);
 dirLight.position.set(48, 65, 38);
 dirLight.castShadow = true;
-dirLight.shadow.mapSize.width = 1024;
-dirLight.shadow.mapSize.height = 1024;
+dirLight.shadow.mapSize.set(2048, 2048);
+dirLight.shadow.radius = 3;
 dirLight.shadow.camera.near = 10;
 dirLight.shadow.camera.far = 140;
 const shadowExtent = 55;
@@ -560,13 +562,16 @@ function applyQualityPreset(quality) {
     rainSystem.lines.visible = true;
     camera.far = 320;
   } else {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.radius = 3;
     rainSystem.lines.visible = true;
     camera.far = 380;
   }
   camera.updateProjectionMatrix();
+  dirLight.shadow.needsUpdate = true;
   renderer.setSize(window.innerWidth, window.innerHeight);
 }
 applyQualityPreset(graphicsQuality);
@@ -1855,7 +1860,6 @@ function fireWeapon() {
   }
 }
 
-let activeVehicle = null;
 const ENTER_RADIUS = 3.2;
 const EXIT_MAX_SPEED = 12.0;
 

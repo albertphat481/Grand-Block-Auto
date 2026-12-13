@@ -42,6 +42,15 @@ function createBuildingTexture(baseColorHex, cols, rows, rng) {
   ctx.fillStyle = baseColorHex;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  // Fine mottling gives painted concrete and brick a less flat, game-like finish.
+  for (let i = 0; i < canvas.width * canvas.height * 0.035; i++) {
+    const nx = Math.floor(rng() * canvas.width);
+    const ny = Math.floor(rng() * canvas.height);
+    const shade = rng() < 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.055)';
+    ctx.fillStyle = shade;
+    ctx.fillRect(nx, ny, 1 + Math.floor(rng() * 3), 1 + Math.floor(rng() * 3));
+  }
+
   for (let i = 0; i < canvas.width * canvas.height * 0.14; i++) {
     const nx = Math.floor(rng() * canvas.width);
     const ny = Math.floor(rng() * canvas.height);
@@ -77,8 +86,8 @@ function createBuildingTexture(baseColorHex, cols, rows, rng) {
   }
 
   const texture = new THREE.CanvasTexture(canvas);
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
@@ -239,10 +248,13 @@ export class CityBuilder {
       2,
       CITY_HALF_EXTENT * 2
     );
+    const asphaltTexture = createAsphaltTexture(this.rng);
     const groundMat = new THREE.MeshStandardMaterial({
-      map: createAsphaltTexture(this.rng),
-      roughness: 0.34,
-      metalness: 0.18,
+      map: asphaltTexture,
+      roughness: 0.72,
+      metalness: 0.06,
+      bumpMap: asphaltTexture,
+      bumpScale: 0.018,
     });
     const groundMesh = new THREE.Mesh(groundGeo, groundMat);
     groundMesh.position.set(0, -1.04, 0);
