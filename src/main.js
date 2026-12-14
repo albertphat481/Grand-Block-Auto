@@ -418,7 +418,7 @@ window.addEventListener('mouseup', (e) => {
 const FOG_COLOR = 0x7794aa;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(FOG_COLOR);
-scene.fog = new THREE.FogExp2(FOG_COLOR, 0.00135);
+scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0017);
 
 const camera = new THREE.PerspectiveCamera(
   65,
@@ -451,7 +451,7 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.85));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.22;
+renderer.toneMappingExposure = 0.96;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.useLegacyLights = false;
 renderer.shadowMap.enabled = true;
@@ -474,7 +474,7 @@ scene.environment = pmrem.fromScene(envScene).texture;
 pmrem.dispose();
 
 // 2. Lighting (brighter twilight sky + warm sunset orange-purple fill)
-const hemiLight = new THREE.HemisphereLight(0xc8e1f5, 0x4b4540, 1.55);
+const hemiLight = new THREE.HemisphereLight(0xc8e1f5, 0x4b4540, 1.12);
 scene.add(hemiLight);
 
 const dirLight = new THREE.DirectionalLight(0xffd09a, 1.65);
@@ -489,8 +489,8 @@ dirLight.shadow.camera.left = -shadowExtent;
 dirLight.shadow.camera.right = shadowExtent;
 dirLight.shadow.camera.top = shadowExtent;
 dirLight.shadow.camera.bottom = -shadowExtent;
-dirLight.shadow.bias = -0.0012;
-dirLight.shadow.normalBias = 0.08;
+dirLight.shadow.bias = -0.00045;
+dirLight.shadow.normalBias = 0.12;
 dirLight.target.position.set(0, 0, 0);
 scene.add(dirLight);
 scene.add(dirLight.target);
@@ -2637,7 +2637,9 @@ document.addEventListener('pointerlockchange', () => {
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  // Reapply the selected preset after rotation/resizing so mobile keeps its
+  // device-specific pixel-ratio and shadow budget.
+  applyQualityPreset(graphicsQuality);
 });
 
 // 7. Game Loop
@@ -2668,32 +2670,32 @@ let nextSkyUpdate = 0;
 function updateDayNightCycle(minutes) {
   const hour = minutes / 60;
   let dirInt = 1.45;
-  let hemiInt = 1.35;
+  let hemiInt = 1.0;
   if (hour >= 5.5 && hour < 8.5) {
     const t = (hour - 5.5) / 3.0;
     _curSky.copy(_skyNight).lerp(_skyDawn, Math.min(1, t * 1.4));
     if (t > 0.5) _curSky.lerp(_skyDay, (t - 0.5) * 2);
     _curSun.copy(_sunNight).lerp(_sunDay, t);
     dirInt = 0.85 + t * 0.95;
-    hemiInt = 0.95 + t * 0.55;
+    hemiInt = 0.72 + t * 0.42;
   } else if (hour >= 8.5 && hour < 17.0) {
     _curSky.copy(_skyDay);
     _curSun.copy(_sunDay);
     dirInt = 1.8;
-    hemiInt = 1.5;
+    hemiInt = 1.08;
   } else if (hour >= 17.0 && hour < 20.5) {
     const t = (hour - 17.0) / 3.5;
     _curSky.copy(_skyDay).lerp(_skyDusk, t);
     _curSun.copy(_sunDay).lerp(_sunDusk, t);
     dirInt = 1.8 - t * 0.45;
-    hemiInt = 1.5 - t * 0.25;
+    hemiInt = 1.08 - t * 0.22;
   } else {
     const isLateEvening = hour >= 20.5 && hour < 23.0;
     const t = isLateEvening ? (hour - 20.5) / 2.5 : 1.0;
     _curSky.copy(_skyDusk).lerp(_skyNight, t);
     _curSun.copy(_sunDusk).lerp(_sunNight, t);
     dirInt = 1.35 - t * 0.5;
-    hemiInt = 1.25 - t * 0.3;
+    hemiInt = 0.88 - t * 0.2;
   }
   scene.background.copy(_curSky);
   scene.fog.color.copy(_curSky);
