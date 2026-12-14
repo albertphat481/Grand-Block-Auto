@@ -214,7 +214,7 @@ export class PoliceOfficer {
       let yawDiff = targetYaw - this.mesh.rotation.y;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      this.mesh.rotation.y += yawDiff * Math.min(1, dt * 10);
+      this.mesh.rotation.y += yawDiff * Math.min(1, dt * 13);
 
       // Advance cautiously if > 11m away (respecting walls)
       if (distCopToTarget > 11.0) {
