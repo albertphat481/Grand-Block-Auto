@@ -1938,11 +1938,12 @@ body {
   padding: clamp(24px, 3.2vw, 46px);
   display: grid;
   grid-template-columns: minmax(0, 1.03fr) minmax(290px, 0.86fr);
-  grid-template-rows: 54px auto auto minmax(116px, 1fr) auto auto;
+  grid-template-rows: minmax(130px, auto) auto auto auto minmax(116px, 1fr) auto auto auto;
   grid-template-areas:
     "brand settings"
     "title settings"
     "status settings"
+    "profile settings"
     "mode settings"
     "online online"
     "play play"
@@ -1959,6 +1960,17 @@ body {
   scrollbar-color: #59615a transparent;
   animation: lobby-enter 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+
+.lobby-logo { grid-area: brand; width: min(100%, 330px); height: 100%; max-height: 190px; object-fit: contain; object-position: left center; filter: drop-shadow(0 12px 28px rgba(0,0,0,.38)); }
+.pc-profile { grid-area: profile; align-self: end; margin-top: 16px; padding: 14px; border: 1px solid rgba(136,201,207,.24); background: linear-gradient(135deg,rgba(31,57,61,.48),rgba(9,18,23,.7)); }
+.pc-profile-heading { display:flex; align-items:center; gap:8px; color:#8fd5d6; font:700 9px 'Roboto Mono',monospace; letter-spacing:.12em; }
+.pc-profile-heading b { margin-left:auto; color:#f4c45c; }
+.pc-live-dot,.fps-dot { width:6px;height:6px;border-radius:50%;background:#67e8b4;box-shadow:0 0 9px #67e8b4; }
+.pc-profile-summary { margin-top:9px;color:#f2efe5;font:700 13px 'Roboto Mono',monospace; }
+.pc-profile-specs { display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px;color:#9aaba9;font:9px 'Roboto Mono',monospace; }
+.pc-profile-recommendation { margin-top:9px;color:#a9d8c2;font-size:10px; }
+#fps-counter { position:absolute;right:24px;bottom:68px;display:flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid rgba(210,225,220,.18);border-radius:3px;background:rgba(8,14,18,.52);color:#d7e4df;font:700 9px 'Roboto Mono',monospace;letter-spacing:.06em;pointer-events:none;backdrop-filter:blur(6px); }
+@media(max-width:720px){.lobby-logo{width:min(100%,240px);max-height:140px}.lobby-card{grid-template-rows:auto auto auto auto auto auto auto auto;grid-template-areas:"brand" "title" "status" "profile" "mode" "settings" "online" "play" "foot"}.pc-profile{margin-top:12px}#fps-counter{right:12px;bottom:90px;font-size:8px}}
 
 .lobby-card::before {
   content: "";
@@ -2171,6 +2183,10 @@ body {
   .lobby-form { grid-template-columns: 1fr; }
   .lobby-form .lobby-field:first-child { grid-column: auto; }
   .lobby-form .lobby-map-field { grid-column: auto; }
+}
+
+@media (max-width: 720px) {
+  .lobby-card { grid-template-areas: "brand" "title" "status" "profile" "mode" "settings" "online" "play" "foot"; }
 }
 
 @media (prefers-reduced-motion: reduce) {

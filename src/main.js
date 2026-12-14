@@ -104,6 +104,16 @@ const lobbyCopyLinkBtn = document.getElementById('lobby-copy-link');
 const lobbyPlatformSelect = document.getElementById('lobby-platform');
 const lobbyQualitySelect = document.getElementById('lobby-quality');
 const lobbyMapSelect = document.getElementById('lobby-map-select');
+const pcProfileSummary = document.getElementById('pc-profile-summary');
+const pcProfileCpu = document.getElementById('pc-profile-cpu');
+const pcProfileMemory = document.getElementById('pc-profile-memory');
+const pcProfileGpu = document.getElementById('pc-profile-gpu');
+const pcProfileGrade = document.getElementById('pc-profile-grade');
+const pcProfileRecommendation = document.getElementById('pc-profile-recommendation');
+const fpsCounter = document.getElementById('fps-counter');
+const fpsValue = document.getElementById('fps-value');
+let fpsFrameCount = 0;
+let fpsSampleStart = performance.now();
 const mobileControlsEl = document.getElementById('mobile-controls');
 const mobileFootLeft = document.getElementById('mobile-foot-left');
 const mobileFootRight = document.getElementById('mobile-foot-right');
@@ -132,7 +142,9 @@ const defaultPlatform =
     ? 'mobile'
     : 'pc';
 let controlMode = localStorage.getItem('gba-platform') || defaultPlatform;
-let graphicsQuality = localStorage.getItem('gba-quality') || 'high';
+let graphicsPreference = localStorage.getItem('gba-quality') || 'auto';
+if (!['auto', 'high', 'medium', 'low'].includes(graphicsPreference)) graphicsPreference = 'auto';
+let graphicsQuality = graphicsPreference === 'auto' ? 'medium' : graphicsPreference;
 let selectedMapMode = localStorage.getItem('gba-map-mode') === 'block' ? 'block' : 'gta3';
 const bootMapMode = selectedMapMode;
 let activeVehicle = null;
@@ -146,7 +158,7 @@ if (lobbyPlatformSelect) {
   lobbyPlatformSelect.value = controlMode;
 }
 if (lobbyQualitySelect) {
-  lobbyQualitySelect.value = graphicsQuality;
+  lobbyQualitySelect.value = graphicsPreference;
 }
 if (lobbyMapSelect) {
   lobbyMapSelect.value = selectedMapMode;
@@ -656,16 +668,27 @@ function cyclePlayerCamera() {
 }
 
 function applyQualityPreset(quality) {
-  graphicsQuality = quality;
+  const cores = navigator.hardwareConcurrency || 4;
+  const memory = navigator.deviceMemory || 4;
+  const autoQuality = controlMode === 'mobile' || cores <= 4 || memory <= 4 ? 'low' : cores <= 8 || memory <= 8 ? 'medium' : 'high';
+  graphicsQuality = quality === 'auto' ? autoQuality : quality;
+  graphicsPreference = quality;
   localStorage.setItem('gba-quality', quality);
+  if (pcProfileSummary) pcProfileSummary.textContent = `${navigator.userAgentData?.platform || navigator.platform || 'Thiết bị'} • ${graphicsQuality.toUpperCase()} GRAPHICS`;
+  if (pcProfileCpu) pcProfileCpu.textContent = `CPU • ${navigator.hardwareConcurrency || '—'} lõi`;
+  if (pcProfileMemory) pcProfileMemory.textContent = `RAM • ${navigator.deviceMemory ? `${navigator.deviceMemory} GB` : 'không báo cáo'}`;
+  if (pcProfileGpu) pcProfileGpu.textContent = `GPU • ${renderer.capabilities.isWebGL2 ? 'WebGL 2' : 'WebGL'}`;
+  if (pcProfileGrade) pcProfileGrade.textContent = quality === 'auto' ? 'AUTO' : 'MANUAL';
+  if (pcProfileRecommendation) pcProfileRecommendation.textContent = `Đề xuất: ${graphicsQuality === 'high' ? 'Cao • chất lượng hình ảnh' : graphicsQuality === 'medium' ? 'Trung bình • cân bằng FPS' : 'Thấp • ưu tiên độ mượt'}`;
+  if (lobbyQualitySelect && lobbyQualitySelect.value !== quality) lobbyQualitySelect.value = quality;
   const mobileRender = controlMode === 'mobile';
-  if (quality === 'low') {
+  if (graphicsQuality === 'low') {
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = false;
     renderer.shadowMap.autoUpdate = false;
     rainSystem.lines.visible = false;
     camera.far = 260;
-  } else if (quality === 'medium') {
+  } else if (graphicsQuality === 'medium') {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobileRender ? 1.0 : 1.1));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;
@@ -685,7 +708,7 @@ function applyQualityPreset(quality) {
   dirLight.shadow.needsUpdate = true;
   renderer.setSize(window.innerWidth, window.innerHeight);
 }
-applyQualityPreset(graphicsQuality);
+applyQualityPreset(graphicsPreference);
 lobbyQualitySelect?.addEventListener('change', (e) => {
   applyQualityPreset(e.target.value);
 });
@@ -2761,7 +2784,7 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   // Reapply the selected preset after rotation/resizing so mobile keeps its
   // device-specific pixel-ratio and shadow budget.
-  applyQualityPreset(graphicsQuality);
+  applyQualityPreset(graphicsPreference);
 });
 
 // 7. Game Loop
@@ -2828,6 +2851,13 @@ function updateDayNightCycle(minutes) {
 
 function animate() {
   requestAnimationFrame(animate);
+  fpsFrameCount++;
+  const fpsNow = performance.now();
+  if (fpsNow - fpsSampleStart >= 500) {
+    if (fpsValue) fpsValue.textContent = `${Math.round(fpsFrameCount * 1000 / (fpsNow - fpsSampleStart))} FPS`;
+    fpsFrameCount = 0;
+    fpsSampleStart = fpsNow;
+  }
 
   const rawDt = Math.min(clock.getDelta(), 0.05);
   if (!overlay.classList.contains('hidden')) {

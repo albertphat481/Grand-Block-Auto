@@ -148,6 +148,7 @@
       <div id="hud-bottom-right">
         <button id="help-toggle" type="button" title="Phím điều khiển và cài đặt" aria-label="Phím điều khiển và cài đặt">⌘</button>
       </div>
+      <div id="fps-counter" aria-label="Khung hình mỗi giây"><span class="fps-dot"></span><span id="fps-value">-- FPS</span></div>
 
       <div id="interact-prompt" class="hidden">Nhấn <b>F</b> để lên xe</div>
       <div id="vehicle-name-hud" class="hidden">KURUMA</div>
@@ -272,8 +273,8 @@
     <!-- Lobby Menu Overlay -->
     <div id="overlay">
       <div class="overlay-card lobby-card">
-        <div class="lobby-brand-mark" aria-hidden="true">G<span>BA</span></div>
-        <p class="lobby-byline">BY ANDREW STUDIO</p>
+        <img class="lobby-logo" src="/game-logo.png" alt="Grand Block Auto by Andrew Studio" />
+        <p class="lobby-byline">ANDREW STUDIO <span>• OPEN WORLD</span></p>
         <h1>GRAND BLOCK AUTO</h1>
         <p class="subtitle" id="start-status">ĐANG TẢI THÀNH PHỐ...</p>
 
@@ -285,6 +286,17 @@
             <span class="mode-index">02</span><span class="mode-copy"><strong>NHIỀU NGƯỜI CHƠI</strong><small>FREE ROAM • TỰ DO CÙNG BẠN BÈ</small></span>
           </button>
         </div>
+
+        <section id="pc-profile" class="pc-profile" aria-label="Cấu hình thiết bị">
+          <div class="pc-profile-heading"><span class="pc-live-dot"></span><span>THIẾT BỊ ĐÃ NHẬN DIỆN</span><b id="pc-profile-grade">AUTO</b></div>
+          <div id="pc-profile-summary" class="pc-profile-summary">Đang phân tích cấu hình…</div>
+          <div class="pc-profile-specs">
+            <span id="pc-profile-cpu">CPU • —</span>
+            <span id="pc-profile-memory">RAM • —</span>
+            <span id="pc-profile-gpu">GPU • WebGL</span>
+          </div>
+          <p id="pc-profile-recommendation" class="pc-profile-recommendation">Tự chọn đồ họa tối ưu cho thiết bị</p>
+        </section>
 
         <section class="lobby-settings" aria-labelledby="settings-heading">
           <div class="section-heading"><span id="settings-heading">THIẾT LẬP</span><i></i></div>
@@ -303,6 +315,7 @@
           <label class="lobby-field">
             <span>ĐỒ HỌA</span>
             <select id="lobby-quality">
+              <option value="auto">Tự động theo thiết bị</option>
               <option value="high" selected>Cao (Đẹp + Bóng đổ)</option>
               <option value="medium">Trung bình (60 FPS Ổn định)</option>
               <option value="low">Siêu mượt (Tối đa FPS)</option>
