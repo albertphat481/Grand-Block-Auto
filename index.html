@@ -241,14 +241,14 @@
       <section class="world-map-card">
         <header class="world-map-header">
           <div class="world-map-title-group">
-            <h2 id="world-map-title">LIBERTY CITY ATLAS</h2>
+            <h2 id="world-map-title" data-i18n="mapTitle">LIBERTY CITY ATLAS</h2>
             <span id="map-gps-status">PORTLAND • NHẤN CHỌN ĐỂ ĐẶT GPS</span>
           </div>
           <div class="world-map-actions">
-            <button id="map-zoom-in" class="map-ctrl-btn" type="button" title="Phóng to">+</button>
-            <button id="map-zoom-out" class="map-ctrl-btn" type="button" title="Thu nhỏ">−</button>
-            <button id="map-center-player" class="map-ctrl-btn" type="button" title="Về vị trí nhân vật">⌖</button>
-            <button id="map-clear-gps" class="map-ctrl-btn hidden" type="button" title="Xóa GPS">GPS×</button>
+            <button id="map-zoom-in" class="map-ctrl-btn" type="button" title="Phóng to" data-i18n-title="zoomIn">+</button>
+            <button id="map-zoom-out" class="map-ctrl-btn" type="button" title="Thu nhỏ" data-i18n-title="zoomOut">−</button>
+            <button id="map-center-player" class="map-ctrl-btn" type="button" title="Về vị trí nhân vật" data-i18n-title="centerPlayer">⌖</button>
+            <button id="map-clear-gps" class="map-ctrl-btn hidden" type="button" title="Xóa GPS" data-i18n-title="clearGps">GPS×</button>
             <button id="map-close" type="button" aria-label="Close city map">×</button>
           </div>
         </header>
@@ -260,15 +260,15 @@
           aria-label="Full interactive Liberty City tactical map"
         ></canvas>
         <div class="map-legend" aria-label="Map symbols">
-          <span><b class="leg-badge leg-h">H</b>Bệnh viện</span>
-          <span><b class="leg-badge leg-s">S</b>Safehouse</span>
-          <span><b class="leg-badge leg-p">P</b>Pay 'n' Spray</span>
-          <span><b class="leg-badge leg-a">A</b>Ammu-Nation</span>
-          <span><b class="leg-badge leg-m">M</b>Nhiệm vụ</span>
-          <span><b class="leg-badge leg-t">T</b>Taxi</span>
-          <span><b class="leg-badge leg-g">◎</b>GPS</span>
+          <span><b class="leg-badge leg-h">H</b><span data-i18n="hospital">Bệnh viện</span></span>
+          <span><b class="leg-badge leg-s">S</b><span data-i18n="safehouse">Safehouse</span></span>
+          <span><b class="leg-badge leg-p">P</b><span data-i18n="spray">Pay 'n' Spray</span></span>
+          <span><b class="leg-badge leg-a">A</b><span data-i18n="ammo">Ammu-Nation</span></span>
+          <span><b class="leg-badge leg-m">M</b><span data-i18n="mission">Nhiệm vụ</span></span>
+          <span><b class="leg-badge leg-t">T</b><span data-i18n="taxi">Taxi</span></span>
+          <span><b class="leg-badge leg-g">◎</b><span data-i18n="gps">GPS</span></span>
         </div>
-        <p class="world-map-hint">Click để đặt/xóa GPS • Cuộn chuột để Zoom • Kéo để di chuyển • M hoặc Esc để đóng</p>
+        <p class="world-map-hint" data-i18n="mapHint">Click để đặt/xóa GPS • Cuộn chuột để Zoom • Kéo để di chuyển • M hoặc Esc để đóng</p>
       </section>
     </div>
 
@@ -276,96 +276,103 @@
     <div id="overlay">
       <div class="overlay-card lobby-card">
         <img class="lobby-logo" src="/game-logo.png" alt="Grand Block Auto by Andrew Studio" />
-        <h1>CHỌN CÁCH CHƠI</h1>
-        <p class="subtitle" id="start-status">ĐANG TẢI THÀNH PHỐ...</p>
+        <h1 data-i18n="choosePlay">CHỌN CÁCH CHƠI</h1>
+        <p class="subtitle" id="start-status" data-i18n="loadingCity">ĐANG TẢI THÀNH PHỐ...</p>
 
-        <div class="lobby-tabs" role="tablist" aria-label="Chế độ chơi">
+        <div class="lobby-tabs" role="tablist" aria-label="Chế độ chơi" data-i18n-aria="gameModes">
           <button id="mode-solo-btn" class="lobby-tab active" type="button" role="tab" aria-selected="true">
-            <span class="mode-index">01</span><span class="mode-copy"><strong>CHƠI ĐƠN</strong><small>OFFLINE • TỰ DO KHÁM PHÁ</small></span>
+            <span class="mode-index">01</span><span class="mode-copy"><strong data-i18n="solo">CHƠI ĐƠN</strong><small data-i18n="soloDesc">OFFLINE • TỰ DO KHÁM PHÁ</small></span>
           </button>
           <button id="mode-online-btn" class="lobby-tab" type="button" role="tab" aria-selected="false">
-            <span class="mode-index">02</span><span class="mode-copy"><strong>NHIỀU NGƯỜI CHƠI</strong><small>FREE ROAM • TỰ DO CÙNG BẠN BÈ</small></span>
+            <span class="mode-index">02</span><span class="mode-copy"><strong data-i18n="multiplayer">NHIỀU NGƯỜI CHƠI</strong><small data-i18n="multiplayerDesc">FREE ROAM • TỰ DO CÙNG BẠN BÈ</small></span>
           </button>
         </div>
 
-        <section id="pc-profile" class="pc-profile" aria-label="Cấu hình thiết bị">
-          <div class="pc-profile-heading"><span class="pc-live-dot"></span><span>THIẾT BỊ ĐÃ NHẬN DIỆN</span><b id="pc-profile-grade">AUTO</b></div>
-          <div id="pc-profile-summary" class="pc-profile-summary">Đang phân tích cấu hình…</div>
+        <section id="pc-profile" class="pc-profile" aria-label="Cấu hình thiết bị" data-i18n-aria="profileLabel">
+          <div class="pc-profile-heading"><span class="pc-live-dot"></span><span data-i18n="profileLabel">THIẾT BỊ ĐÃ NHẬN DIỆN</span><b id="pc-profile-grade">AUTO</b></div>
+          <div id="pc-profile-summary" class="pc-profile-summary" data-i18n="analyzing">Đang phân tích cấu hình…</div>
           <div class="pc-profile-specs">
             <span id="pc-profile-cpu">CPU • —</span>
             <span id="pc-profile-memory">RAM • —</span>
             <span id="pc-profile-gpu">GPU • WebGL</span>
           </div>
-          <p id="pc-profile-recommendation" class="pc-profile-recommendation">Tự chọn đồ họa tối ưu cho thiết bị</p>
+          <p id="pc-profile-recommendation" class="pc-profile-recommendation" data-i18n="recommendation">Tự chọn đồ họa tối ưu cho thiết bị</p>
         </section>
 
         <section class="lobby-settings" aria-labelledby="settings-heading">
-          <div class="section-heading"><span id="settings-heading">THIẾT LẬP</span><i></i></div>
+          <div class="section-heading"><span id="settings-heading" data-i18n="settings">THIẾT LẬP</span><i></i></div>
+        <label class="lobby-field language-field">
+          <span data-i18n="language">NGÔN NGỮ</span>
+          <select id="language-select" aria-label="Language" data-i18n-aria="language">
+            <option value="vi">Tiếng Việt</option><option value="en">English</option><option value="zh">简体中文</option><option value="ja">日本語</option>
+            <option value="ru">Русский</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option>
+          </select>
+        </label>
         <div class="lobby-form">
           <label class="lobby-field">
-            <span>TÊN NGƯỜI CHƠI</span>
-            <input id="lobby-nickname" type="text" maxlength="16" value="Claude" placeholder="Nhập tên..." />
+            <span data-i18n="nickname">TÊN NGƯỜI CHƠI</span>
+            <input id="lobby-nickname" type="text" maxlength="16" value="Claude" placeholder="Nhập tên..." data-i18n-placeholder="nicknamePlaceholder" />
           </label>
           <label class="lobby-field">
-            <span>THIẾT BỊ</span>
+            <span data-i18n="device">THIẾT BỊ</span>
             <select id="lobby-platform">
-              <option value="pc" selected>PC (Chuột &amp; Bàn phím)</option>
-              <option value="mobile">Mobile (Nút di chuyển cảm ứng)</option>
+              <option value="pc" selected data-i18n="pcDevice">PC (Chuột &amp; Bàn phím)</option>
+              <option value="mobile" data-i18n="mobileDevice">Mobile (Nút di chuyển cảm ứng)</option>
             </select>
           </label>
           <label class="lobby-field">
-            <span>ĐỒ HỌA</span>
+            <span data-i18n="graphics">ĐỒ HỌA</span>
             <select id="lobby-quality">
-              <option value="auto">Tự động theo thiết bị</option>
-              <option value="high" selected>Cao (Đẹp + Bóng đổ)</option>
-              <option value="medium">Trung bình (60 FPS Ổn định)</option>
-              <option value="low">Siêu mượt (Tối đa FPS)</option>
+              <option value="auto" data-i18n="qualityAuto">Tự động theo thiết bị</option>
+              <option value="high" selected data-i18n="qualityHigh">Cao (Đẹp + Bóng đổ)</option>
+              <option value="medium" data-i18n="qualityMedium">Trung bình (60 FPS Ổn định)</option>
+              <option value="low" data-i18n="qualityLow">Siêu mượt (Tối đa FPS)</option>
             </select>
           </label>
           <label class="lobby-field lobby-map-field">
-            <span>THÀNH PHỐ</span>
+            <span data-i18n="city">THÀNH PHỐ</span>
             <select id="lobby-map-select" aria-describedby="map-choice-note">
-              <option value="gta3">Liberty City • GTA III</option>
-              <option value="block">Block City • Phong cách khối</option>
+              <option value="gta3" data-i18n="mapLiberty">Liberty City • GTA III</option>
+              <option value="block" data-i18n="mapBlock">Block City • Phong cách khối</option>
             </select>
-            <small id="map-choice-note">Đổi thành phố sẽ tải lại game. Block City dành cho chơi đơn.</small>
+            <small id="map-choice-note" data-i18n="mapChoiceNote">Đổi thành phố sẽ tải lại game. Block City dành cho chơi đơn.</small>
           </label>
         </div>
         <div class="settings-extra">
-          <label class="setting-toggle"><span><b>RAY TRACING</b><small>Ánh sáng giả lập • tăng tải GPU</small></span><input id="setting-raytracing" type="checkbox"><i></i></label>
-          <label class="setting-toggle"><span><b>ÂM THANH</b><small>Nhạc, động cơ và âm thanh môi trường</small></span><input id="setting-audio" type="checkbox"><i></i></label>
-          <label class="setting-range"><span><b>ÂM LƯỢNG SFX</b><output id="sfx-volume-value">70%</output></span><input id="setting-sfx-volume" type="range" min="0" max="100" value="70"></label>
-          <label class="setting-range"><span><b>ĐỘ NHẠY CAMERA</b><output id="camera-sensitivity-value">100%</output></span><input id="setting-camera-sensitivity" type="range" min="50" max="200" value="100"></label>
-          <div class="calibration-row"><span><b>HIỆU CHỈNH</b><small>Căn lại góc nhìn và joystick</small></span><button id="calibrate-controls" type="button">CĂN GIỮA</button></div>
-          <small class="ray-note">Ray tracing phần cứng chưa được WebGL hỗ trợ; chế độ này bật bóng và ánh sáng nâng cao.</small>
+          <label class="setting-toggle"><span><b data-i18n="rayTracing">RAY TRACING</b><small data-i18n="rayTracingNote">Ánh sáng giả lập • tăng tải GPU</small></span><input id="setting-raytracing" type="checkbox"><i></i></label>
+          <label class="setting-toggle"><span><b data-i18n="audio">ÂM THANH</b><small data-i18n="audioNote">Nhạc, động cơ và âm thanh môi trường</small></span><input id="setting-audio" type="checkbox"><i></i></label>
+          <label class="setting-range"><span><b data-i18n="sfx">ÂM LƯỢNG SFX</b><output id="sfx-volume-value">70%</output></span><input id="setting-sfx-volume" type="range" min="0" max="100" value="70"></label>
+          <label class="setting-range"><span><b data-i18n="cameraSensitivity">ĐỘ NHẠY CAMERA</b><output id="camera-sensitivity-value">100%</output></span><input id="setting-camera-sensitivity" type="range" min="50" max="200" value="100"></label>
+          <div class="calibration-row"><span><b data-i18n="calibration">HIỆU CHỈNH</b><small data-i18n="calibrationNote">Căn lại góc nhìn và joystick</small></span><button id="calibrate-controls" type="button" data-i18n="center">CĂN GIỮA</button></div>
+          <small class="ray-note" data-i18n="rayInfo">Ray tracing phần cứng chưa được WebGL hỗ trợ; chế độ này bật bóng và ánh sáng nâng cao.</small>
         </div>
-        <button id="lobby-controls-btn" class="text-action" type="button">XEM PHÍM ĐIỀU KHIỂN <span>↗</span></button>
+        <button id="lobby-controls-btn" class="text-action" type="button"><span data-i18n="controls">XEM PHÍM ĐIỀU KHIỂN</span> <span>↗</span></button>
         </section>
 
         <div id="lobby-online-panel" class="lobby-online-panel hidden">
           <label class="lobby-field">
-            <span>MÃ PHÒNG ONLINE</span>
+            <span data-i18n="onlineRoom">MÃ PHÒNG ONLINE</span>
             <div class="lobby-room-row">
-              <input id="lobby-room" type="text" maxlength="20" value="LIBERTY-1" placeholder="VD: LIBERTY-1" />
-              <button id="lobby-random-room" type="button" title="Tạo mã phòng ngẫu nhiên">TẠO MÃ</button>
-              <button id="lobby-copy-link" type="button" title="Sao chép link mời bạn bè">MỜI BẠN</button>
+              <input id="lobby-room" type="text" maxlength="20" value="LIBERTY-1" placeholder="VD: LIBERTY-1" data-i18n-placeholder="roomPlaceholder" />
+              <button id="lobby-random-room" type="button" title="Tạo mã phòng ngẫu nhiên" data-i18n-title="createRoom" data-i18n="createRoom">TẠO MÃ</button>
+              <button id="lobby-copy-link" type="button" title="Sao chép link mời bạn bè" data-i18n-title="invite" data-i18n="invite">MỜI BẠN</button>
             </div>
           </label>
           <div class="lobby-rooms-box">
             <div class="lobby-rooms-header">
-              <span>PHÒNG ĐANG ONLINE (TRỰC TIẾP)</span>
+              <span data-i18n="liveRooms">PHÒNG ĐANG ONLINE (TRỰC TIẾP)</span>
               <span id="lobby-rooms-count">0 phòng</span>
             </div>
             <div id="lobby-rooms-list" class="lobby-rooms-list">
-              <div class="lobby-rooms-empty">Đang quét các phòng đang mở...</div>
+              <div class="lobby-rooms-empty" data-i18n="scanningRooms">Đang quét các phòng đang mở...</div>
             </div>
           </div>
           <div class="lobby-online-hint">
-            FREE ROAM KHÔNG NHIỆM VỤ • Tự do lái xe, khám phá, đấu súng và chat với người chơi cùng phòng.
+            <span data-i18n="onlineHint">FREE ROAM KHÔNG NHIỆM VỤ • Tự do lái xe, khám phá, đấu súng và chat với người chơi cùng phòng.</span>
           </div>
         </div>
 
-        <button id="start-btn" disabled>ĐANG TẢI BẢN ĐỒ...</button>
+        <button id="start-btn" disabled data-i18n="loadingMap">ĐANG TẢI BẢN ĐỒ...</button>
 
         <div class="lobby-footer"><span>LIBERTY CITY</span><span>OPEN WORLD ACTION</span><span>© ANDREW STUDIO</span></div>
       </div>
@@ -374,38 +381,38 @@
     <div id="controls-dialog" class="hidden" role="dialog" aria-modal="true" aria-labelledby="controls-title" aria-hidden="true">
       <section class="controls-card">
         <header class="controls-header">
-          <div><p class="lobby-byline">PLAYER GUIDE</p><h2 id="controls-title">PHÍM &amp; CÀI ĐẶT</h2></div>
-          <button id="controls-close" type="button" aria-label="Đóng">×</button>
+          <div><p class="lobby-byline">PLAYER GUIDE</p><h2 id="controls-title" data-i18n="controlsTitle">PHÍM &amp; CÀI ĐẶT</h2></div>
+          <button id="controls-close" type="button" aria-label="Đóng" data-i18n-aria="controlsClose">×</button>
         </header>
         <div class="controls-tabs" role="tablist" aria-label="Thiết bị điều khiển">
-          <button id="controls-pc-tab" type="button" role="tab" aria-selected="true">PC / KEYBOARD</button>
-          <button id="controls-mobile-tab" type="button" role="tab" aria-selected="false">MOBILE / TOUCH</button>
+          <button id="controls-pc-tab" type="button" role="tab" aria-selected="true" data-i18n="controlsPc">PC / KEYBOARD</button>
+          <button id="controls-mobile-tab" type="button" role="tab" aria-selected="false" data-i18n="controlsMobile">MOBILE / TOUCH</button>
         </div>
         <div id="controls-pc-panel" class="controls-panel" role="tabpanel">
-          <div class="control-row"><kbd>W A S D</kbd><span>Di chuyển nhân vật • lái xe</span></div>
-          <div class="control-row"><kbd>SHIFT</kbd><span>Chạy nhanh • tăng tốc</span></div>
-          <div class="control-row"><kbd>SPACE</kbd><span>Nhảy • phanh tay / drift</span></div>
-          <div class="control-row"><kbd>F</kbd><span>Lên xe • xuống xe</span></div>
-          <div class="control-row"><kbd>E</kbd><span>Nhiệm vụ • cửa hàng • safehouse</span></div>
-          <div class="control-row"><kbd>R / H / V / N</kbd><span>Đổi radio • còi • camera • gỡ kẹt xe</span></div>
-          <div class="control-row"><kbd>M</kbd><span>Mở bản đồ • click để đặt GPS</span></div>
-          <div class="control-row"><kbd>1–9 / T / TAB</kbd><span>Vũ khí • chat • danh sách người chơi</span></div>
-          <div class="control-row"><kbd>CHUỘT</kbd><span>Nhìn • ngắm • bắn</span></div>
+          <div class="control-row"><kbd>W A S D</kbd><span data-i18n="move">Di chuyển nhân vật • lái xe</span></div>
+          <div class="control-row"><kbd>SHIFT</kbd><span data-i18n="sprint">Chạy nhanh • tăng tốc</span></div>
+          <div class="control-row"><kbd>SPACE</kbd><span data-i18n="jump">Nhảy • phanh tay / drift</span></div>
+          <div class="control-row"><kbd>F</kbd><span data-i18n="enterExit">Lên xe • xuống xe</span></div>
+          <div class="control-row"><kbd>E</kbd><span data-i18n="interact">Nhiệm vụ • cửa hàng • safehouse</span></div>
+          <div class="control-row"><kbd>R / H / V / N</kbd><span data-i18n="radio">Đổi radio • còi • camera • gỡ kẹt xe</span></div>
+          <div class="control-row"><kbd>M</kbd><span data-i18n="openMap">Mở bản đồ • click để đặt GPS</span></div>
+          <div class="control-row"><kbd>1–9 / T / TAB</kbd><span data-i18n="weapons">Vũ khí • chat • danh sách người chơi</span></div>
+          <div class="control-row"><kbd>CHUỘT</kbd><span data-i18n="mouse">Nhìn • ngắm • bắn</span></div>
         </div>
         <div id="controls-mobile-panel" class="controls-panel hidden" role="tabpanel">
-          <div class="control-row"><kbd>JOYSTICK</kbd><span>Di chuyển • kéo màn hình để xoay camera</span></div>
-          <div class="control-row"><kbd>CAR</kbd><span>Lên xe gần nhất</span></div>
-          <div class="control-row"><kbd>RUN / JMP</kbd><span>Chạy nhanh • nhảy / drift</span></div>
-          <div class="control-row"><kbd>ACT / GUN</kbd><span>Tương tác • đổi vũ khí</span></div>
-          <div class="control-row"><kbd>AIM / FIRE</kbd><span>Ngắm • bắn</span></div>
-          <div class="control-row"><kbd>◀ ▶ / GAS</kbd><span>Rẽ trái phải • tăng tốc xe</span></div>
-          <div class="control-row"><kbd>BRK / DRF</kbd><span>Phanh / lùi • drift</span></div>
-          <div class="control-row"><kbd>RAD / HRN / OUT</kbd><span>Đổi radio • còi • xuống xe</span></div>
-          <div class="control-row"><kbd>MORE</kbd><span>Camera • gỡ kẹt • chat / người chơi • chọn đủ 9 vũ khí</span></div>
-          <div class="control-row"><kbd>MAP</kbd><span>Mở bản đồ • chạm để đặt GPS</span></div>
+          <div class="control-row"><kbd>JOYSTICK</kbd><span data-i18n="joystick">Di chuyển • kéo màn hình để xoay camera</span></div>
+          <div class="control-row"><kbd>CAR</kbd><span data-i18n="nearestCar">Lên xe gần nhất</span></div>
+          <div class="control-row"><kbd>RUN / JMP</kbd><span data-i18n="runJump">Chạy nhanh • nhảy / drift</span></div>
+          <div class="control-row"><kbd>ACT / GUN</kbd><span data-i18n="useWeapon">Tương tác • đổi vũ khí</span></div>
+          <div class="control-row"><kbd>AIM / FIRE</kbd><span data-i18n="aimFire">Ngắm • bắn</span></div>
+          <div class="control-row"><kbd>◀ ▶ / GAS</kbd><span data-i18n="steer">Rẽ trái phải • tăng tốc xe</span></div>
+          <div class="control-row"><kbd>BRK / DRF</kbd><span data-i18n="brakeDrift">Phanh / lùi • drift</span></div>
+          <div class="control-row"><kbd>RAD / HRN / OUT</kbd><span data-i18n="radio">Đổi radio • còi • xuống xe</span></div>
+          <div class="control-row"><kbd>MORE</kbd><span data-i18n="moreActions">Camera • gỡ kẹt • chat / người chơi • chọn đủ 9 vũ khí</span></div>
+          <div class="control-row"><kbd>MAP</kbd><span data-i18n="mobileMap">Mở bản đồ • chạm để đặt GPS</span></div>
         </div>
         <div class="controls-settings">
-          <span>THIẾT BỊ VÀ CHẤT LƯỢNG ĐỒ HỌA CÓ THỂ ĐỔI Ở MENU CHÍNH</span>
+          <span data-i18n="controlsSettings">THIẾT BỊ VÀ CHẤT LƯỢNG ĐỒ HỌA CÓ THỂ ĐỔI Ở MENU CHÍNH</span>
         </div>
       </section>
     </div>

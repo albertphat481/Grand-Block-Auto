@@ -2273,3 +2273,17 @@ body {
   .lobby-card { padding: 16px 12px 13px; }
   .lobby-tab { padding: 8px; }
 }
+
+.language-field {
+  display: grid;
+  grid-template-columns: auto minmax(150px, 240px);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0 0;
+}
+.language-field select { min-height: 38px; }
+@media (max-width: 480px) {
+  .language-field { grid-template-columns: 1fr; gap: 6px; }
+  .language-field select { width: 100%; }
+}

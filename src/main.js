@@ -15,6 +15,7 @@ import { Gta3MapLoader, MAP_WORLD_SCALE } from './world/Gta3MapLoader.js';
 import { Minimap } from './ui/Minimap.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { OnlineManager } from './net/OnlineManager.js';
+import { t, setLanguage, getSavedLanguage } from './i18n.js';
 
 function mapWorldPosition(x, y, z) {
   return new THREE.Vector3(
@@ -104,6 +105,7 @@ const lobbyCopyLinkBtn = document.getElementById('lobby-copy-link');
 const lobbyPlatformSelect = document.getElementById('lobby-platform');
 const lobbyQualitySelect = document.getElementById('lobby-quality');
 const lobbyMapSelect = document.getElementById('lobby-map-select');
+const languageSelect = document.getElementById('language-select');
 const pcProfileSummary = document.getElementById('pc-profile-summary');
 const pcProfileCpu = document.getElementById('pc-profile-cpu');
 const pcProfileMemory = document.getElementById('pc-profile-memory');
@@ -144,6 +146,17 @@ let rosterOpen = false;
 let nextRosterRefresh = 0;
 
 let lobbyMode = 'solo'; // 'solo' | 'online'
+if (languageSelect) languageSelect.value = getSavedLanguage();
+setLanguage(getSavedLanguage());
+languageSelect?.addEventListener('change', (event) => {
+  setLanguage(event.target.value);
+  updateMapSelectionStatus();
+  renderLobbyRooms(latestLobbyRooms);
+  if (pcProfileRecommendation) {
+    pcProfileRecommendation.textContent = t(graphicsQuality === 'high' ? 'recommendHigh' : graphicsQuality === 'medium' ? 'recommendMedium' : 'recommendLow');
+  }
+  if (worldMapOpen) updateMapGpsUi();
+});
 const defaultPlatform =
   window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 900
     ? 'mobile'
@@ -176,11 +189,12 @@ function updateMapSelectionStatus() {
   const needsReload = selectedMapMode !== bootMapMode;
   if (needsReload) {
     const mapName = selectedMapMode === 'block' ? 'BLOCK CITY' : 'LIBERTY CITY';
-    startBtn.textContent = `TẢI ${mapName}`;
-    if (startStatus) startStatus.textContent = `SẼ TẢI ${mapName} KHI BẠN BẤM TIẾP TỤC`;
+    startBtn.textContent = t('loadMap', { map: mapName });
+    if (startStatus) startStatus.textContent = t('willLoadMap', { map: mapName });
     return;
   }
-  startBtn.textContent = lobbyMode === 'online' ? 'VÀO PHÒNG ONLINE' : 'BẮT ĐẦU CHƠI';
+  startBtn.textContent = t(lobbyMode === 'online' ? 'joinOnline' : 'start');
+  if (startStatus && gameReady) startStatus.textContent = t(bootMapMode === 'block' ? 'readyBlock' : 'readyLiberty');
 }
 
 lobbyMapSelect?.addEventListener('change', (event) => {
@@ -213,16 +227,18 @@ lobbyPlatformSelect?.addEventListener('change', (e) => {
   applyQualityPreset(graphicsQuality);
 });
 
+let latestLobbyRooms = [];
 function renderLobbyRooms(rooms) {
   if (!lobbyRoomsList) return;
+  latestLobbyRooms = rooms;
   if (lobbyRoomsCount) {
-    lobbyRoomsCount.textContent = `${rooms.length} phòng`;
+    lobbyRoomsCount.textContent = t('roomCount', { count: rooms.length });
   }
   lobbyRoomsList.textContent = '';
   if (!rooms.length) {
     const empty = document.createElement('div');
     empty.className = 'lobby-rooms-empty';
-    empty.textContent = 'Chưa có phòng nào đang mở — bấm VÀO PHÒNG ONLINE để tạo phòng mới!';
+    empty.textContent = t('noRooms');
     lobbyRoomsList.appendChild(empty);
     return;
   }
@@ -237,13 +253,13 @@ function renderLobbyRooms(rooms) {
     nameEl.textContent = r.room;
     const subEl = document.createElement('span');
     subEl.className = 'lobby-room-sub';
-    subEl.textContent = `Chủ phòng: ${r.host} • ${r.players} người online`;
+    subEl.textContent = t('roomHost', { host: r.host, count: r.players });
     meta.append(nameEl, subEl);
 
     const joinBtn = document.createElement('button');
     joinBtn.type = 'button';
     joinBtn.className = 'lobby-room-join';
-    joinBtn.textContent = 'VÀO NGAY';
+    joinBtn.textContent = t('join');
     joinBtn.addEventListener('click', () => {
       if (lobbyRoomInput) lobbyRoomInput.value = r.room;
       setLobbyMode('online');
@@ -284,9 +300,9 @@ lobbyCopyLinkBtn?.addEventListener('click', async () => {
   const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(room)}`;
   try {
     await navigator.clipboard?.writeText(url);
-    lobbyCopyLinkBtn.textContent = 'ĐÃ CHÉP!';
+    lobbyCopyLinkBtn.textContent = t('copied');
     setTimeout(() => {
-      lobbyCopyLinkBtn.textContent = 'MỜI BẠN';
+      lobbyCopyLinkBtn.textContent = t('invite');
     }, 1800);
   } catch {
     if (startStatus) startStatus.textContent = `LINK PHÒNG: ${url}`;
@@ -316,11 +332,11 @@ function updateMapGpsUi(px = 0, pz = 20) {
   if (!mapGpsStatus) return;
   if (gpsWaypoint) {
     const distM = Math.round(Math.hypot(gpsWaypoint.x - px, gpsWaypoint.z - pz));
-    mapGpsStatus.textContent = `GPS ĐÃ ĐẶT • CÁCH ${distM}M (ZOOM ${worldMap.zoom.toFixed(1)}×)`;
+    mapGpsStatus.textContent = t('gpsSet', { distance: distM, zoom: worldMap.zoom.toFixed(1) });
     mapClearGpsBtn?.classList.remove('hidden');
   } else {
     const cityName = bootMapMode === 'block' ? 'BLOCK CITY' : 'LIBERTY CITY';
-    mapGpsStatus.textContent = `${cityName} • ZOOM ${worldMap.zoom.toFixed(1)}× • CLICK ĐỂ ĐẶT GPS`;
+    mapGpsStatus.textContent = t('gpsReady', { city: cityName, zoom: worldMap.zoom.toFixed(1) });
     mapClearGpsBtn?.classList.add('hidden');
   }
 }
@@ -686,7 +702,7 @@ function applyQualityPreset(quality) {
   if (pcProfileMemory) pcProfileMemory.textContent = `RAM • ${navigator.deviceMemory ? `${navigator.deviceMemory} GB` : 'không báo cáo'}`;
   if (pcProfileGpu) pcProfileGpu.textContent = `GPU • ${renderer.capabilities.isWebGL2 ? 'WebGL 2' : 'WebGL'}`;
   if (pcProfileGrade) pcProfileGrade.textContent = quality === 'auto' ? 'AUTO' : 'MANUAL';
-  if (pcProfileRecommendation) pcProfileRecommendation.textContent = `Đề xuất: ${graphicsQuality === 'high' ? 'Cao • chất lượng hình ảnh' : graphicsQuality === 'medium' ? 'Trung bình • cân bằng FPS' : 'Thấp • ưu tiên độ mượt'}`;
+  if (pcProfileRecommendation) pcProfileRecommendation.textContent = t(graphicsQuality === 'high' ? 'recommendHigh' : graphicsQuality === 'medium' ? 'recommendMedium' : 'recommendLow');
   if (lobbyQualitySelect && lobbyQualitySelect.value !== quality) lobbyQualitySelect.value = quality;
   const mobileRender = controlMode === 'mobile';
   if (graphicsQuality === 'low') {
@@ -1392,8 +1408,8 @@ const reportMapProgress = (message) => {
     }
     gameReady = true;
     startBtn.disabled = false;
-    startBtn.textContent = lobbyMode === 'online' ? 'VÀO PHÒNG ONLINE' : 'BẮT ĐẦU CHƠI';
-    if (startStatus) startStatus.textContent = 'BẢN ĐỒ LIBERTY CITY ĐÃ SẴN SÀNG';
+    updateMapSelectionStatus();
+    if (startStatus) startStatus.textContent = t('readyLiberty');
     if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // GTA III EDITION';
     updateMapSelectionStatus();
   } catch (err) {
@@ -1514,8 +1530,8 @@ const reportMapProgress = (message) => {
     }
     gameReady = true;
     startBtn.disabled = false;
-    startBtn.textContent = lobbyMode === 'online' ? 'VÀO PHÒNG ONLINE' : 'BẮT ĐẦU CHƠI';
-    if (startStatus) startStatus.textContent = bootMapMode === 'block' ? 'BLOCK CITY ĐÃ SẴN SÀNG' : 'LIBERTY CITY ĐÃ SẴN SÀNG';
+    updateMapSelectionStatus();
+    if (startStatus) startStatus.textContent = t(bootMapMode === 'block' ? 'readyBlock' : 'readyLiberty');
     if (brandSubEl) brandSubEl.textContent = bootMapMode === 'block' ? 'BLOCK CITY // PROCEDURAL EDITION' : 'LIBERTY CITY // WEB EDITION';
     updateMapSelectionStatus();
   }
@@ -2500,7 +2516,7 @@ function updateVehicleCamera(car, dt) {
 async function requestLock() {
   if (!gameReady) return;
   if (lobbyMode === 'online' && bootMapMode === 'block') {
-    if (startStatus) startStatus.textContent = 'BLOCK CITY HIỆN CHỈ HỖ TRỢ CHƠI ĐƠN';
+    if (startStatus) startStatus.textContent = t('mapBlockSolo');
     return;
   }
   soundEngine.unlock();
@@ -2549,7 +2565,7 @@ async function requestLock() {
 startBtn.addEventListener('click', () => {
   if (selectedMapMode !== bootMapMode) {
     if (lobbyMode === 'online' && selectedMapMode === 'block') {
-      if (startStatus) startStatus.textContent = 'BLOCK CITY HIỆN CHỈ HỖ TRỢ CHƠI ĐƠN';
+      if (startStatus) startStatus.textContent = t('mapBlockSolo');
       return;
     }
     window.location.reload();
@@ -2560,8 +2576,8 @@ startBtn.addEventListener('click', () => {
 gameMenuToggle?.addEventListener('click', () => {
   if (!gameReady) return;
   soundEngine.pauseGameplayAudio();
-  if (startStatus) startStatus.textContent = 'ĐANG TẠM DỪNG • CHỌN THÀNH PHỐ HOẶC CHẾ ĐỘ';
-  if (startBtn) startBtn.textContent = selectedMapMode === bootMapMode ? 'TIẾP TỤC CHƠI' : 'TẢI THÀNH PHỐ ĐÃ CHỌN';
+  if (startStatus) startStatus.textContent = t('paused');
+  if (startBtn) startBtn.textContent = selectedMapMode === bootMapMode ? t('continue') : t('loadSelectedCity');
   overlay.classList.remove('hidden');
 });
 renderer.domElement.addEventListener('click', () => {
