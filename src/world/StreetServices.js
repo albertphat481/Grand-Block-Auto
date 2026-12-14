@@ -105,6 +105,7 @@ export class StreetServices {
     this.missionActive = false;
     this.missionTimer = 0;
     this.pulseTime = 0;
+    this.missionsEnabled = true;
 
     this.buildPayNSpray();
     this.buildMissionRings();
@@ -214,6 +215,13 @@ export class StreetServices {
     }
   }
 
+  setMissionsEnabled(enabled) {
+    this.missionsEnabled = Boolean(enabled);
+    if (!this.missionsEnabled) this.missionActive = false;
+    if (this.blueRing) this.blueRing.visible = this.missionsEnabled;
+    if (this.yellowRing) this.yellowRing.visible = this.missionsEnabled && this.missionActive;
+  }
+
   /**
    * @param {number} dt
    * @param {import('./Car.js').Car | null} activeVehicle
@@ -249,6 +257,8 @@ export class StreetServices {
         callbacks.onRespray();
       }
     }
+
+    if (!this.missionsEnabled) return;
 
     // 2. Taxi / Delivery Mission logic
     if (!this.missionActive) {

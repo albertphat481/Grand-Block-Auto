@@ -869,6 +869,15 @@ const aiCars = [
   }),
 ];
 
+for (const car of [...cars, ...aiCars.map((ai) => ai.car)]) {
+  car.onImpact = (impact, position) => {
+    const focus = activeVehicle ? activeVehicle.body.position : player.body.position;
+    if (Math.hypot(position.x - focus.x, position.z - focus.z) < 42) {
+      soundEngine.playImpact(impact);
+    }
+  };
+}
+
 // Attach visible LCPD/SWAT officers inside AI Police & SWAT Enforcer vehicles
 for (const ai of aiCars) {
   if (ai.car.name === 'POLICE' || ai.car.name === 'ENFORCER') {
@@ -1605,6 +1614,10 @@ function maintainCityPedestrians(dt, focusPosition) {
           if (!overlay.classList.contains('hidden')) return;
           soundEngine.playPedVoice(type, position, player.body.position, gender);
         },
+        onFootstep: (position) => {
+          if (!overlay.classList.contains('hidden')) return;
+          soundEngine.playFootstep(position, player.body.position, 0.72);
+        },
       });
       npcs.push(npc);
     } finally {
@@ -1868,6 +1881,7 @@ const tracerMat = new THREE.LineBasicMaterial({ color: '#ffe484' });
 function performMeleePunch() {
   fireCooldown = 0.36;
   player.triggerPunch();
+  soundEngine.playMelee();
   const pp = player.body.position;
   const fwdX = Math.sin(player.characterYaw);
   const fwdZ = Math.cos(player.characterYaw);
@@ -2424,6 +2438,7 @@ async function requestLock() {
   startBtn.blur();
   const isFromLobby = !overlay.classList.contains('hidden');
   overlay.classList.add('hidden');
+  if (isFromLobby) soundEngine.resumeGameplayAudio();
 
   if (isFromLobby) {
     const nick = lobbyNicknameInput?.value?.trim() || 'Claude';
@@ -2438,10 +2453,17 @@ async function requestLock() {
       onlineBadge?.classList.remove('hidden');
       onlineChatPanel?.classList.remove('hidden');
       appendChatMessage('Hệ thống', `Đã tham gia phòng ${room} với tên ${nick}`);
+      missionDirector?.setEnabled(false);
+      streetServices.setMissionsEnabled(false);
+      missionHud?.classList.add('hidden');
+      document.body.classList.add('online-free-roam');
     } else {
       onlineManager.disconnect();
       onlineBadge?.classList.add('hidden');
       onlineChatPanel?.classList.add('hidden');
+      missionDirector?.setEnabled(true);
+      streetServices.setMissionsEnabled(true);
+      document.body.classList.remove('online-free-roam');
     }
   }
   if (controlMode === 'mobile') return;
@@ -2468,6 +2490,7 @@ startBtn.addEventListener('click', () => {
 });
 gameMenuToggle?.addEventListener('click', () => {
   if (!gameReady) return;
+  soundEngine.pauseGameplayAudio();
   if (startStatus) startStatus.textContent = 'ĐANG TẠM DỪNG • CHỌN THÀNH PHỐ HOẶC CHẾ ĐỘ';
   if (startBtn) startBtn.textContent = selectedMapMode === bootMapMode ? 'TIẾP TỤC CHƠI' : 'TẢI THÀNH PHỐ ĐÃ CHỌN';
   overlay.classList.remove('hidden');
@@ -3101,7 +3124,7 @@ function animate() {
   _npcThreatsBuf.length = 0;
   if (activeVehicle && activeVehicle.speed > 1.5) {
     _npcThreatsBuf.push(activeVehicle.body.position);
-  } else if (player.isAiming) {
+  } else if (player.isAiming || Math.hypot(player.body.velocity.x, player.body.velocity.z) > 4.2) {
     _npcThreatsBuf.push(player.body.position);
   }
   for (let i = 0; i < _allCarsBuf.length; i++) {
@@ -3302,6 +3325,15 @@ function animate() {
     Boolean(activeVehicle),
     activeVehicle ? activeVehicle.speed : 0
   );
+  soundEngine.updateAmbience(Boolean(activeVehicle), rainSystem.lines.visible);
+  const footSpeed = Math.hypot(player.body.velocity.x, player.body.velocity.z);
+  soundEngine.updateFootsteps(!activeVehicle && !isWasted && footSpeed > 1.15, footSpeed);
+  if (
+    activeVehicle && !activeVehicle.exploded && activeVehicle.speed > 9 &&
+    (player.keys.jump || Math.abs(activeVehicle.smoothedSteer) > 0.72)
+  ) {
+    soundEngine.playTireScreech(activeVehicle.speed * 0.045);
+  }
   const inEmergencyVehicle =
     Boolean(activeVehicle) &&
     (activeVehicle.name === 'POLICE' ||
@@ -3428,7 +3460,7 @@ function animate() {
         color: '#ff5252',
         icon: 'H', // Sweeney General Hospital
       },
-      ...(missionDirector
+      ...(missionDirector && !onlineManager.enabled
         ? [
             ...missionDirector.markers.map((m) => ({
               x: m.position.x,
@@ -3450,19 +3482,21 @@ function animate() {
             })),
           ]
         : []),
-      streetServices.missionActive
-        ? {
-            x: streetServices.destPos.x,
-            z: streetServices.destPos.z,
-            color: '#f0b949',
-            icon: '★', // Taxi destination
-          }
-        : {
-            x: streetServices.startPos.x,
-            z: streetServices.startPos.z,
-            color: '#4da3ff',
-            icon: 'T', // Taxi mission start
-          },
+      ...(!onlineManager.enabled
+        ? [streetServices.missionActive
+            ? {
+                x: streetServices.destPos.x,
+                z: streetServices.destPos.z,
+                color: '#f0b949',
+                icon: '★', // Taxi destination
+              }
+            : {
+                x: streetServices.startPos.x,
+                z: streetServices.startPos.z,
+                color: '#4da3ff',
+                icon: 'T', // Taxi mission start
+              }]
+        : []),
       ...onlineManager.getRemoteBlips(),
     ];
     if (nowSec >= nextMinimapRender) {

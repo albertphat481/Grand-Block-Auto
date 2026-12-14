@@ -17,6 +17,7 @@ export class NPC {
    * @param {number} [options.startCorner=0]
    * @param {THREE.Vector2[]} [options.waypoints]
    * @param {(type: string, position: THREE.Vector3, gender: string) => void} [options.onVoice]
+   * @param {(position: THREE.Vector3) => void} [options.onFootstep]
    * @param {string} [options.voiceGender]
    */
   constructor(
@@ -28,6 +29,7 @@ export class NPC {
       startCorner = 0,
       waypoints = null,
       onVoice = null,
+      onFootstep = null,
       voiceGender = 'male',
     }
   ) {
@@ -40,6 +42,7 @@ export class NPC {
       new THREE.Vector2(blockX - margin, blockZ + margin),
     ];
     this.onVoice = onVoice;
+    this.onFootstep = onFootstep;
     this.voiceGender = voiceGender;
     this.chatCooldown = 5 + Math.random() * 18;
 
@@ -61,6 +64,8 @@ export class NPC {
     this.avoidDirX = 0;
     this.avoidDirZ = 0;
     this.avoidTimer = 0;
+    this.waypointPause = 0;
+    this.lastStepBeat = Math.floor(this.walkCycle / Math.PI);
 
     this.mesh = new THREE.Group();
     this.mesh.position.set(startPt.x, startPt.height ?? SIDEWALK_Y, startPt.y);
@@ -286,16 +291,19 @@ export class NPC {
     let dx = target.x - this.mesh.position.x;
     let dz = target.y - this.mesh.position.z;
     let dist = Math.hypot(dx, dz);
-    if (!fleeing && dist < 0.6) {
+    if (!fleeing && dist < 0.72 && this.waypointPause <= 0) {
       this.targetIdx = (this.targetIdx + 1) % this.waypoints.length;
+      this.waypointPause = Math.random() < 0.38 ? 0.45 + Math.random() * 1.4 : 0;
       target = this.waypoints[this.targetIdx];
       dx = target.x - this.mesh.position.x;
       dz = target.y - this.mesh.position.z;
       dist = Math.hypot(dx, dz);
     }
 
-    let moveX = fleeing ? fleeX : dx / Math.max(dist, 0.001);
-    let moveZ = fleeing ? fleeZ : dz / Math.max(dist, 0.001);
+    const pausing = !fleeing && this.waypointPause > 0;
+    if (pausing) this.waypointPause = Math.max(0, this.waypointPause - dt);
+    let moveX = fleeing ? fleeX : pausing ? 0 : dx / Math.max(dist, 0.001);
+    let moveZ = fleeing ? fleeZ : pausing ? 0 : dz / Math.max(dist, 0.001);
 
     // Give the player room while walking so pedestrians do not pass through them.
     if (listenerPosition) {
@@ -322,6 +330,11 @@ export class NPC {
     }
 
     const moveLength = Math.hypot(moveX, moveZ);
+    if (pausing) {
+      const settle = Math.exp(-8 * dt);
+      this.velocityX *= settle;
+      this.velocityZ *= settle;
+    }
     if (moveLength > 0.001) {
       moveX /= moveLength;
       moveZ /= moveLength;
@@ -421,8 +434,13 @@ export class NPC {
       this.mesh.rotation.y += yawDiff * Math.min(1, dt * 8);
     }
 
-    this.walkCycle += dt * activeSpeed * 2.2;
-    const swing = Math.sin(this.walkCycle) * 0.55;
+    const movingSpeed = Math.hypot(this.velocityX, this.velocityZ);
+    this.walkCycle += dt * Math.max(0.35, movingSpeed) * 2.2;
+    const stepBeat = Math.floor(this.walkCycle / Math.PI);
+    if (movingSpeed > 1.0 && stepBeat !== this.lastStepBeat) this.onFootstep?.(this.mesh.position);
+    this.lastStepBeat = stepBeat;
+    const gait = Math.min(1, movingSpeed / Math.max(0.1, this.speed));
+    const swing = Math.sin(this.walkCycle) * 0.55 * gait;
     this.leftLeg.rotation.x = swing;
     this.rightLeg.rotation.x = -swing;
     this.leftArm.rotation.x = -swing * 0.7;
@@ -430,10 +448,10 @@ export class NPC {
 
     if (this.gtaModel) {
       const running = fleeing || this.hitTimer > 0;
-      this.gtaModel.position.y = Math.abs(Math.sin(this.walkCycle)) * (running ? 0.1 : 0.055);
-      this.gtaModel.rotation.x = running ? 0.14 : 0.05;
-      this.gtaModel.rotation.z = Math.sin(this.walkCycle) * (running ? 0.08 : 0.045);
-      this.gtaModel.rotation.y = Math.PI + Math.cos(this.walkCycle) * 0.07;
+      this.gtaModel.position.y = Math.abs(Math.sin(this.walkCycle)) * (running ? 0.1 : 0.055) * gait;
+      this.gtaModel.rotation.x = (running ? 0.14 : 0.05) * gait;
+      this.gtaModel.rotation.z = Math.sin(this.walkCycle) * (running ? 0.08 : 0.045) * gait;
+      this.gtaModel.rotation.y = Math.PI + Math.cos(this.walkCycle) * 0.07 * gait;
     }
   }
 

@@ -75,6 +75,7 @@ export class SoundEngine {
     this.radioIndex = 0;
     this.radioAudio = null;
     this.radioPlaying = false;
+    this.radioWasPlayingBeforePause = false;
     this.stationOffsets = new Map();
     this.onRadioError = null;
     this.onRadioChange = null;
@@ -90,6 +91,11 @@ export class SoundEngine {
     this.activePedVoiceSources = new Set();
     this.lastPedVoiceTime = -Infinity;
     this.pedVoiceWarningShown = false;
+    this.lastFootstepAt = -Infinity;
+    this.lastImpactAt = -Infinity;
+    this.lastSkidAt = -Infinity;
+    this.cityNoiseGain = null;
+    this.ambienceState = '';
   }
 
   unlock() {
@@ -183,6 +189,157 @@ export class SoundEngine {
     this.sirenGain.connect(this.ctx.destination);
     this.sirenOsc.start();
     this.sirenOsc2.start();
+
+    // A quiet, filtered city bed keeps the streets from feeling silent between events.
+    const noiseBuffer = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
+    const noiseData = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < noiseData.length; i++) noiseData[i] = (Math.random() * 2 - 1) * 0.35;
+    const cityNoise = this.ctx.createBufferSource();
+    cityNoise.buffer = noiseBuffer;
+    cityNoise.loop = true;
+    const cityFilter = this.ctx.createBiquadFilter();
+    cityFilter.type = 'lowpass';
+    cityFilter.frequency.value = 520;
+    this.cityNoiseGain = this.ctx.createGain();
+    this.cityNoiseGain.gain.value = 0.008;
+    cityNoise.connect(cityFilter);
+    cityFilter.connect(this.cityNoiseGain);
+    this.cityNoiseGain.connect(this.ctx.destination);
+    cityNoise.start();
+
+    this.trafficOsc = this.ctx.createOscillator();
+    this.trafficOsc.type = 'triangle';
+    this.trafficOsc.frequency.value = 58;
+    const trafficFilter = this.ctx.createBiquadFilter();
+    trafficFilter.type = 'lowpass';
+    trafficFilter.frequency.value = 125;
+    this.trafficGain = this.ctx.createGain();
+    this.trafficGain.gain.value = 0.005;
+    this.trafficOsc.connect(trafficFilter);
+    trafficFilter.connect(this.trafficGain);
+    this.trafficGain.connect(this.ctx.destination);
+    this.trafficOsc.start();
+  }
+
+  updateAmbience(isDriving = false, isRaining = false) {
+    if (!this.ctx || !this.cityNoiseGain || !this.trafficGain) return;
+    const nextState = `${isDriving ? 'drive' : 'walk'}:${isRaining ? 'rain' : 'dry'}`;
+    if (nextState === this.ambienceState) return;
+    this.ambienceState = nextState;
+    const now = this.ctx.currentTime;
+    this.cityNoiseGain.gain.setTargetAtTime(isRaining ? 0.012 : 0.008, now, 0.8);
+    this.trafficGain.gain.setTargetAtTime(isDriving ? 0.008 : 0.005, now, 0.8);
+  }
+
+  pauseGameplayAudio() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.engineGain?.gain.setTargetAtTime(0, now, 0.035);
+    this.hornGain?.gain.setTargetAtTime(0, now, 0.035);
+    this.sirenGain?.gain.setTargetAtTime(0, now, 0.035);
+    this.cityNoiseGain?.gain.setTargetAtTime(0, now, 0.08);
+    this.trafficGain?.gain.setTargetAtTime(0, now, 0.08);
+    this.radioWasPlayingBeforePause = this.radioPlaying;
+    if (this.radioWasPlayingBeforePause) this.stopRadio();
+  }
+
+  resumeGameplayAudio() {
+    if (this.radioWasPlayingBeforePause) {
+      this.radioWasPlayingBeforePause = false;
+      this.startRadio();
+    }
+  }
+
+  updateFootsteps(isWalking, speed = 2.2) {
+    if (!isWalking || !this.initialized || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastFootstepAt < Math.max(0.24, 0.48 - speed * 0.065)) return;
+    this.lastFootstepAt = now;
+    this.playFootstep();
+  }
+
+  playFootstep(position = null, listenerPosition = null, intensity = 1) {
+    this.unlock();
+    if (!this.ctx) return;
+    if (position && listenerPosition) {
+      const distance = Math.hypot(position.x - listenerPosition.x, position.z - listenerPosition.z);
+      if (distance > 16) return;
+      if (this.ctx.currentTime - this.lastFootstepAt < 0.2) return;
+      this.lastFootstepAt = this.ctx.currentTime;
+    }
+    const now = this.ctx.currentTime;
+    const buffer = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * 0.055), this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 700 + Math.random() * 500;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.045 * intensity;
+    source.connect(filter);
+    filter.connect(gain);
+    if (position && listenerPosition) {
+      const panner = this.ctx.createPanner();
+      panner.distanceModel = 'inverse';
+      panner.refDistance = 2;
+      panner.maxDistance = 18;
+      panner.rolloffFactor = 1.5;
+      this._setAudioPosition(panner, position);
+      this._setAudioListenerPosition(listenerPosition);
+      gain.connect(panner);
+      panner.connect(this.ctx.destination);
+      source.onended = () => { filter.disconnect(); gain.disconnect(); panner.disconnect(); };
+    } else {
+      gain.connect(this.ctx.destination);
+      source.onended = () => { filter.disconnect(); gain.disconnect(); };
+    }
+    source.start(now);
+  }
+
+  playImpact(intensity = 1) {
+    this.unlock();
+    if (!this.ctx || this.ctx.currentTime - this.lastImpactAt < 0.12) return;
+    this.lastImpactAt = this.ctx.currentTime;
+    const now = this.ctx.currentTime;
+    const oscillator = this.ctx.createOscillator();
+    oscillator.type = 'triangle';
+    oscillator.frequency.setValueAtTime(105 + Math.random() * 45, now);
+    oscillator.frequency.exponentialRampToValueAtTime(38, now + 0.16);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(Math.min(0.38, 0.12 + intensity * 0.018), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    oscillator.connect(gain);
+    gain.connect(this.ctx.destination);
+    oscillator.start(now);
+    oscillator.stop(now + 0.2);
+  }
+
+  playTireScreech(intensity = 1) {
+    this.unlock();
+    if (!this.ctx || this.ctx.currentTime - this.lastSkidAt < 0.28) return;
+    this.lastSkidAt = this.ctx.currentTime;
+    const now = this.ctx.currentTime;
+    const buffer = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * 0.12), this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1600 + Math.random() * 700;
+    filter.Q.value = 1.2;
+    const gain = this.ctx.createGain();
+    gain.gain.value = Math.min(0.16, 0.045 + intensity * 0.006);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    source.start(now);
+  }
+
+  playMelee() {
+    this.playImpact(5.5);
   }
 
   /**

@@ -145,10 +145,18 @@ export class Car {
       if (cp.y < -0.14) return;
 
       const impact = Math.abs(e.contact.getImpactVelocityAlongNormal());
+      if (impact > 3.5) {
+        this.body.quaternion.vmult(cp, _collisionOffset);
+        const hitPos = new THREE.Vector3(
+          this.body.position.x + _collisionOffset.x,
+          this.body.position.y + _collisionOffset.y,
+          this.body.position.z + _collisionOffset.z
+        );
+        this.onImpact?.(impact, hitPos);
+      }
       if (impact > 9.5) {
         this.lastCollideDmgTime = now;
         const dmg = Math.min(25, Math.round((impact - 8.0) * 2.5));
-        this.body.quaternion.vmult(cp, _collisionOffset);
         const hitPos = new THREE.Vector3(
           this.body.position.x + _collisionOffset.x,
           this.body.position.y + _collisionOffset.y,

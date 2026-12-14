@@ -32,6 +32,7 @@ export class MissionDirector {
     this.cutsceneElapsed = 0;
     this.completedIds = new Set();
     this.safehouseDiscovered = false;
+    this.enabled = true;
 
     this.givers = [];
     this.markers = [];
@@ -58,6 +59,24 @@ export class MissionDirector {
     this.prompt = document.createElement('div');
     this.prompt.className = 'mission-interaction hidden';
     document.body.appendChild(this.prompt);
+  }
+
+  setEnabled(enabled) {
+    this.enabled = Boolean(enabled);
+    for (const marker of [...this.givers, ...this.markers, ...this.targets]) {
+      marker.visible = this.enabled;
+    }
+    if (!this.enabled) {
+      this.active = false;
+      this.phase = 'available';
+      this.pendingMission = null;
+      this.cutscene = null;
+      this.container?.classList.add('hidden');
+      this.prompt?.classList.add('hidden');
+      this.pendingInteraction = null;
+      for (const target of this.targets) this.scene.remove(target);
+      this.targets = [];
+    }
   }
 
   load() {
@@ -197,6 +216,7 @@ export class MissionDirector {
   }
 
   update(dt, playerPosition, activeVehicle, money) {
+    if (!this.enabled) return;
     this.lastMoney = money;
     const pulse = 1 + Math.sin(performance.now() * 0.004) * 0.035;
     for (let i = 0; i < this.givers.length; i++) this.givers[i].scale.set(pulse, 1, pulse);
