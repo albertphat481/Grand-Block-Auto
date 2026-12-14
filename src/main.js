@@ -78,6 +78,7 @@ const wantedStarEls = Array.from(document.querySelectorAll('#wanted-stars .star'
 const minimap = new Minimap(document.getElementById('minimap-canvas'));
 const worldMapCanvas = document.getElementById('world-map-canvas');
 const worldMap = new Minimap(worldMapCanvas);
+const worldMapTitle = document.getElementById('world-map-title');
 const mapToggle = document.getElementById('map-toggle');
 const mapDialog = document.getElementById('world-map-dialog');
 const mapClose = document.getElementById('map-close');
@@ -101,6 +102,7 @@ const lobbyRandomRoomBtn = document.getElementById('lobby-random-room');
 const lobbyCopyLinkBtn = document.getElementById('lobby-copy-link');
 const lobbyPlatformSelect = document.getElementById('lobby-platform');
 const lobbyQualitySelect = document.getElementById('lobby-quality');
+const lobbyMapSelect = document.getElementById('lobby-map-select');
 const mobileControlsEl = document.getElementById('mobile-controls');
 const mobileFootLeft = document.getElementById('mobile-foot-left');
 const mobileFootRight = document.getElementById('mobile-foot-right');
@@ -130,6 +132,8 @@ const defaultPlatform =
     : 'pc';
 let controlMode = localStorage.getItem('gba-platform') || defaultPlatform;
 let graphicsQuality = localStorage.getItem('gba-quality') || 'high';
+let selectedMapMode = localStorage.getItem('gba-map-mode') === 'block' ? 'block' : 'gta3';
+const bootMapMode = selectedMapMode;
 let activeVehicle = null;
 if (lobbyNicknameInput) {
   lobbyNicknameInput.value = localStorage.getItem('gba-nickname') || 'Claude';
@@ -143,6 +147,27 @@ if (lobbyPlatformSelect) {
 if (lobbyQualitySelect) {
   lobbyQualitySelect.value = graphicsQuality;
 }
+if (lobbyMapSelect) {
+  lobbyMapSelect.value = selectedMapMode;
+}
+
+function updateMapSelectionStatus() {
+  if (!gameReady || !startBtn) return;
+  const needsReload = selectedMapMode !== bootMapMode;
+  if (needsReload) {
+    const mapName = selectedMapMode === 'block' ? 'BLOCK CITY' : 'LIBERTY CITY';
+    startBtn.textContent = `TẢI ${mapName}`;
+    if (startStatus) startStatus.textContent = `SẼ TẢI ${mapName} KHI BẠN BẤM TIẾP TỤC`;
+    return;
+  }
+  startBtn.textContent = lobbyMode === 'online' ? 'VÀO PHÒNG ONLINE' : 'BẮT ĐẦU CHƠI';
+}
+
+lobbyMapSelect?.addEventListener('change', (event) => {
+  selectedMapMode = event.target.value === 'block' ? 'block' : 'gta3';
+  localStorage.setItem('gba-map-mode', selectedMapMode);
+  updateMapSelectionStatus();
+});
 
 function applyControlMode(mode) {
   controlMode = mode === 'mobile' ? 'mobile' : 'pc';
@@ -223,7 +248,7 @@ function setLobbyMode(mode) {
     onlineManager?.stopLobbyDiscovery();
   }
   if (gameReady) {
-    startBtn.textContent = mode === 'online' ? 'VÀO PHÒNG ONLINE' : 'BẮT ĐẦU CHƠI';
+    updateMapSelectionStatus();
   }
 }
 
@@ -274,7 +299,8 @@ function updateMapGpsUi(px = 0, pz = 20) {
     mapGpsStatus.textContent = `GPS ĐÃ ĐẶT • CÁCH ${distM}M (ZOOM ${worldMap.zoom.toFixed(1)}×)`;
     mapClearGpsBtn?.classList.remove('hidden');
   } else {
-    mapGpsStatus.textContent = `LIBERTY CITY • ZOOM ${worldMap.zoom.toFixed(1)}× • CLICK ĐỂ ĐẶT GPS`;
+    const cityName = bootMapMode === 'block' ? 'BLOCK CITY' : 'LIBERTY CITY';
+    mapGpsStatus.textContent = `${cityName} • ZOOM ${worldMap.zoom.toFixed(1)}× • CLICK ĐỂ ĐẶT GPS`;
     mapClearGpsBtn?.classList.add('hidden');
   }
 }
@@ -1025,10 +1051,16 @@ const reportMapProgress = (message) => {
 };
 (async () => {
   try {
+    if (bootMapMode === 'block') {
+      // Let the rest of the module initialize before the shared fallback setup
+      // reads game state such as the starting cash value.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      throw new Error('BLOCK_CITY_SELECTED');
+    }
     await Promise.race([
       gta3Loader.init(),
       new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('GTA III map init timeout')), 5000)
+        setTimeout(() => reject(new Error('GTA III map init timeout')), 20000)
       ),
     ]);
     // Player, Vehicles, and Pedestrians now use our redesigned sculpted Three.js models
@@ -1284,10 +1316,26 @@ const reportMapProgress = (message) => {
     startBtn.textContent = lobbyMode === 'online' ? 'VÀO PHÒNG ONLINE' : 'BẮT ĐẦU CHƠI';
     if (startStatus) startStatus.textContent = 'BẢN ĐỒ LIBERTY CITY ĐÃ SẴN SÀNG';
     if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // GTA III EDITION';
+    updateMapSelectionStatus();
   } catch (err) {
-    console.warn('GTA III map assets unavailable; falling back to built-in Liberty City:', err);
+    if (bootMapMode === 'block') {
+      reportMapProgress('ĐANG DỰNG BLOCK CITY...');
+    } else {
+      console.warn('GTA III map assets unavailable; falling back to built-in Liberty City:', err);
+    }
     // Built-in CityBuilder city is already active in scene & physics world
-    minimap.setAtlasData(city.getMinimapAtlasData());
+    const blockCityAtlas = city.getMinimapAtlasData();
+    if (bootMapMode === 'block') {
+      blockCityAtlas.districts = [
+        { name: 'DOWNTOWN', x: 0, z: 0 },
+        { name: 'PARKSIDE', x: 0, z: 150 },
+        { name: 'INDUSTRIAL', x: -150, z: 150 },
+        { name: 'MIDTOWN', x: 150, z: -150 },
+        { name: 'OLD TOWN', x: -150, z: -100 },
+      ];
+      if (worldMapTitle) worldMapTitle.textContent = 'BLOCK CITY ATLAS';
+    }
+    minimap.setAtlasData(blockCityAtlas);
     worldMap.shareAtlasFrom(minimap);
     if (worldMapOpen) {
       const focus = activeVehicle ? activeVehicle.body.position : player.body.position;
@@ -1310,7 +1358,8 @@ const reportMapProgress = (message) => {
       },
       () => {
         showBanner('GAME SAVED', 'SAFEHOUSE SẴN SÀNG', 3.2);
-      }
+      },
+      bootMapMode === 'block' ? 'grand-block-auto-missions-block' : 'grand-block-auto-missions'
     );
     missionDirector.addSafehouse(
       new THREE.Vector3(HOSPITAL_POS.x, 0.12, HOSPITAL_POS.z),
@@ -1350,6 +1399,34 @@ const reportMapProgress = (message) => {
       );
     }
 
+    if (bootMapMode === 'block') {
+      // Spawn at the open four-way avenue intersection, not beside a block face.
+      const spawnX = 25;
+      const spawnZ = 25;
+      player.body.position.set(spawnX, 1.2, spawnZ);
+      player.body.velocity.set(0, 0, 0);
+      player.mesh.position.set(spawnX, 1.2, spawnZ);
+      const cityCarSpots = [
+        { x: 18, z: 21, yaw: Math.PI / 2 }, { x: 32, z: 29, yaw: -Math.PI / 2 },
+        { x: 21, z: 72, yaw: 0 }, { x: 29, z: 88, yaw: Math.PI },
+        { x: -21, z: 72, yaw: 0 }, { x: -29, z: 88, yaw: Math.PI },
+        { x: 72, z: 21, yaw: Math.PI / 2 }, { x: 88, z: 29, yaw: -Math.PI / 2 },
+        { x: -72, z: 21, yaw: Math.PI / 2 }, { x: -88, z: 29, yaw: -Math.PI / 2 },
+        { x: 121, z: 21, yaw: Math.PI / 2 }, { x: 129, z: 29, yaw: -Math.PI / 2 },
+        { x: 21, z: -72, yaw: 0 }, { x: 29, z: -88, yaw: Math.PI },
+        { x: -21, z: -72, yaw: 0 }, { x: -29, z: -88, yaw: Math.PI },
+        { x: 72, z: 71, yaw: Math.PI / 2 }, { x: -72, z: -71, yaw: Math.PI / 2 },
+      ];
+      cars.forEach((car, i) => {
+        const spot = cityCarSpots[i % cityCarSpots.length];
+        car.body.position.set(spot.x, 0.65, spot.z);
+        car.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), spot.yaw);
+        car.body.velocity.set(0, 0, 0);
+        car.body.angularVelocity.set(0, 0, 0);
+        car.syncMesh();
+      });
+    }
+
     for (const body of [player.body, ...cars.map((car) => car.body)]) {
       lastSafePositions.set(body, {
         position: body.position.clone(),
@@ -1359,8 +1436,9 @@ const reportMapProgress = (message) => {
     gameReady = true;
     startBtn.disabled = false;
     startBtn.textContent = lobbyMode === 'online' ? 'VÀO PHÒNG ONLINE' : 'BẮT ĐẦU CHƠI';
-    if (startStatus) startStatus.textContent = 'LIBERTY CITY ĐÃ SẴN SÀNG';
-    if (brandSubEl) brandSubEl.textContent = 'LIBERTY CITY // WEB EDITION';
+    if (startStatus) startStatus.textContent = bootMapMode === 'block' ? 'BLOCK CITY ĐÃ SẴN SÀNG' : 'LIBERTY CITY ĐÃ SẴN SÀNG';
+    if (brandSubEl) brandSubEl.textContent = bootMapMode === 'block' ? 'BLOCK CITY // PROCEDURAL EDITION' : 'LIBERTY CITY // WEB EDITION';
+    updateMapSelectionStatus();
   }
 })();
 
@@ -2337,6 +2415,10 @@ function updateVehicleCamera(car, dt) {
 // 5. Pointer Lock UI
 async function requestLock() {
   if (!gameReady) return;
+  if (lobbyMode === 'online' && bootMapMode === 'block') {
+    if (startStatus) startStatus.textContent = 'BLOCK CITY HIỆN CHỈ HỖ TRỢ CHƠI ĐƠN';
+    return;
+  }
   soundEngine.unlock();
   startBtn.blur();
   const isFromLobby = !overlay.classList.contains('hidden');
@@ -2372,7 +2454,17 @@ async function requestLock() {
   }
 }
 
-startBtn.addEventListener('click', requestLock);
+startBtn.addEventListener('click', () => {
+  if (selectedMapMode !== bootMapMode) {
+    if (lobbyMode === 'online' && selectedMapMode === 'block') {
+      if (startStatus) startStatus.textContent = 'BLOCK CITY HIỆN CHỈ HỖ TRỢ CHƠI ĐƠN';
+      return;
+    }
+    window.location.reload();
+    return;
+  }
+  requestLock();
+});
 renderer.domElement.addEventListener('click', () => {
   if (controlMode !== 'mobile' && document.pointerLockElement !== renderer.domElement) {
     requestLock();

@@ -714,6 +714,14 @@ body {
   font: 700 12px 'Roboto Mono', monospace;
   outline: none;
 }
+.lobby-map-field small {
+  color: #89a19e;
+  font: 600 9px/1.45 'Roboto Mono', monospace;
+}
+.lobby-map-field select {
+  border-left: 2px solid var(--gba-cyan);
+  background-image: linear-gradient(90deg, rgba(136, 201, 207, 0.08), transparent 60%);
+}
 
 .lobby-field input:focus,
 .lobby-field select:focus {
@@ -2128,6 +2136,7 @@ body {
   .lobby-settings { margin-top: 13px; padding: 13px; }
   .lobby-form { grid-template-columns: 1fr 1fr; gap: 9px; }
   .lobby-form .lobby-field:first-child { grid-column: 1 / -1; }
+  .lobby-form .lobby-map-field { grid-column: 1 / -1; }
   .lobby-field input, .lobby-field select { min-height: 42px; font-size: 10px; }
   #lobby-online-panel:not(.hidden) { margin-top: 12px; }
   #start-btn { min-height: 52px; margin-top: 13px; font-size: 15px; }
@@ -2141,6 +2150,7 @@ body {
 @media (max-width: 380px) {
   .lobby-form { grid-template-columns: 1fr; }
   .lobby-form .lobby-field:first-child { grid-column: auto; }
+  .lobby-form .lobby-map-field { grid-column: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

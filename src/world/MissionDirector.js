@@ -1,7 +1,18 @@
 import * as THREE from 'three';
 
 export class MissionDirector {
-  constructor(scene, camera, player, worldRoot, npcs, onWanted, onMoney, onHeal = null, onSave = null) {
+  constructor(
+    scene,
+    camera,
+    player,
+    worldRoot,
+    npcs,
+    onWanted,
+    onMoney,
+    onHeal = null,
+    onSave = null,
+    storageKey = 'grand-block-auto-missions'
+  ) {
     this.scene = scene;
     this.camera = camera;
     this.player = player;
@@ -11,6 +22,7 @@ export class MissionDirector {
     this.onMoney = onMoney;
     this.onHeal = onHeal;
     this.onSave = onSave;
+    this.storageKey = storageKey;
 
     this.active = false;
     this.phase = 'available';
@@ -50,7 +62,7 @@ export class MissionDirector {
 
   load() {
     try {
-      const data = JSON.parse(localStorage.getItem('grand-block-auto-missions') || '{}');
+      const data = JSON.parse(localStorage.getItem(this.storageKey) || '{}');
       this.completedIds = new Set(data.completedIds || []);
       this.safehouseDiscovered = !!data.safehouseDiscovered;
       this.moneyAtSave = Number(data.money || 0);
@@ -60,7 +72,7 @@ export class MissionDirector {
   }
 
   save(money = 0) {
-    localStorage.setItem('grand-block-auto-missions', JSON.stringify({
+    localStorage.setItem(this.storageKey, JSON.stringify({
       completedIds: [...this.completedIds],
       safehouseDiscovered: this.safehouseDiscovered,
       money,
