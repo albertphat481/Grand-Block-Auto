@@ -47,6 +47,8 @@ export class NPC {
     const startPt = this.waypoints[startCorner % this.waypoints.length];
     this.walkCycle = Math.random() * Math.PI * 2;
     this.speed = 2.1 + Math.random() * 0.5;
+    this.velocityX = 0;
+    this.velocityZ = 0;
     this.hitTimer = 0;
     this.fleeTimer = 0;
     this.fleeFromPosition = new THREE.Vector3();
@@ -228,17 +230,27 @@ export class NPC {
       const dx = this.mesh.position.x - threat.x;
       const dz = this.mesh.position.z - threat.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 8 && dist < nearestThreatDist) {
-        nearestThreat = threat;
-        nearestThreatDist = dist;
+      if (dist < 10 && dist > 0.001) {
+        const urgency = ((10 - dist) / 10) ** 2;
+        fleeX += (dx / dist) * urgency;
+        fleeZ += (dz / dist) * urgency;
+        if (dist < nearestThreatDist) {
+          nearestThreat = threat;
+          nearestThreatDist = dist;
+        }
       }
     }
     if (nearestThreat) {
       if (this.fleeTimer <= 0) {
         this.onVoice?.('panic', this.mesh.position, this.voiceGender);
       }
-      this.fleeFromPosition.copy(nearestThreat);
-      this.fleeTimer = Math.max(this.fleeTimer, 1.2);
+      const panicLength = Math.hypot(fleeX, fleeZ) || 1;
+      this.fleeFromPosition.set(
+        this.mesh.position.x - fleeX / panicLength,
+        this.mesh.position.y,
+        this.mesh.position.z - fleeZ / panicLength
+      );
+      this.fleeTimer = Math.max(this.fleeTimer, 1.6);
     }
 
     if (this.chatCooldown > 0) {
@@ -269,7 +281,7 @@ export class NPC {
       }
     }
 
-    const activeSpeed = fleeing ? this.speed * 2.1 : this.speed;
+    const activeSpeed = fleeing ? this.speed * 1.9 : this.speed;
     let target = this.waypoints[this.targetIdx];
     let dx = target.x - this.mesh.position.x;
     let dz = target.y - this.mesh.position.z;
@@ -289,10 +301,10 @@ export class NPC {
       const offsetX = this.mesh.position.x - neighbor.mesh.position.x;
       const offsetZ = this.mesh.position.z - neighbor.mesh.position.z;
       const separation = Math.hypot(offsetX, offsetZ);
-      if (separation > 0.001 && separation < 1.8) {
-        const weight = (1.8 - separation) / 1.8;
-        moveX += (offsetX / separation) * weight * 1.5;
-        moveZ += (offsetZ / separation) * weight * 1.5;
+      if (separation > 0.001 && separation < 2.2) {
+        const weight = ((2.2 - separation) / 2.2) ** 2;
+        moveX += (offsetX / separation) * weight * 2.0;
+        moveZ += (offsetZ / separation) * weight * 2.0;
       }
     }
 
@@ -312,13 +324,13 @@ export class NPC {
         }
       }
 
-      const step = Math.min(activeSpeed * dt, fleeing ? activeSpeed * dt : dist);
       let blocked = false;
+      const probeStep = activeSpeed * dt;
       if (world) {
         const curX = this.mesh.position.x;
         const curY = this.mesh.position.y;
         const curZ = this.mesh.position.z;
-        const hit = this.probeWall(world, curX, curY, curZ, moveX, moveZ, Math.max(0.85, step + 0.55));
+        const hit = this.probeWall(world, curX, curY, curZ, moveX, moveZ, Math.max(0.85, probeStep + 0.55));
         if (hit) {
           // Project desired movement onto wall tangent so NPC slides around buildings instead of clipping
           const nx = hit.hitNormalWorld.x;
@@ -357,8 +369,8 @@ export class NPC {
           } else {
             // Cornered: step gently away from wall normal and skip blocked waypoint
             blocked = true;
-            this.mesh.position.x += unx * Math.min(0.12, step);
-            this.mesh.position.z += unz * Math.min(0.12, step);
+            this.mesh.position.x += unx * Math.min(0.12, probeStep);
+            this.mesh.position.z += unz * Math.min(0.12, probeStep);
             this.wallStuckTimer += dt;
             if (!fleeing && this.wallStuckTimer > 0.7) {
               this.targetIdx = (this.targetIdx + 1) % this.waypoints.length;
@@ -371,12 +383,25 @@ export class NPC {
       }
 
       if (!blocked) {
-        this.mesh.position.x += moveX * step;
-        this.mesh.position.z += moveZ * step;
+        const response = 1 - Math.exp(-(fleeing ? 10 : 5.5) * dt);
+        this.velocityX += (moveX * activeSpeed - this.velocityX) * response;
+        this.velocityZ += (moveZ * activeSpeed - this.velocityZ) * response;
+        const velocityLength = Math.hypot(this.velocityX, this.velocityZ);
+        const step = Math.min(velocityLength * dt, fleeing ? velocityLength * dt : dist);
+        if (velocityLength > 0.001) {
+          this.mesh.position.x += (this.velocityX / velocityLength) * step;
+          this.mesh.position.z += (this.velocityZ / velocityLength) * step;
+        }
+      } else {
+        this.velocityX *= 0.35;
+        this.velocityZ *= 0.35;
       }
       const targetHeight = target.height ?? SIDEWALK_Y;
       this.mesh.position.y += (targetHeight - this.mesh.position.y) * Math.min(1, dt * 8);
-      const targetYaw = Math.atan2(moveX, moveZ);
+      const targetYaw = Math.atan2(
+        Math.abs(this.velocityX) + Math.abs(this.velocityZ) > 0.05 ? this.velocityX : moveX,
+        Math.abs(this.velocityX) + Math.abs(this.velocityZ) > 0.05 ? this.velocityZ : moveZ
+      );
       let yawDiff = targetYaw - this.mesh.rotation.y;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;

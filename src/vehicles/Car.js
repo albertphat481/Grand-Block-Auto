@@ -12,6 +12,7 @@ const TURN_SPEED = 2.45;
 const DRIFT_TURN_BOOST = 1.32;
 const _carForward = new CANNON.Vec3();
 const _carRight = new CANNON.Vec3();
+const _collisionOffset = new CANNON.Vec3();
 
 export class Car {
   /**
@@ -38,7 +39,23 @@ export class Car {
     this.isTank = this.isMgTank || upper.includes('PANZER') || upper.includes('TANK');
     this.isSwat = upper === 'ENFORCER';
     this.isFiretruck = upper === 'FIRETRUCK';
+    this.isHeavy = this.isTank || this.isFiretruck || this.isSwat || upper === 'AMBULANCE';
     this.isBulletproof = this.isTank || this.isSwat; // 14.5mm tank armor & SWAT Enforcer deflect small-arms fire
+    this.isSport =
+      ['INFERNUS', 'CHEETAH', 'BANSHEE', 'STALLION', 'DIABLO'].includes(upper) ||
+      upper.includes('FERRARI') ||
+      upper.includes('URUS');
+    this.mass = this.isTank
+      ? 3900
+      : this.isFiretruck
+        ? 3100
+        : this.isSwat
+          ? 2250
+          : upper === 'AMBULANCE'
+            ? 1850
+            : this.isSport
+              ? 1120
+              : 1320;
     this.maxForwardSpeed = this.isMgTank
       ? 58 / 3.6
       : this.isTank
@@ -82,7 +99,7 @@ export class Car {
   initPhysics(carMaterial, position, yaw) {
     // Boxy sedan dimensions: width 2.0m, height 1.1m, length 4.2m
     this.body = new CANNON.Body({
-      mass: 1200,
+      mass: this.mass,
       material: carMaterial,
       linearDamping: 0.08,
       angularDamping: 0.65,
@@ -131,10 +148,11 @@ export class Car {
       if (impact > 9.5) {
         this.lastCollideDmgTime = now;
         const dmg = Math.min(25, Math.round((impact - 8.0) * 2.5));
+        this.body.quaternion.vmult(cp, _collisionOffset);
         const hitPos = new THREE.Vector3(
-          this.body.position.x + cp.x,
-          this.body.position.y + cp.y,
-          this.body.position.z + cp.z
+          this.body.position.x + _collisionOffset.x,
+          this.body.position.y + _collisionOffset.y,
+          this.body.position.z + _collisionOffset.z
         );
         this.takeDamage(dmg, hitPos);
       }
@@ -330,7 +348,7 @@ export class Car {
       this.name.includes('URUS');
     const isSport = isSuper || this.name === 'BANSHEE' || this.name === 'STALLION' || this.name === 'DIABLO';
     const isPolice = this.name === 'POLICE' || this.name === 'MAFIA';
-    const isHeavy = this.isFiretruck || this.isSwat || this.name === 'AMBULANCE';
+    const isHeavy = this.isHeavy;
     const powerMult =
       this.name.includes('FERRARI')
         ? 1.38
@@ -379,7 +397,7 @@ export class Car {
     );
 
     // Planted lateral tire grip (firmly planted normally; progressive controlled slide on handbrake)
-    const lateralGripFactor = handbrake ? 0.22 : 0.0012;
+    const lateralGripFactor = handbrake ? 0.22 : this.isHeavy ? 0.00072 : this.isSport ? 0.00088 : 0.0012;
     lateralSpeed *= Math.pow(lateralGripFactor, dt);
 
     // Reconstruct horizontal velocity & apply speed-based aerodynamic downforce
@@ -410,8 +428,9 @@ export class Car {
       const highSpeedStability = 1.0 - Math.min(0.42, (absSpeed / MAX_FORWARD_SPEED) * 0.42);
       const dirSign = forwardSpeed >= 0 ? 1 : -1;
       const driftMult = handbrake ? DRIFT_TURN_BOOST : 1.0;
+      const turnSpeed = this.isHeavy ? TURN_SPEED * 0.78 : this.isSport ? TURN_SPEED * 1.06 : TURN_SPEED;
       const targetYawRate =
-        this.smoothedSteer * TURN_SPEED * lowSpeedRamp * highSpeedStability * dirSign * driftMult;
+        this.smoothedSteer * turnSpeed * lowSpeedRamp * highSpeedStability * dirSign * driftMult;
       const yawLerp = 1 - Math.exp(-11.0 * dt);
       this.body.angularVelocity.y += (targetYawRate - this.body.angularVelocity.y) * yawLerp;
     } else {

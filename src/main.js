@@ -106,6 +106,8 @@ const mobileFootLeft = document.getElementById('mobile-foot-left');
 const mobileFootRight = document.getElementById('mobile-foot-right');
 const mobileDriveLeft = document.getElementById('mobile-drive-left');
 const mobileDriveRight = document.getElementById('mobile-drive-right');
+const mobileMoreToggle = document.getElementById('mobile-more-toggle');
+const mobileUtilityPanel = document.getElementById('mobile-utility-panel');
 const touchJoystickEl = document.getElementById('touch-joystick');
 const joystickKnobEl = document.getElementById('joystick-knob');
 const lobbyRoomsList = document.getElementById('lobby-rooms-list');
@@ -155,11 +157,15 @@ function applyControlMode(mode) {
     mobileFootRight?.classList.toggle('hidden', inCar);
     mobileDriveLeft?.classList.toggle('hidden', !inCar);
     mobileDriveRight?.classList.toggle('hidden', !inCar);
+  } else {
+    mobileUtilityPanel?.classList.add('hidden');
+    mobileMoreToggle?.setAttribute('aria-expanded', 'false');
   }
 }
 applyControlMode(controlMode);
 lobbyPlatformSelect?.addEventListener('change', (e) => {
   applyControlMode(e.target.value);
+  applyQualityPreset(graphicsQuality);
 });
 
 function renderLobbyRooms(rooms) {
@@ -587,15 +593,45 @@ function renderOnlineRoster() {
 
 onlineBadge?.addEventListener('click', (e) => {
   e.stopPropagation();
-  if (!onlineManager.enabled) return;
+  toggleOnlineRoster();
+});
+
+function toggleOnlineRoster() {
+  if (!onlineManager.enabled) {
+    showBanner('CHẾ ĐỘ OFFLINE', 'DANH SÁCH NGƯỜI CHƠI CHỈ CÓ TRONG PHÒNG ONLINE', 2.2);
+    return;
+  }
   rosterOpen = !rosterOpen;
   onlineRoster?.classList.toggle('hidden', !rosterOpen);
   if (rosterOpen) renderOnlineRoster();
-});
+}
+
+function openOnlineChat() {
+  if (!onlineManager.enabled || !onlineChatInput || !overlay.classList.contains('hidden')) {
+    showBanner('CHẾ ĐỘ OFFLINE', 'CHAT CHỈ CÓ TRONG PHÒNG ONLINE', 2.2);
+    return;
+  }
+  document.exitPointerLock?.();
+  onlineChatInput.disabled = true;
+  onlineChatInput.value = '';
+  onlineChatInput.classList.remove('hidden');
+  setTimeout(() => {
+    onlineChatInput.disabled = false;
+    onlineChatInput.value = '';
+    onlineChatInput.focus();
+  }, 25);
+}
+
+function cyclePlayerCamera() {
+  const mode = player.cycleCameraMode();
+  const labels = ['CAMERA TIÊU CHUẨN', 'CAMERA GẦN', 'CAMERA TOÀN CẢNH'];
+  showBanner(labels[mode], 'CHẠM CAM ĐỂ ĐỔI GÓC NHÌN', 1.5);
+}
 
 function applyQualityPreset(quality) {
   graphicsQuality = quality;
   localStorage.setItem('gba-quality', quality);
+  const mobileRender = controlMode === 'mobile';
   if (quality === 'low') {
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = false;
@@ -603,20 +639,20 @@ function applyQualityPreset(quality) {
     rainSystem.lines.visible = false;
     camera.far = 260;
   } else if (quality === 'medium') {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.1));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobileRender ? 1.0 : 1.1));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
     rainSystem.lines.visible = true;
     camera.far = 320;
   } else {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.85));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobileRender ? 1.3 : 1.85));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = true;
-    dirLight.shadow.mapSize.set(2048, 2048);
-    dirLight.shadow.radius = 3;
+    dirLight.shadow.mapSize.set(mobileRender ? 1024 : 2048, mobileRender ? 1024 : 2048);
+    dirLight.shadow.radius = mobileRender ? 2 : 3;
     rainSystem.lines.visible = true;
-    camera.far = 380;
+    camera.far = mobileRender ? 320 : 380;
   }
   camera.updateProjectionMatrix();
   dirLight.shadow.needsUpdate = true;
@@ -1565,6 +1601,11 @@ function selectWeapon(weapon) {
   if (iconRpg) iconRpg.classList.toggle('hidden', weapon !== 'rpg');
   if (iconM16) iconM16.classList.toggle('hidden', weapon !== 'm16');
   if (iconMinigun) iconMinigun.classList.toggle('hidden', weapon !== 'minigun');
+  mobileUtilityPanel?.querySelectorAll('.mobile-weapon').forEach((button) => {
+    const selected = button.dataset.weapon === weapon;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
   updateAmmoHud();
 }
 
@@ -2153,24 +2194,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Tab' && !e.repeat && onlineManager.enabled && overlay.classList.contains('hidden')) {
     e.preventDefault();
-    rosterOpen = !rosterOpen;
-    onlineRoster?.classList.toggle('hidden', !rosterOpen);
-    if (rosterOpen) renderOnlineRoster();
+    toggleOnlineRoster();
     return;
   }
   if (e.code === 'KeyT' && !e.repeat && onlineManager.enabled && overlay.classList.contains('hidden')) {
     e.preventDefault();
-    document.exitPointerLock?.();
-    if (onlineChatInput) {
-      onlineChatInput.disabled = true;
-      onlineChatInput.value = '';
-      onlineChatInput.classList.remove('hidden');
-      setTimeout(() => {
-        onlineChatInput.disabled = false;
-        onlineChatInput.value = '';
-        onlineChatInput.focus();
-      }, 25);
-    }
+    openOnlineChat();
     return;
   }
   if (e.code === 'KeyH') hornPressed = true;
@@ -2184,9 +2213,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Digit8') selectWeapon('m16');
   if (e.code === 'Digit9') selectWeapon('minigun');
   if (e.code === 'KeyV' && !e.repeat) {
-    const mode = player.cycleCameraMode();
-    const labels = ['CAMERA TIÊU CHUẨN', 'CAMERA GẦN', 'CAMERA TOÀN CẢNH'];
-    showBanner(labels[mode], 'NHẤN V ĐỂ ĐỔI GÓC NHÌN', 1.5);
+    cyclePlayerCamera();
   }
   if (e.code === 'KeyN' && !e.repeat && activeVehicle && !isWasted) {
     activeVehicle.unstuck();
@@ -2435,6 +2462,48 @@ renderer.domElement.addEventListener('click', () => {
     });
   };
 
+  const closeMobileUtilities = () => {
+    mobileUtilityPanel?.classList.add('hidden');
+    mobileMoreToggle?.setAttribute('aria-expanded', 'false');
+  };
+
+  bindTapButton('mobile-more-toggle', () => {
+    const open = mobileUtilityPanel?.classList.contains('hidden');
+    mobileUtilityPanel?.classList.toggle('hidden', !open);
+    mobileMoreToggle?.setAttribute('aria-expanded', String(Boolean(open)));
+  });
+  bindTapButton('btn-mobile-camera', () => {
+    cyclePlayerCamera();
+    closeMobileUtilities();
+  });
+  bindTapButton('btn-mobile-unstuck', () => {
+    if (activeVehicle && !isWasted) {
+      activeVehicle.unstuck();
+      showBanner('ĐÃ GỠ KẸT XE', 'XE ĐÃ ĐƯỢC CÂN BẰNG TRỞ LẠI', 1.8);
+    } else {
+      showBanner('GỠ KẸT XE', 'HÃY LÊN XE ĐỂ DÙNG CHỨC NĂNG NÀY', 1.8);
+    }
+    closeMobileUtilities();
+  });
+  bindTapButton('btn-mobile-chat', () => {
+    openOnlineChat();
+    closeMobileUtilities();
+  });
+  bindTapButton('btn-mobile-roster', () => {
+    toggleOnlineRoster();
+    closeMobileUtilities();
+  });
+  mobileUtilityPanel?.querySelectorAll('.mobile-weapon').forEach((button) => {
+    button.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      soundEngine.unlock();
+      if (!activeVehicle) selectWeapon(button.dataset.weapon);
+      closeMobileUtilities();
+    });
+    button.addEventListener('click', (e) => e.preventDefault());
+  });
+
   // On-foot mobile buttons
   bindHoldButton('btn-sprint', () => { player.keys.sprint = true; }, () => { player.keys.sprint = false; });
   bindHoldButton('btn-jump', () => { player.jumpQueued = true; player.keys.jump = true; }, () => { player.keys.jump = false; });
@@ -2551,7 +2620,6 @@ let lastShadowX = Infinity;
 let lastShadowZ = Infinity;
 const _allCarsBuf = [];
 const _npcThreatsBuf = [];
-const _policeFwd = new CANNON.Vec3();
 
 // Dynamic 24-hour Day/Night sky, fog & light interpolation (zero per-frame GC)
 const _skyNight = new THREE.Color(0x28364a);
@@ -2886,21 +2954,8 @@ function animate() {
         }
       }
 
-      _policeFwd.set(0, 0, -1);
-      ai.car.body.quaternion.vmult(_policeFwd, _policeFwd);
-      const curYaw = Math.atan2(-_policeFwd.x, -_policeFwd.z);
-      const desYaw = Math.atan2(-dx, -dz);
-      let diff = desYaw - curYaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      const blocked = ai.checkObstacleAhead();
-      ai.car.update(dt, {
-        forward: !blocked && dist > 4.8 && ai.car.speed < 18,
-        backward: blocked && ai.car.speed < 2.0,
-        left: blocked ? true : diff > 0.1,
-        right: !blocked && diff < -0.1,
-        handbrake: dist <= 4.8,
-      });
+      const pursuitSpeed = dist <= 4.8 ? 0 : Math.min(17.5, 8.5 + dist * 0.09);
+      ai.driveToward(targetPos.x, targetPos.z, dt, pursuitSpeed);
     } else {
       ai.update(dt);
     }

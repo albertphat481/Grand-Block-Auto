@@ -164,6 +164,27 @@
       </div>
       <div id="crosshair"></div>
       <div id="mobile-controls" class="hidden">
+        <button id="mobile-more-toggle" class="m-btn mobile-more-toggle" type="button" aria-expanded="false" aria-controls="mobile-utility-panel" aria-label="Mở thêm chức năng">MORE</button>
+        <section id="mobile-utility-panel" class="mobile-utility-panel hidden" aria-label="Chức năng bổ sung">
+          <div class="mobile-utility-actions">
+            <button id="btn-mobile-camera" class="m-btn" type="button" title="Đổi góc camera">CAM</button>
+            <button id="btn-mobile-unstuck" class="m-btn" type="button" title="Gỡ kẹt xe">FIX</button>
+            <button id="btn-mobile-chat" class="m-btn" type="button" title="Chat online">CHAT</button>
+            <button id="btn-mobile-roster" class="m-btn" type="button" title="Danh sách người chơi">PLAY</button>
+          </div>
+          <div class="mobile-weapon-heading">CHỌN VŨ KHÍ</div>
+          <div class="mobile-weapon-grid" aria-label="Chọn vũ khí từ 1 đến 9">
+            <button class="mobile-weapon" type="button" data-weapon="fist">1 <span>ĐẤM</span></button>
+            <button class="mobile-weapon" type="button" data-weapon="pistol">2 <span>LỤC</span></button>
+            <button class="mobile-weapon" type="button" data-weapon="uzi">3 <span>UZI</span></button>
+            <button class="mobile-weapon" type="button" data-weapon="shotgun">4 <span>SHOT</span></button>
+            <button class="mobile-weapon" type="button" data-weapon="ak47">5 <span>AK</span></button>
+            <button class="mobile-weapon" type="button" data-weapon="sniper">6 <span>SNIPER</span></button>
+            <button class="mobile-weapon" type="button" data-weapon="rpg">7 <span>RPG</span></button>
+            <button class="mobile-weapon" type="button" data-weapon="m16">8 <span>M16</span></button>
+            <button class="mobile-weapon" type="button" data-weapon="minigun">9 <span>MINI</span></button>
+          </div>
+        </section>
         <div id="mobile-foot-left" class="mobile-group">
           <div id="touch-joystick">
             <div id="joystick-knob"></div>
@@ -334,7 +355,7 @@
           <div class="control-row"><kbd>SPACE</kbd><span>Nhảy • phanh tay / drift</span></div>
           <div class="control-row"><kbd>F</kbd><span>Lên xe • xuống xe</span></div>
           <div class="control-row"><kbd>E</kbd><span>Nhiệm vụ • cửa hàng • safehouse</span></div>
-          <div class="control-row"><kbd>R / H / V</kbd><span>Đổi radio • còi • camera</span></div>
+          <div class="control-row"><kbd>R / H / V / N</kbd><span>Đổi radio • còi • camera • gỡ kẹt xe</span></div>
           <div class="control-row"><kbd>M</kbd><span>Mở bản đồ • click để đặt GPS</span></div>
           <div class="control-row"><kbd>1–9 / T / TAB</kbd><span>Vũ khí • chat • danh sách người chơi</span></div>
           <div class="control-row"><kbd>CHUỘT</kbd><span>Nhìn • ngắm • bắn</span></div>
@@ -348,6 +369,7 @@
           <div class="control-row"><kbd>◀ ▶ / GAS</kbd><span>Rẽ trái phải • tăng tốc xe</span></div>
           <div class="control-row"><kbd>BRK / DRF</kbd><span>Phanh / lùi • drift</span></div>
           <div class="control-row"><kbd>RAD / HRN / OUT</kbd><span>Đổi radio • còi • xuống xe</span></div>
+          <div class="control-row"><kbd>MORE</kbd><span>Camera • gỡ kẹt • chat / người chơi • chọn đủ 9 vũ khí</span></div>
           <div class="control-row"><kbd>MAP</kbd><span>Mở bản đồ • chạm để đặt GPS</span></div>
         </div>
         <div class="controls-settings">

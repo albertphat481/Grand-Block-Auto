@@ -1249,6 +1249,15 @@ body {
     height: 54px;
     font-size: 20px;
   }
+  .mobile-more-toggle {
+    right: 12px;
+    width: 52px;
+    height: 38px;
+  }
+  .mobile-utility-actions .m-btn {
+    width: 44px;
+    height: 40px;
+  }
 }
 
 /* Landscape phone (e.g. iPhone horizontal ~390px tall) */
@@ -1348,6 +1357,24 @@ body {
     height: 48px;
     font-size: 14px;
   }
+  .mobile-more-toggle {
+    top: auto;
+    right: 12px;
+    bottom: 56px;
+    width: 46px;
+    height: 34px;
+  }
+  .mobile-utility-panel {
+    top: auto;
+    bottom: 98px;
+    right: 10px;
+    width: min(232px, calc(100vw - 20px));
+    padding: 9px;
+  }
+  .mobile-weapon-grid { gap: 4px; }
+  .mobile-weapon { min-height: 32px; font-size: 10px; }
+  .mobile-weapon span { font-size: 7px; }
+  .mobile-utility-actions .m-btn { width: 40px; height: 36px; }
   #interact-prompt {
     bottom: 12px;
     font-size: 14px;
@@ -1431,6 +1458,113 @@ body {
 .m-btn-accent {
   border-color: #f5c344;
   background: rgba(36, 30, 18, 0.78);
+}
+
+.mobile-more-toggle {
+  position: absolute;
+  right: 22px;
+  top: 48%;
+  width: 58px;
+  height: 42px;
+  border-radius: 14px;
+  font-size: 11px;
+  letter-spacing: 0.7px;
+  background: rgba(12, 20, 26, 0.88);
+}
+
+.mobile-more-toggle[aria-expanded="true"] {
+  border-color: #f5c344;
+  color: #ffd56e;
+}
+
+.mobile-utility-panel {
+  position: absolute;
+  z-index: 2;
+  right: 14px;
+  top: calc(48% + 50px);
+  width: min(248px, calc(100vw - 28px));
+  padding: 12px;
+  border: 1px solid rgba(226, 198, 142, 0.72);
+  border-radius: 15px;
+  background: rgba(7, 13, 18, 0.94);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.52);
+  pointer-events: auto;
+  touch-action: manipulation;
+  backdrop-filter: blur(12px);
+}
+
+.mobile-utility-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+
+.mobile-utility-actions .m-btn {
+  width: 48px;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 10px;
+}
+
+.mobile-weapon-heading {
+  margin: 12px 0 7px;
+  color: #9badb5;
+  font: 800 9px 'Roboto Mono', monospace;
+  letter-spacing: 1px;
+}
+
+.mobile-weapon-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mobile-weapon {
+  min-height: 38px;
+  border: 1px solid rgba(153, 174, 184, 0.24);
+  border-radius: 9px;
+  background: rgba(27, 39, 47, 0.9);
+  color: #f0dba9;
+  font: 900 11px 'Roboto Mono', monospace;
+  touch-action: manipulation;
+}
+
+.mobile-weapon span {
+  margin-left: 3px;
+  color: #bdc8cb;
+  font-size: 8px;
+}
+
+.mobile-weapon.active {
+  border-color: #f5c344;
+  background: rgba(121, 83, 23, 0.64);
+  color: #fff0c6;
+}
+
+@media (max-width: 600px) {
+  .mobile-more-toggle { right: 12px; width: 52px; height: 38px; }
+  .mobile-utility-actions .m-btn { width: 44px; height: 40px; }
+}
+
+@media (max-height: 500px) {
+  .mobile-more-toggle {
+    top: auto;
+    right: 12px;
+    bottom: 56px;
+    width: 46px;
+    height: 34px;
+  }
+  .mobile-utility-panel {
+    top: auto;
+    right: 10px;
+    bottom: 98px;
+    width: min(232px, calc(100vw - 20px));
+    padding: 9px;
+  }
+  .mobile-weapon-grid { gap: 4px; }
+  .mobile-weapon { min-height: 32px; font-size: 10px; }
+  .mobile-weapon span { font-size: 7px; }
+  .mobile-utility-actions .m-btn { width: 40px; height: 36px; }
 }
 
 .m-btn.active {
