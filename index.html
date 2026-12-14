@@ -330,6 +330,14 @@
             <small id="map-choice-note">Đổi thành phố sẽ tải lại game. Block City dành cho chơi đơn.</small>
           </label>
         </div>
+        <div class="settings-extra">
+          <label class="setting-toggle"><span><b>RAY TRACING</b><small>Ánh sáng giả lập • tăng tải GPU</small></span><input id="setting-raytracing" type="checkbox"><i></i></label>
+          <label class="setting-toggle"><span><b>ÂM THANH</b><small>Nhạc, động cơ và âm thanh môi trường</small></span><input id="setting-audio" type="checkbox"><i></i></label>
+          <label class="setting-range"><span><b>ÂM LƯỢNG SFX</b><output id="sfx-volume-value">70%</output></span><input id="setting-sfx-volume" type="range" min="0" max="100" value="70"></label>
+          <label class="setting-range"><span><b>ĐỘ NHẠY CAMERA</b><output id="camera-sensitivity-value">100%</output></span><input id="setting-camera-sensitivity" type="range" min="50" max="200" value="100"></label>
+          <div class="calibration-row"><span><b>HIỆU CHỈNH</b><small>Căn lại góc nhìn và joystick</small></span><button id="calibrate-controls" type="button">CĂN GIỮA</button></div>
+          <small class="ray-note">Ray tracing phần cứng chưa được WebGL hỗ trợ; chế độ này bật bóng và ánh sáng nâng cao.</small>
+        </div>
         <button id="lobby-controls-btn" class="text-action" type="button">XEM PHÍM ĐIỀU KHIỂN <span>↗</span></button>
         </section>
 

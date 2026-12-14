@@ -96,6 +96,8 @@ export class SoundEngine {
     this.lastSkidAt = -Infinity;
     this.cityNoiseGain = null;
     this.ambienceState = '';
+    this.audioEnabled = localStorage.getItem('gba-audio-enabled') !== 'false';
+    this.sfxVolume = Number(localStorage.getItem('gba-sfx-volume') || 70) / 100;
   }
 
   unlock() {
@@ -113,6 +115,9 @@ export class SoundEngine {
   setupNodes() {
     if (this.initialized || !this.ctx) return;
     this.initialized = true;
+    this.masterGain = this.ctx.createGain();
+    this.masterGain.gain.value = this.audioEnabled ? this.sfxVolume : 0;
+    this.masterGain.connect(this.ctx.destination);
 
     // Engine: dual low-frequency oscillators -> lowpass filter -> gain
     this.engineFilter = this.ctx.createBiquadFilter();
@@ -133,7 +138,7 @@ export class SoundEngine {
     this.engineOsc1.connect(this.engineFilter);
     this.engineOsc2.connect(this.engineFilter);
     this.engineFilter.connect(this.engineGain);
-    this.engineGain.connect(this.ctx.destination);
+    this.engineGain.connect(this.masterGain ?? this.ctx.destination);
 
     this.engineOsc1.start();
     this.engineOsc2.start();
@@ -157,7 +162,7 @@ export class SoundEngine {
     this.hornOsc1.connect(hornFilter);
     this.hornOsc2.connect(hornFilter);
     hornFilter.connect(this.hornGain);
-    this.hornGain.connect(this.ctx.destination);
+    this.hornGain.connect(this.masterGain ?? this.ctx.destination);
 
     this.hornOsc1.start();
     this.hornOsc2.start();
@@ -186,7 +191,7 @@ export class SoundEngine {
     this.sirenOsc2.connect(this.sirenOsc2Gain);
     this.sirenOsc2Gain.connect(this.sirenFilter);
     this.sirenFilter.connect(this.sirenGain);
-    this.sirenGain.connect(this.ctx.destination);
+    this.sirenGain.connect(this.masterGain ?? this.ctx.destination);
     this.sirenOsc.start();
     this.sirenOsc2.start();
 
@@ -204,7 +209,7 @@ export class SoundEngine {
     this.cityNoiseGain.gain.value = 0.008;
     cityNoise.connect(cityFilter);
     cityFilter.connect(this.cityNoiseGain);
-    this.cityNoiseGain.connect(this.ctx.destination);
+    this.cityNoiseGain.connect(this.masterGain ?? this.ctx.destination);
     cityNoise.start();
 
     this.trafficOsc = this.ctx.createOscillator();
@@ -217,8 +222,22 @@ export class SoundEngine {
     this.trafficGain.gain.value = 0.005;
     this.trafficOsc.connect(trafficFilter);
     trafficFilter.connect(this.trafficGain);
-    this.trafficGain.connect(this.ctx.destination);
+    this.trafficGain.connect(this.masterGain ?? this.ctx.destination);
     this.trafficOsc.start();
+  }
+
+  setAudioEnabled(enabled) {
+    this.audioEnabled = Boolean(enabled);
+    localStorage.setItem('gba-audio-enabled', String(this.audioEnabled));
+    if (this.ctx && this.masterGain) this.masterGain.gain.setTargetAtTime(this.audioEnabled ? this.sfxVolume : 0, this.ctx.currentTime, 0.04);
+    if (this.radioAudio) this.radioAudio.muted = !this.audioEnabled;
+    if (this.miscomAudio) this.miscomAudio.muted = !this.audioEnabled;
+  }
+
+  setSfxVolume(value) {
+    this.sfxVolume = Math.max(0, Math.min(1, Number(value) / 100));
+    localStorage.setItem('gba-sfx-volume', String(Math.round(this.sfxVolume * 100)));
+    if (this.ctx && this.masterGain) this.masterGain.gain.setTargetAtTime(this.audioEnabled ? this.sfxVolume : 0, this.ctx.currentTime, 0.04);
   }
 
   updateAmbience(isDriving = false, isRaining = false) {
@@ -289,10 +308,10 @@ export class SoundEngine {
       this._setAudioPosition(panner, position);
       this._setAudioListenerPosition(listenerPosition);
       gain.connect(panner);
-      panner.connect(this.ctx.destination);
+      panner.connect(this.masterGain ?? this.ctx.destination);
       source.onended = () => { filter.disconnect(); gain.disconnect(); panner.disconnect(); };
     } else {
-      gain.connect(this.ctx.destination);
+      gain.connect(this.masterGain ?? this.ctx.destination);
       source.onended = () => { filter.disconnect(); gain.disconnect(); };
     }
     source.start(now);
@@ -311,7 +330,7 @@ export class SoundEngine {
     gain.gain.setValueAtTime(Math.min(0.38, 0.12 + intensity * 0.018), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
     oscillator.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterGain ?? this.ctx.destination);
     oscillator.start(now);
     oscillator.stop(now + 0.2);
   }
@@ -334,7 +353,7 @@ export class SoundEngine {
     gain.gain.value = Math.min(0.16, 0.045 + intensity * 0.006);
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterGain ?? this.ctx.destination);
     source.start(now);
   }
 
@@ -414,7 +433,7 @@ export class SoundEngine {
 
     noise.connect(filter);
     filter.connect(noiseGain);
-    noiseGain.connect(this.ctx.destination);
+    noiseGain.connect(this.masterGain ?? this.ctx.destination);
     noise.start(now);
 
     // 2. Low-end punch
@@ -428,7 +447,7 @@ export class SoundEngine {
     punchGain.gain.exponentialRampToValueAtTime(0.001, now + (isHeavy ? 0.15 : 0.09));
 
     punchOsc.connect(punchGain);
-    punchGain.connect(this.ctx.destination);
+    punchGain.connect(this.masterGain ?? this.ctx.destination);
     punchOsc.start(now);
     punchOsc.stop(now + (isHeavy ? 0.16 : 0.1));
   }
@@ -454,6 +473,7 @@ export class SoundEngine {
     }
     const audio = new Audio(station.url);
     this.radioAudio = audio;
+    audio.muted = !this.audioEnabled;
     audio.preload = 'none';
     // Never loop the same short clip endlessly — advance smoothly to the next station track when finished
     audio.loop = false;
@@ -561,7 +581,7 @@ export class SoundEngine {
         this._setAudioListenerPosition(listenerPosition);
         source.connect(panner);
         panner.connect(gain);
-        gain.connect(this.ctx.destination);
+        gain.connect(this.masterGain ?? this.ctx.destination);
         this.activePedVoiceSources.add(source);
         source.onended = () => {
           this.activePedVoiceSources.delete(source);
@@ -693,7 +713,7 @@ export class SoundEngine {
     subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
 
     subOsc.connect(subGain);
-    subGain.connect(this.ctx.destination);
+    subGain.connect(this.masterGain ?? this.ctx.destination);
     subOsc.start(now);
     subOsc.stop(now + 0.82);
 
@@ -720,7 +740,7 @@ export class SoundEngine {
 
     noise.connect(filter);
     filter.connect(nGain);
-    nGain.connect(this.ctx.destination);
+    nGain.connect(this.masterGain ?? this.ctx.destination);
     noise.start(now);
   }
 
@@ -736,7 +756,7 @@ export class SoundEngine {
     gain.gain.setValueAtTime(0.12, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterGain ?? this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.2);
   }

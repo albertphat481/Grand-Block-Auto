@@ -38,6 +38,7 @@ export class PlayerController {
     this.cameraPitch = 0.28;
     this.characterYaw = Math.PI; // Facing -Z
     this.lastMouseMoveTime = 0;
+    this.mouseSensitivity = Number(localStorage.getItem('gba-camera-sensitivity') || 100) / 100;
 
     this.isGrounded = false;
     this.jumpQueued = false;
@@ -382,8 +383,8 @@ export class PlayerController {
       const locked = document.pointerLockElement === this.domElement;
       if (!locked && !isDragging) return;
       this.lastMouseMoveTime = performance.now();
-      this.cameraYaw -= e.movementX * MOUSE_SENSITIVITY;
-      this.cameraPitch += e.movementY * MOUSE_SENSITIVITY;
+      this.cameraYaw -= e.movementX * MOUSE_SENSITIVITY * this.mouseSensitivity;
+      this.cameraPitch += e.movementY * MOUSE_SENSITIVITY * this.mouseSensitivity;
       // Clamp pitch so camera stays at a comfortable third-person angle
       this.cameraPitch = Math.max(-0.18, Math.min(1.15, this.cameraPitch));
     });

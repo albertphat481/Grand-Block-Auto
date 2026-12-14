@@ -112,6 +112,13 @@ const pcProfileGrade = document.getElementById('pc-profile-grade');
 const pcProfileRecommendation = document.getElementById('pc-profile-recommendation');
 const fpsCounter = document.getElementById('fps-counter');
 const fpsValue = document.getElementById('fps-value');
+const rayTracingToggle = document.getElementById('setting-raytracing');
+const audioToggle = document.getElementById('setting-audio');
+const sfxVolumeInput = document.getElementById('setting-sfx-volume');
+const sfxVolumeValue = document.getElementById('sfx-volume-value');
+const sensitivityInput = document.getElementById('setting-camera-sensitivity');
+const sensitivityValue = document.getElementById('camera-sensitivity-value');
+const calibrateControlsBtn = document.getElementById('calibrate-controls');
 let fpsFrameCount = 0;
 let fpsSampleStart = performance.now();
 const mobileControlsEl = document.getElementById('mobile-controls');
@@ -707,10 +714,49 @@ function applyQualityPreset(quality) {
   camera.updateProjectionMatrix();
   dirLight.shadow.needsUpdate = true;
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (localStorage.getItem('gba-raytracing') === 'true') {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = true;
+    renderer.shadowMap.needsUpdate = true;
+  }
 }
 applyQualityPreset(graphicsPreference);
 lobbyQualitySelect?.addEventListener('change', (e) => {
   applyQualityPreset(e.target.value);
+});
+
+const savedRayTracing = localStorage.getItem('gba-raytracing') === 'true';
+if (rayTracingToggle) rayTracingToggle.checked = savedRayTracing;
+rayTracingToggle?.addEventListener('change', () => {
+  localStorage.setItem('gba-raytracing', String(rayTracingToggle.checked));
+  applyQualityPreset(graphicsPreference);
+  if (rayTracingToggle.checked) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = true;
+    renderer.shadowMap.needsUpdate = true;
+  }
+});
+if (audioToggle) audioToggle.checked = soundEngine.audioEnabled;
+audioToggle?.addEventListener('change', () => soundEngine.setAudioEnabled(audioToggle.checked));
+if (sfxVolumeInput) sfxVolumeInput.value = localStorage.getItem('gba-sfx-volume') || '70';
+if (sfxVolumeValue) sfxVolumeValue.value = `${sfxVolumeInput?.value || 70}%`;
+sfxVolumeInput?.addEventListener('input', () => {
+  soundEngine.setSfxVolume(sfxVolumeInput.value);
+  if (sfxVolumeValue) sfxVolumeValue.value = `${sfxVolumeInput.value}%`;
+});
+if (sensitivityInput) sensitivityInput.value = localStorage.getItem('gba-camera-sensitivity') || '100';
+if (sensitivityValue) sensitivityValue.value = `${sensitivityInput?.value || 100}%`;
+sensitivityInput?.addEventListener('input', () => {
+  localStorage.setItem('gba-camera-sensitivity', sensitivityInput.value);
+  player.mouseSensitivity = Number(sensitivityInput.value) / 100;
+  if (sensitivityValue) sensitivityValue.value = `${sensitivityInput.value}%`;
+});
+calibrateControlsBtn?.addEventListener('click', () => {
+  player.cameraYaw = 0;
+  player.cameraPitch = 0.28;
+  if (joystickKnobEl) joystickKnobEl.style.transform = 'translate(0, 0)';
+  player.keys.forward = player.keys.backward = player.keys.left = player.keys.right = false;
+  showBanner('ĐÃ HIỆU CHỈNH', 'GÓC NHÌN VÀ JOYSTICK ĐÃ ĐƯỢC CĂN GIỮA', 1.8);
 });
 
 let missionDirector = null;
@@ -2753,8 +2799,8 @@ renderer.domElement.addEventListener('click', () => {
         camLastX = t.clientX;
         camLastY = t.clientY;
         player.lastMouseMoveTime = performance.now();
-        player.cameraYaw -= dx * 0.0045;
-        player.cameraPitch = Math.max(-0.18, Math.min(1.15, player.cameraPitch + dy * 0.0045));
+        player.cameraYaw -= dx * 0.0045 * player.mouseSensitivity;
+        player.cameraPitch = Math.max(-0.18, Math.min(1.15, player.cameraPitch + dy * 0.0045 * player.mouseSensitivity));
         break;
       }
     }

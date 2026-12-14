@@ -2189,6 +2189,23 @@ body {
   .lobby-card { grid-template-areas: "brand" "title" "status" "profile" "mode" "settings" "online" "play" "foot"; }
 }
 
+.settings-extra { display:grid; gap:9px; margin-top:14px; padding-top:13px; border-top:1px solid rgba(160,190,184,.16); }
+.setting-toggle,.calibration-row { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:42px; padding:8px 10px; background:rgba(229,239,234,.035); border:1px solid rgba(180,203,195,.12); }
+.setting-toggle>span,.setting-range>span,.calibration-row>span { display:flex; flex-direction:column; gap:4px; }
+.setting-toggle b,.setting-range b,.calibration-row b { color:#e6ece4; font:700 9px 'Roboto Mono',monospace; letter-spacing:.07em; }
+.setting-toggle small,.calibration-row small,.ray-note { color:#849792; font:9px/1.4 'Roboto Mono',monospace; }
+.setting-toggle input { position:absolute; opacity:0; pointer-events:none; }
+.setting-toggle i { position:relative; flex:none; width:34px; height:19px; border-radius:20px; background:#394348; transition:.18s; }
+.setting-toggle i::after { content:""; position:absolute; width:13px;height:13px;left:3px;top:3px;border-radius:50%;background:#ccd5ce;transition:.18s; }
+.setting-toggle input:checked+i { background:#237b65; }
+.setting-toggle input:checked+i::after { transform:translateX(15px);background:#9effd2; }
+.setting-range>span { flex-direction:row; justify-content:space-between; }
+.setting-range output { color:#f3c45c;font:700 9px 'Roboto Mono',monospace; }
+.setting-range input { width:100%;accent-color:#55d7ae; }
+#calibrate-controls { padding:7px 9px;border:1px solid rgba(85,215,174,.45);background:rgba(85,215,174,.1);color:#91f4ce;font:700 9px 'Roboto Mono',monospace;cursor:pointer; }
+.ray-note { padding:0 3px; }
+@media(max-width:720px){.settings-extra{gap:7px}.setting-toggle,.calibration-row{min-height:38px;padding:7px}.setting-toggle small,.calibration-row small,.ray-note{font-size:8px}}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
