@@ -1192,6 +1192,15 @@ export class Gta3MapLoader {
             clone.updateWorldMatrix(true, true);
             clone.traverse((obj) => {
               obj.matrixAutoUpdate = false;
+              if (obj.isMesh) {
+                // Static props and buildings cast; streets receive those shadows.
+                const isArchitecture =
+                  /(building|house|apartment|tower|block|warehouse|factory|shop|store|church|hospital|police|firestation)/.test(
+                    key
+                  );
+                obj.castShadow = !isGround && isArchitecture;
+                obj.receiveShadow = true;
+              }
             });
 
             if (isWater) continue;

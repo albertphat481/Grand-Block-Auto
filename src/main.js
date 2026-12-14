@@ -409,10 +409,10 @@ window.addEventListener('mouseup', (e) => {
 });
 
 // 1. Scene & Twilight/Dusk GTA III Atmosphere
-const FOG_COLOR = 0x5d7188;
+const FOG_COLOR = 0x7794aa;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(FOG_COLOR);
-scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0032);
+scene.fog = new THREE.FogExp2(FOG_COLOR, 0.00135);
 
 const camera = new THREE.PerspectiveCamera(
   65,
@@ -443,9 +443,9 @@ const renderer = new THREE.WebGLRenderer({
   stencil: false,
 });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.85));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.22;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.useLegacyLights = false;
 renderer.shadowMap.enabled = true;
@@ -468,10 +468,10 @@ scene.environment = pmrem.fromScene(envScene).texture;
 pmrem.dispose();
 
 // 2. Lighting (brighter twilight sky + warm sunset orange-purple fill)
-const hemiLight = new THREE.HemisphereLight(0xbad1ec, 0x343b48, 1.35);
+const hemiLight = new THREE.HemisphereLight(0xc8e1f5, 0x4b4540, 1.55);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xffb87a, 1.45);
+const dirLight = new THREE.DirectionalLight(0xffd09a, 1.65);
 dirLight.position.set(48, 65, 38);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.set(2048, 2048);
@@ -483,8 +483,8 @@ dirLight.shadow.camera.left = -shadowExtent;
 dirLight.shadow.camera.right = shadowExtent;
 dirLight.shadow.camera.top = shadowExtent;
 dirLight.shadow.camera.bottom = -shadowExtent;
-dirLight.shadow.bias = -0.0008;
-dirLight.shadow.normalBias = 0.035;
+dirLight.shadow.bias = -0.0012;
+dirLight.shadow.normalBias = 0.08;
 dirLight.target.position.set(0, 0, 0);
 scene.add(dirLight);
 scene.add(dirLight.target);
@@ -610,7 +610,7 @@ function applyQualityPreset(quality) {
     rainSystem.lines.visible = true;
     camera.far = 320;
   } else {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.85));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = true;
     dirLight.shadow.mapSize.set(2048, 2048);
@@ -2542,7 +2542,7 @@ window.addEventListener('resize', () => {
 // 7. Game Loop
 const clock = new THREE.Clock();
 const FIXED_TIME_STEP = 1 / 60;
-let gameMinutes = 21 * 60 + 30; // Start at 21:30
+let gameMinutes = 18 * 60 + 10; // Begin in clear golden-hour light
 let smokeEmitAccum = 0;
 let nextMinimapRender = 0;
 let lastClockText = '';
@@ -2557,7 +2557,7 @@ const _policeFwd = new CANNON.Vec3();
 const _skyNight = new THREE.Color(0x28364a);
 const _skyDawn = new THREE.Color(0xc98b6b);
 const _skyDay = new THREE.Color(0x7fb4dc);
-const _skyDusk = new THREE.Color(0x5d7188);
+const _skyDusk = new THREE.Color(0x7794aa);
 const _sunNight = new THREE.Color(0x7aa4d6);
 const _sunDay = new THREE.Color(0xfff1d6);
 const _sunDusk = new THREE.Color(0xffb87a);

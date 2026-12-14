@@ -376,7 +376,7 @@ export function buildHighPolyCarMesh(car, colorHex) {
                   : 'sedan';
 
   // Automotive metallic paint & trims
-  car.bodyMat = new THREE.MeshStandardMaterial({
+  car.bodyMat = new THREE.MeshPhysicalMaterial({
     color: isPolice
       ? '#151920'
       : isFiretruck
@@ -388,23 +388,29 @@ export function buildHighPolyCarMesh(car, colorHex) {
             : isMafia
               ? '#111419'
               : colorHex,
-    roughness: isSwat ? 0.45 : isSuper || isUrus ? 0.13 : 0.19,
-    metalness: isSwat ? 0.4 : isSuper || isUrus ? 0.72 : 0.56,
-    envMapIntensity: isSuper || isUrus ? 1.75 : 1.45,
+    roughness: isSwat ? 0.42 : isSuper || isUrus ? 0.2 : 0.25,
+    metalness: isSwat ? 0.3 : isSuper || isUrus ? 0.48 : 0.36,
+    clearcoat: isSwat ? 0.28 : 0.82,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: isSuper || isUrus ? 1.8 : 1.55,
   });
   const bodyMat = car.bodyMat;
 
-  const whitePaintMat = new THREE.MeshStandardMaterial({
+  const whitePaintMat = new THREE.MeshPhysicalMaterial({
     color: '#eceff3',
     roughness: 0.22,
     metalness: 0.35,
     envMapIntensity: 1.25,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.2,
   });
-  car.glassMat = new THREE.MeshStandardMaterial({
+  car.glassMat = new THREE.MeshPhysicalMaterial({
     color: '#122030',
     roughness: 0.07,
-    metalness: 0.82,
+    metalness: 0.32,
     envMapIntensity: 1.75,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.08,
   });
   const glassMat = car.glassMat;
 
