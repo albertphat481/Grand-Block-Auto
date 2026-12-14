@@ -82,8 +82,8 @@ function buildBodyGeometry(variant) {
       bevelEnabled: true,
       bevelThickness: 0.12,
       bevelSize: 0.075,
-      bevelSegments: 6,
-      curveSegments: 24,
+      bevelSegments: 10,
+      curveSegments: 48,
     });
     // Center along extrusion depth (currently Z) then rotate so extrusion is along X,
     // shapeX maps to +Z (front=-Z, rear=+Z), shapeY maps to +Y.
@@ -196,8 +196,8 @@ function buildGlassGeometry(variant) {
       bevelEnabled: true,
       bevelThickness: 0.048,
       bevelSize: 0.02,
-      bevelSegments: 4,
-      curveSegments: 20,
+      bevelSegments: 8,
+      curveSegments: 40,
     });
     geo.translate(0, 0, -width / 2);
     geo.rotateY(-Math.PI / 2);

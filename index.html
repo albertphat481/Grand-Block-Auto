@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Grand Block Auto — Liberty Grid</title>
+    <title>Grand Block Auto by Andrew Studio</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -19,7 +19,7 @@
     <div id="hud">
       <div id="hud-top-left">
         <div class="brand-title">GRAND BLOCK AUTO</div>
-        <div class="brand-sub">LIBERTY CITY // GTA III EDITION</div>
+        <div class="brand-sub">BY ANDREW STUDIO</div>
         <div id="online-badge" class="hidden" title="Nhấn Tab hoặc click để xem danh sách người chơi">
           <span class="online-dot"></span>
           <span id="online-status-text">ONLINE • 1 NGƯỜI CHƠI</span>
@@ -144,19 +144,7 @@
       </div>
 
       <div id="hud-bottom-right">
-        <div id="help-popover" class="hidden">
-          <div><b>WASD</b> Di chuyển / Lái xe</div>
-          <div><b>SHIFT</b> Chạy nhanh / Turbo tăng tốc xe</div>
-          <div><b>SPACE</b> Nhảy / Phanh tay (Drift)</div>
-          <div><b>F</b> Lên / Xuống xe &nbsp;|&nbsp; <b>N</b> Gỡ kẹt / Lật xe</div>
-          <div><b>E</b> Nhiệm vụ / Safehouse / Ammu-Nation</div>
-          <div><b>H</b> Còi xe &nbsp;|&nbsp; <b>R</b> Đổi Radio &nbsp;|&nbsp; <b>V</b> Đổi Camera</div>
-          <div><b>M</b> Mở / đóng bản đồ thành phố</div>
-          <div><b>T</b> Chat Online &nbsp;|&nbsp; <b>TAB</b> Bảng người chơi</div>
-          <div><b>1–9 / Cuộn</b> Đấm • Lục • Uzi • Shotgun • AK-47 • Sniper • RPG • M16 • Minigun</div>
-          <div><b>Chuột P / T</b> Ngắm / Đấm &amp; Bắn</div>
-        </div>
-        <button id="help-toggle" type="button" title="Hướng dẫn phím">?</button>
+        <button id="help-toggle" type="button" title="Phím điều khiển và cài đặt" aria-label="Phím điều khiển và cài đặt">⌘</button>
       </div>
 
       <div id="interact-prompt" class="hidden">Nhấn <b>F</b> để lên xe</div>
@@ -261,33 +249,36 @@
     <!-- Lobby Menu Overlay -->
     <div id="overlay">
       <div class="overlay-card lobby-card">
-        <div class="lobby-badge">LIBERTY CITY // HIGH-POLY EDITION</div>
+        <div class="lobby-brand-mark" aria-hidden="true">G<span>BA</span></div>
+        <p class="lobby-byline">BY ANDREW STUDIO</p>
         <h1>GRAND BLOCK AUTO</h1>
-        <p class="subtitle" id="start-status">ĐANG TẢI LIBERTY CITY...</p>
+        <p class="subtitle" id="start-status">ĐANG TẢI THÀNH PHỐ...</p>
 
         <div class="lobby-tabs" role="tablist" aria-label="Chế độ chơi">
           <button id="mode-solo-btn" class="lobby-tab active" type="button" role="tab" aria-selected="true">
-            CHƠI ĐƠN (SOLO)
+            <span class="mode-index">01</span><span class="mode-copy"><strong>CHƠI ĐƠN</strong><small>OFFLINE • TỰ DO KHÁM PHÁ</small></span>
           </button>
           <button id="mode-online-btn" class="lobby-tab" type="button" role="tab" aria-selected="false">
-            CHƠI ONLINE (PHÒNG)
+            <span class="mode-index">02</span><span class="mode-copy"><strong>NHIỀU NGƯỜI CHƠI</strong><small>ONLINE • TẠO HOẶC VÀO PHÒNG</small></span>
           </button>
         </div>
 
+        <section class="lobby-settings" aria-labelledby="settings-heading">
+          <div class="section-heading"><span id="settings-heading">THIẾT LẬP</span><i></i></div>
         <div class="lobby-form">
           <label class="lobby-field">
-            <span>TÊN NHÂN VẬT</span>
+            <span>TÊN NGƯỜI CHƠI</span>
             <input id="lobby-nickname" type="text" maxlength="16" value="Claude" placeholder="Nhập tên..." />
           </label>
           <label class="lobby-field">
-            <span>CHẾ ĐỘ ĐIỀU KHIỂN</span>
+            <span>THIẾT BỊ</span>
             <select id="lobby-platform">
               <option value="pc" selected>PC (Chuột &amp; Bàn phím)</option>
               <option value="mobile">Mobile (Nút di chuyển cảm ứng)</option>
             </select>
           </label>
           <label class="lobby-field">
-            <span>CHẤT LƯỢNG ĐỒ HỌA</span>
+            <span>ĐỒ HỌA</span>
             <select id="lobby-quality">
               <option value="high" selected>Cao (Đẹp + Bóng đổ)</option>
               <option value="medium">Trung bình (60 FPS Ổn định)</option>
@@ -295,6 +286,8 @@
             </select>
           </label>
         </div>
+        <button id="lobby-controls-btn" class="text-action" type="button">XEM PHÍM ĐIỀU KHIỂN <span>↗</span></button>
+        </section>
 
         <div id="lobby-online-panel" class="lobby-online-panel hidden">
           <label class="lobby-field">
@@ -321,14 +314,46 @@
 
         <button id="start-btn" disabled>ĐANG TẢI BẢN ĐỒ...</button>
 
-        <div class="overlay-keys">
-          <div><b>W A S D</b> : Di chuyển / Lái xe</div>
-          <div><b>Shift / Space</b> : Chạy • Turbo xe / Nhảy &amp; Drift</div>
-          <div><b>F / N / V</b> : Lên xe / Gỡ kẹt xe / Đổi Camera</div>
-          <div><b>E / H / R / M</b> : Nhiệm vụ • Ammu-Nation / Còi / Radio / Map</div>
-          <div><b>1–9 / Cuộn + T</b> : 9 Vũ khí &amp; Chat Online</div>
-        </div>
+        <div class="lobby-footer"><span>LIBERTY CITY</span><span>OPEN WORLD ACTION</span><span>© ANDREW STUDIO</span></div>
       </div>
+    </div>
+
+    <div id="controls-dialog" class="hidden" role="dialog" aria-modal="true" aria-labelledby="controls-title" aria-hidden="true">
+      <section class="controls-card">
+        <header class="controls-header">
+          <div><p class="lobby-byline">PLAYER GUIDE</p><h2 id="controls-title">PHÍM &amp; CÀI ĐẶT</h2></div>
+          <button id="controls-close" type="button" aria-label="Đóng">×</button>
+        </header>
+        <div class="controls-tabs" role="tablist" aria-label="Thiết bị điều khiển">
+          <button id="controls-pc-tab" type="button" role="tab" aria-selected="true">PC / KEYBOARD</button>
+          <button id="controls-mobile-tab" type="button" role="tab" aria-selected="false">MOBILE / TOUCH</button>
+        </div>
+        <div id="controls-pc-panel" class="controls-panel" role="tabpanel">
+          <div class="control-row"><kbd>W A S D</kbd><span>Di chuyển nhân vật • lái xe</span></div>
+          <div class="control-row"><kbd>SHIFT</kbd><span>Chạy nhanh • tăng tốc</span></div>
+          <div class="control-row"><kbd>SPACE</kbd><span>Nhảy • phanh tay / drift</span></div>
+          <div class="control-row"><kbd>F</kbd><span>Lên xe • xuống xe</span></div>
+          <div class="control-row"><kbd>E</kbd><span>Nhiệm vụ • cửa hàng • safehouse</span></div>
+          <div class="control-row"><kbd>R / H / V</kbd><span>Đổi radio • còi • camera</span></div>
+          <div class="control-row"><kbd>M</kbd><span>Mở bản đồ • click để đặt GPS</span></div>
+          <div class="control-row"><kbd>1–9 / T / TAB</kbd><span>Vũ khí • chat • danh sách người chơi</span></div>
+          <div class="control-row"><kbd>CHUỘT</kbd><span>Nhìn • ngắm • bắn</span></div>
+        </div>
+        <div id="controls-mobile-panel" class="controls-panel hidden" role="tabpanel">
+          <div class="control-row"><kbd>JOYSTICK</kbd><span>Di chuyển • kéo màn hình để xoay camera</span></div>
+          <div class="control-row"><kbd>CAR</kbd><span>Lên xe gần nhất</span></div>
+          <div class="control-row"><kbd>RUN / JMP</kbd><span>Chạy nhanh • nhảy / drift</span></div>
+          <div class="control-row"><kbd>ACT / GUN</kbd><span>Tương tác • đổi vũ khí</span></div>
+          <div class="control-row"><kbd>AIM / FIRE</kbd><span>Ngắm • bắn</span></div>
+          <div class="control-row"><kbd>◀ ▶ / GAS</kbd><span>Rẽ trái phải • tăng tốc xe</span></div>
+          <div class="control-row"><kbd>BRK / DRF</kbd><span>Phanh / lùi • drift</span></div>
+          <div class="control-row"><kbd>RAD / HRN / OUT</kbd><span>Đổi radio • còi • xuống xe</span></div>
+          <div class="control-row"><kbd>MAP</kbd><span>Mở bản đồ • chạm để đặt GPS</span></div>
+        </div>
+        <div class="controls-settings">
+          <span>THIẾT BỊ VÀ CHẤT LƯỢNG ĐỒ HỌA CÓ THỂ ĐỔI Ở MENU CHÍNH</span>
+        </div>
+      </section>
     </div>
 
     <script type="module" src="/src/main.js"></script>

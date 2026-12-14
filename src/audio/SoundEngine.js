@@ -63,11 +63,13 @@ export class SoundEngine {
     this.isHornActive = false;
 
     this.radioStations = [
-      { name: 'HEAD RADIO', url: '/audio/head_radio.wav' },
-      { name: 'LIPS 106', url: '/audio/lips_106.wav' },
-      { name: 'RISE FM', url: '/audio/rise_fm.wav' },
-      { name: 'MSX FM', url: '/audio/msx_fm.wav' },
-      { name: 'FLASHBACK FM', url: '/audio/flashback_fm.wav' },
+      // Use the complete station broadcasts from the original game archives.
+      // The short files in /audio are preview loops and contain only one track.
+      { name: 'HEAD RADIO', url: '/game/audio/HEAD.wav', fallbackUrl: '/audio/head_radio.wav' },
+      { name: 'LIPS 106', url: '/game/audio/LIPS.wav', fallbackUrl: '/audio/lips_106.wav' },
+      { name: 'RISE FM', url: '/game/audio/RISE.wav', fallbackUrl: '/audio/rise_fm.wav' },
+      { name: 'MSX FM', url: '/game/audio/MSX.wav', fallbackUrl: '/audio/msx_fm.wav' },
+      { name: 'FLASHBACK FM', url: '/game/audio/FLASH.wav', fallbackUrl: '/audio/flashback_fm.wav' },
       { name: 'RADIO OFF', url: null },
     ];
     this.radioIndex = 0;
@@ -295,6 +297,7 @@ export class SoundEngine {
     }
     const audio = new Audio(station.url);
     this.radioAudio = audio;
+    audio.preload = 'none';
     // Never loop the same short clip endlessly — advance smoothly to the next station track when finished
     audio.loop = false;
     audio.volume = 0.42;
@@ -324,8 +327,20 @@ export class SoundEngine {
     });
 
     let errorHandled = false;
+    let fallbackAttempted = false;
     const reportPlaybackError = (error) => {
       if (this.radioAudio !== audio || errorHandled) return;
+      if (!fallbackAttempted && station.fallbackUrl) {
+        fallbackAttempted = true;
+        audio.pause();
+        this.stationOffsets.set(station.name, 0);
+        audio.src = station.fallbackUrl;
+        audio.load();
+        audio.play().then(() => {
+          if (this.radioAudio === audio) this.radioPlaying = true;
+        }).catch((fallbackError) => reportPlaybackError(fallbackError));
+        return;
+      }
       errorHandled = true;
       this.radioPlaying = false;
       this.onRadioError?.(station.name);

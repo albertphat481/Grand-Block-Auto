@@ -713,6 +713,8 @@ export class Gta3MapLoader {
     const parks = [];
     const buildings = [];
     const roads = [];
+    const islandFootprints = [new Map(), new Map(), new Map()];
+    let activeIslandFootprint = null;
 
     const a = new THREE.Vector3();
     const b = new THREE.Vector3();
@@ -750,6 +752,13 @@ export class Gta3MapLoader {
         b.copy(c);
         c.copy(swap);
       }
+      if (activeIslandFootprint) {
+        for (const point of [a, b, c]) {
+          const x = Math.round(point.x / 5) * 5;
+          const z = Math.round(point.z / 5) * 5;
+          activeIslandFootprint.set(`${x},${z}`, [x, z]);
+        }
+      }
       targetArr.push(a.x, a.z, b.x, b.z, c.x, c.z);
     };
 
@@ -778,6 +787,10 @@ export class Gta3MapLoader {
           key
         );
 
+      const rawX = instance.pos[0];
+      const islandIndex = rawX > 550 ? 0 : rawX > -350 ? 1 : 2;
+      activeIslandFootprint = islandFootprints[islandIndex];
+
       let targetArr = buildings;
       if (isRoad) targetArr = roads;
       else if (isPark) targetArr = parks;
@@ -786,7 +799,6 @@ export class Gta3MapLoader {
       // Accumulate island centroids from original GTA III X coordinate
       // (Portland X > 500, Staunton -500..500, Shoreside X < -500)
       if (isRoad || isLand) {
-        const rawX = instance.pos[0];
         const bucket =
           rawX > 550
             ? islandAccum.portland
@@ -872,6 +884,36 @@ export class Gta3MapLoader {
         const p3 = [minX, maxY, maxZ];
         pushTri(targetArr, p0, p1, p2, 0.22);
         pushTri(targetArr, p0, p2, p3, 0.22);
+      }
+    }
+
+    // Collision archives omit many small ground faces. Add a triangulated land
+    // underlay for each island so the tactical map has no transparent holes.
+    const convexHull = (points) => {
+      const sorted = [...points.values()].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      if (sorted.length < 3) return [];
+      const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      const lower = [];
+      for (const point of sorted) {
+        while (lower.length >= 2 && cross(lower.at(-2), lower.at(-1), point) <= 0) lower.pop();
+        lower.push(point);
+      }
+      const upper = [];
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        const point = sorted[i];
+        while (upper.length >= 2 && cross(upper.at(-2), upper.at(-1), point) <= 0) upper.pop();
+        upper.push(point);
+      }
+      lower.pop();
+      upper.pop();
+      return lower.concat(upper);
+    };
+    for (const footprint of islandFootprints) {
+      const hull = convexHull(footprint);
+      for (let i = 1; i + 1 < hull.length; i++) {
+        land.push(
+          hull[0][0], hull[0][1], hull[i][0], hull[i][1], hull[i + 1][0], hull[i + 1][1]
+        );
       }
     }
 

@@ -66,7 +66,14 @@ const iconMinigun = document.getElementById('icon-minigun');
 const weaponAmmoEl = document.getElementById('weapon-ammo');
 const crosshair = document.getElementById('crosshair');
 const helpToggle = document.getElementById('help-toggle');
-const helpPopover = document.getElementById('help-popover');
+const controlsDialog = document.getElementById('controls-dialog');
+const controlsClose = document.getElementById('controls-close');
+const controlsPcTab = document.getElementById('controls-pc-tab');
+const controlsMobileTab = document.getElementById('controls-mobile-tab');
+const controlsPcPanel = document.getElementById('controls-pc-panel');
+const controlsMobilePanel = document.getElementById('controls-mobile-panel');
+const lobbyControlsBtn = document.getElementById('lobby-controls-btn');
+let controlsOpener = null;
 const wantedStarEls = Array.from(document.querySelectorAll('#wanted-stars .star'));
 const minimap = new Minimap(document.getElementById('minimap-canvas'));
 const worldMapCanvas = document.getElementById('world-map-canvas');
@@ -279,16 +286,57 @@ function setWorldMapOpen(open) {
   mapToggle.setAttribute('aria-expanded', String(open));
   if (open) {
     nextWorldMapRender = 0;
+    // Draw immediately: the animation loop pauses behind the lobby overlay,
+    // so opening the map before starting a session would otherwise show a blank canvas.
+    if (worldMap.roadBounds) {
+      const focus = activeVehicle ? activeVehicle.body.position : player.body.position;
+      updateMapGpsUi(focus.x, focus.z);
+      worldMap.renderWorldMap(focus.x, focus.z, player.cameraYaw, [], gpsWaypoint);
+    }
     mapClose.focus();
   } else {
     document.activeElement?.blur();
   }
 }
 
-helpToggle.addEventListener('click', (e) => {
-  e.stopPropagation();
-  helpPopover.classList.toggle('hidden');
-  helpToggle.blur();
+function selectControlsDevice(mode) {
+  const mobile = mode === 'mobile';
+  controlsPcTab?.setAttribute('aria-selected', String(!mobile));
+  controlsMobileTab?.setAttribute('aria-selected', String(mobile));
+  controlsPcPanel?.classList.toggle('hidden', mobile);
+  controlsMobilePanel?.classList.toggle('hidden', !mobile);
+}
+
+function setControlsOpen(open) {
+  controlsDialog?.classList.toggle('hidden', !open);
+  controlsDialog?.setAttribute('aria-hidden', String(!open));
+  if (open) {
+    controlsOpener = document.activeElement;
+    selectControlsDevice(controlMode);
+    controlsClose?.focus();
+  } else {
+    if (controlsOpener instanceof HTMLElement && controlsOpener.isConnected) controlsOpener.focus();
+    controlsOpener = null;
+  }
+}
+
+helpToggle.addEventListener('click', () => setControlsOpen(true));
+lobbyControlsBtn?.addEventListener('click', () => setControlsOpen(true));
+controlsClose?.addEventListener('click', () => setControlsOpen(false));
+controlsPcTab?.addEventListener('click', () => selectControlsDevice('pc'));
+controlsMobileTab?.addEventListener('click', () => selectControlsDevice('mobile'));
+controlsDialog?.addEventListener('click', (event) => {
+  if (event.target === controlsDialog) setControlsOpen(false);
+});
+controlsDialog?.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    setControlsOpen(false);
+  }
+  if (event.key === 'Tab') {
+    event.preventDefault();
+    controlsClose?.focus();
+  }
 });
 mapToggle.addEventListener('click', () => setWorldMapOpen(true));
 mapClose.addEventListener('click', () => setWorldMapOpen(false));
@@ -954,6 +1002,10 @@ const reportMapProgress = (message) => {
     const atlasData = gta3Loader.getMinimapAtlasData();
     minimap.setAtlasData(atlasData);
     worldMap.shareAtlasFrom(minimap);
+    if (worldMapOpen) {
+      const focus = activeVehicle ? activeVehicle.body.position : player.body.position;
+      worldMap.renderWorldMap(focus.x, focus.z, player.cameraYaw, [], gpsWaypoint);
+    }
     const localHospital = gta3Loader.allInstances.find(
       (inst) =>
         inst.modelName.toLowerCase().includes('hosp') &&
@@ -1201,6 +1253,10 @@ const reportMapProgress = (message) => {
     // Built-in CityBuilder city is already active in scene & physics world
     minimap.setAtlasData(city.getMinimapAtlasData());
     worldMap.shareAtlasFrom(minimap);
+    if (worldMapOpen) {
+      const focus = activeVehicle ? activeVehicle.body.position : player.body.position;
+      worldMap.renderWorldMap(focus.x, focus.z, player.cameraYaw, [], gpsWaypoint);
+    }
     const fallbackMoney = 500;
     updateMoney(fallbackMoney - money);
 
