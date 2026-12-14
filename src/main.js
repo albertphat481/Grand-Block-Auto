@@ -2381,6 +2381,25 @@ renderer.domElement.addEventListener('click', () => {
 
 // Mobile Virtual Joystick, Action Buttons & Touch-Drag Camera
 (() => {
+  const mobileReleaseHandlers = new Set();
+  const releaseMobileInputs = () => {
+    for (const release of mobileReleaseHandlers) release();
+    player.keys.forward = false;
+    player.keys.backward = false;
+    player.keys.left = false;
+    player.keys.right = false;
+    player.keys.sprint = false;
+    player.keys.jump = false;
+    player.jumpQueued = false;
+    player.isAiming = false;
+    hornPressed = false;
+    mouseFireHeld = false;
+  };
+  window.addEventListener('blur', releaseMobileInputs);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseMobileInputs();
+  });
+
   if (touchJoystickEl && joystickKnobEl) {
     let joyPointerId = null;
     const maxRadius = 38;
@@ -2410,6 +2429,7 @@ renderer.domElement.addEventListener('click', () => {
       player.keys.left = false;
       player.keys.right = false;
     };
+    mobileReleaseHandlers.add(resetJoystick);
     touchJoystickEl.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -2428,27 +2448,38 @@ renderer.domElement.addEventListener('click', () => {
     touchJoystickEl.addEventListener('pointercancel', (e) => {
       if (e.pointerId === joyPointerId) resetJoystick();
     });
+    touchJoystickEl.addEventListener('lostpointercapture', (e) => {
+      if (e.pointerId === joyPointerId) resetJoystick();
+    });
   }
 
   const bindHoldButton = (id, onDown, onUp) => {
     const btn = document.getElementById(id);
     if (!btn) return;
-    let activeId = null;
+    const activeIds = new Set();
+    const releaseAll = () => {
+      if (activeIds.size === 0) return;
+      activeIds.clear();
+      onUp?.();
+    };
+    const release = (e) => {
+      if (!activeIds.delete(e.pointerId)) return;
+      if (activeIds.size === 0) onUp?.();
+    };
+    mobileReleaseHandlers.add(releaseAll);
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
       soundEngine.unlock();
-      activeId = e.pointerId;
+      if (activeIds.has(e.pointerId)) return;
+      const wasIdle = activeIds.size === 0;
+      activeIds.add(e.pointerId);
       btn.setPointerCapture?.(e.pointerId);
-      onDown();
+      if (wasIdle) onDown();
     });
-    const release = (e) => {
-      if (e.pointerId !== activeId) return;
-      activeId = null;
-      onUp?.();
-    };
     btn.addEventListener('pointerup', release);
     btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', release);
   };
 
   const bindTapButton = (id, onTap) => {
@@ -2558,6 +2589,7 @@ renderer.domElement.addEventListener('click', () => {
   let camTouchId = null;
   let camLastX = 0;
   let camLastY = 0;
+  mobileReleaseHandlers.add(() => { camTouchId = null; });
   renderer.domElement.addEventListener('touchstart', (e) => {
     if (controlMode !== 'mobile' || !overlay.classList.contains('hidden')) return;
     if (camTouchId === null && e.changedTouches.length > 0) {

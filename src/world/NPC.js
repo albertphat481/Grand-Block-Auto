@@ -296,6 +296,19 @@ export class NPC {
 
     let moveX = fleeing ? fleeX : dx / Math.max(dist, 0.001);
     let moveZ = fleeing ? fleeZ : dz / Math.max(dist, 0.001);
+
+    // Give the player room while walking so pedestrians do not pass through them.
+    if (listenerPosition) {
+      const awayX = this.mesh.position.x - listenerPosition.x;
+      const awayZ = this.mesh.position.z - listenerPosition.z;
+      const playerDistance = Math.hypot(awayX, awayZ);
+      if (playerDistance > 0.001 && playerDistance < 1.7) {
+        const urgency = ((1.7 - playerDistance) / 1.7) ** 2;
+        moveX += (awayX / playerDistance) * urgency * 3.2;
+        moveZ += (awayZ / playerDistance) * urgency * 3.2;
+      }
+    }
+
     for (const neighbor of neighbors) {
       if (neighbor === this || neighbor.isDead || neighbor.removed) continue;
       const offsetX = this.mesh.position.x - neighbor.mesh.position.x;
