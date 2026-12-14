@@ -35,6 +35,7 @@ const container = document.getElementById('game-container');
 const overlay = document.getElementById('overlay');
 const startBtn = document.getElementById('start-btn');
 const startStatus = document.getElementById('start-status');
+const gameMenuToggle = document.getElementById('game-menu-toggle');
 let gameReady = false;
 const lastSafePositions = new WeakMap();
 let monitoredBody = null;
@@ -2464,6 +2465,12 @@ startBtn.addEventListener('click', () => {
     return;
   }
   requestLock();
+});
+gameMenuToggle?.addEventListener('click', () => {
+  if (!gameReady) return;
+  if (startStatus) startStatus.textContent = 'ĐANG TẠM DỪNG • CHỌN THÀNH PHỐ HOẶC CHẾ ĐỘ';
+  if (startBtn) startBtn.textContent = selectedMapMode === bootMapMode ? 'TIẾP TỤC CHƠI' : 'TẢI THÀNH PHỐ ĐÃ CHỌN';
+  overlay.classList.remove('hidden');
 });
 renderer.domElement.addEventListener('click', () => {
   if (controlMode !== 'mobile' && document.pointerLockElement !== renderer.domElement) {

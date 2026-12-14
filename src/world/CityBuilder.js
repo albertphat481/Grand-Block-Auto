@@ -32,8 +32,8 @@ function createRng(seed = 2001) {
 }
 
 function createBuildingTexture(baseColorHex, cols, rows, rng) {
-  const cellW = 16;
-  const cellH = 20;
+  const cellW = 24;
+  const cellH = 30;
   const canvas = document.createElement('canvas');
   canvas.width = cols * cellW;
   canvas.height = rows * cellH;
@@ -43,7 +43,7 @@ function createBuildingTexture(baseColorHex, cols, rows, rng) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   // Fine mottling gives painted concrete and brick a less flat, game-like finish.
-  for (let i = 0; i < canvas.width * canvas.height * 0.035; i++) {
+  for (let i = 0; i < canvas.width * canvas.height * 0.012; i++) {
     const nx = Math.floor(rng() * canvas.width);
     const ny = Math.floor(rng() * canvas.height);
     const shade = rng() < 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.055)';
@@ -51,36 +51,52 @@ function createBuildingTexture(baseColorHex, cols, rows, rng) {
     ctx.fillRect(nx, ny, 1 + Math.floor(rng() * 3), 1 + Math.floor(rng() * 3));
   }
 
-  for (let i = 0; i < canvas.width * canvas.height * 0.14; i++) {
+  for (let i = 0; i < canvas.width * canvas.height * 0.03; i++) {
     const nx = Math.floor(rng() * canvas.width);
     const ny = Math.floor(rng() * canvas.height);
     ctx.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.1)';
     ctx.fillRect(nx, ny, 2, 1);
   }
 
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+  // Concrete floor bands add readable facade depth at street distance.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
   for (let r = 0; r < rows; r++) {
-    ctx.fillRect(0, r * cellH, canvas.width, 2);
+    const floorY = r * cellH;
+    ctx.fillRect(0, floorY, canvas.width, 2);
+    ctx.fillStyle = 'rgba(255, 232, 196, 0.1)';
+    ctx.fillRect(0, floorY + 2, canvas.width, 1);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
   }
 
   for (let r = 0; r < rows; r++) {
     const isGroundFloor = r === rows - 1;
     for (let c = 0; c < cols; c++) {
-      const wx = c * cellW + 4;
+      const wx = c * cellW + 5;
       const wy = r * cellH + 5;
-      const ww = cellW - 8;
-      const wh = cellH - 9;
+      const ww = cellW - 10;
+      const wh = cellH - 10;
 
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-      ctx.fillRect(wx - 1, wy - 1, ww + 2, wh + 2);
+      // Deep sill, metal frame, reflective panes and a warm interior strip.
+      ctx.fillStyle = 'rgba(5, 8, 12, 0.7)';
+      ctx.fillRect(wx - 3, wy - 2, ww + 6, wh + 5);
+      ctx.fillStyle = '#353a3d';
+      ctx.fillRect(wx - 2, wy - 1, ww + 4, wh + 2);
 
       if (isGroundFloor) {
         ctx.fillStyle = '#14181e';
-        ctx.fillRect(wx - 1, wy, ww + 2, wh + 3);
+        ctx.fillRect(wx, wy + 2, ww, wh - 1);
+        ctx.fillStyle = 'rgba(206, 169, 112, 0.3)';
+        ctx.fillRect(wx, wy + wh - 2, ww, 1);
       } else {
         const lit = rng() < 0.28;
-        ctx.fillStyle = lit ? '#e0b052' : '#181e26';
-        ctx.fillRect(wx, wy, ww, wh);
+        ctx.fillStyle = lit ? '#e7c46d' : '#141d27';
+        ctx.fillRect(wx, wy, ww, wh - 2);
+        ctx.fillStyle = lit ? 'rgba(255, 239, 177, 0.45)' : 'rgba(138, 184, 211, 0.2)';
+        ctx.fillRect(wx + 2, wy + 2, Math.max(1, ww * 0.22), wh - 6);
+        ctx.fillStyle = 'rgba(3, 8, 14, 0.48)';
+        ctx.fillRect(wx + 2, wy + wh - 5, ww - 4, 2);
+        ctx.fillStyle = '#454b50';
+        ctx.fillRect(wx + ww / 2 - 0.6, wy, 1.2, wh - 2);
       }
     }
   }

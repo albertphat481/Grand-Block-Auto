@@ -35,6 +35,36 @@ body {
   left: 24px;
 }
 
+#game-menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid rgba(239, 190, 87, 0.72);
+  border-radius: 3px;
+  background: linear-gradient(135deg, rgba(13, 22, 30, 0.92), rgba(24, 34, 40, 0.78));
+  color: #f4c45c;
+  font: 700 11px 'Roboto Mono', monospace;
+  letter-spacing: 0.1em;
+  text-shadow: 0 1px 5px #000;
+  cursor: pointer;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.35);
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+#game-menu-toggle:hover,
+#game-menu-toggle:focus-visible {
+  border-color: #ffe09a;
+  background: rgba(45, 48, 42, 0.96);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.game-menu-icon { font-size: 20px; line-height: 1; }
+
 .brand-title {
   font-family: 'Anton', sans-serif;
   font-size: 24px;
@@ -1156,12 +1186,7 @@ body {
     top: 14px;
     left: 14px;
   }
-  .brand-title {
-    font-size: 16px;
-  }
-  .brand-sub {
-    font-size: 9px;
-  }
+  #game-menu-toggle { min-height: 38px; padding: 0 11px; }
   #hud-top-right {
     top: 14px;
     right: 14px;
@@ -1274,12 +1299,7 @@ body {
     top: 10px;
     left: 14px;
   }
-  .brand-title {
-    font-size: 15px;
-  }
-  .brand-sub {
-    display: none;
-  }
+  #game-menu-toggle { min-height: 34px; padding: 0 9px; }
   #hud-top-right {
     top: 8px;
     right: 14px;
