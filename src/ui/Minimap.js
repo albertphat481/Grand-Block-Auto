@@ -312,7 +312,7 @@ export class Minimap {
     // Draw dashed GPS guidance line on radar
     if (gpsWaypoint) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(232, 92, 255, 0.9)';
+      ctx.strokeStyle = 'rgba(104, 216, 220, 0.96)';
       ctx.lineWidth = 2.6 / this.scale;
       ctx.setLineDash([5 / this.scale, 4 / this.scale]);
       ctx.beginPath();
@@ -351,7 +351,7 @@ export class Minimap {
         const edgeR = radius - 8;
         const ex = centerCanvasX + Math.cos(ang) * edgeR;
         const ey = centerCanvasY + Math.sin(ang) * edgeR;
-        ctx.fillStyle = '#e85cff';
+        ctx.fillStyle = '#68d8dc';
         ctx.strokeStyle = '#0b0d10';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -435,7 +435,7 @@ export class Minimap {
     // Draw GPS Waypoint guidance line
     if (gpsWaypoint) {
       ctx.save();
-      ctx.strokeStyle = '#e85cff';
+      ctx.strokeStyle = '#68d8dc';
       ctx.lineWidth = 3.2 / scale;
       ctx.setLineDash([10 / scale, 6 / scale]);
       ctx.beginPath();
@@ -515,7 +515,7 @@ export class Minimap {
     ctx.arc(0, 0, r * 1.45 * pulse, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = '#e85cff';
+    ctx.fillStyle = '#68d8dc';
     ctx.strokeStyle = '#0b0d10';
     ctx.lineWidth = (isWorldMap ? 2.0 : 1.3) * invScale;
     ctx.beginPath();
