@@ -1,5 +1,74 @@
 import * as THREE from 'three';
 
+const BOX_POOL_CAPACITY = 384;
+const SMOKE_POOL_CAPACITY = 256;
+const SKID_POOL_CAPACITY = 128;
+const FIREBALL_POOL_SIZE = 6;
+
+const _matrix = new THREE.Matrix4();
+const _quat = new THREE.Quaternion();
+const _scale = new THREE.Vector3();
+const _yawQuat = new THREE.Quaternion();
+const _up = new THREE.Vector3(0, 1, 0);
+const _zeroScale = new THREE.Vector3(0, 0, 0);
+
+/**
+ * Fixed-capacity ring pool of instanced boxes/planes. Acquiring a slot
+ * overwrites its previous owner (marked dead) instead of allocating a
+ * new mesh/material per particle like the old implementation did.
+ */
+class InstancePool {
+  constructor(scene, geometry, material, capacity) {
+    this.capacity = capacity;
+    this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.userData.isEffect = true;
+    this.owners = new Array(capacity).fill(null);
+    this.cursor = 0;
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < capacity; i++) this.mesh.setMatrixAt(i, zero);
+    scene.add(this.mesh);
+  }
+
+  acquire(owner) {
+    const slot = this.cursor;
+    this.cursor = (this.cursor + 1) % this.capacity;
+    const previous = this.owners[slot];
+    if (previous) previous.dead = true;
+    this.owners[slot] = owner;
+    return slot;
+  }
+
+  release(slot, owner) {
+    if (this.owners[slot] === owner) {
+      this.owners[slot] = null;
+      this.write(slot, null, 0);
+      this.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  write(slot, position, scale, yaw = null) {
+    if (position) {
+      if (yaw !== null) _yawQuat.setFromAxisAngle(_up, yaw);
+      else _yawQuat.copy(_quat);
+      _scale.setScalar(scale);
+      _matrix.compose(position, _yawQuat, _scale);
+    } else {
+      _matrix.makeScale(_zeroScale.x, _zeroScale.y, _zeroScale.z);
+    }
+    this.mesh.setMatrixAt(slot, _matrix);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  setColor(slot, colorHex) {
+    this.mesh.setColorAt(slot, _color.set(colorHex));
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+const _color = new THREE.Color();
+
 export class ParticleFX {
   /**
    * @param {THREE.Scene} scene
@@ -7,41 +76,99 @@ export class ParticleFX {
   constructor(scene) {
     this.scene = scene;
     this.particles = [];
-    this.fireballs = [];
+    this.skidMarks = [];
 
     this.smallBoxGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
     this.smokeGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
     this.fireballGeo = new THREE.SphereGeometry(1, 12, 10);
     this.skidGeo = new THREE.PlaneGeometry(0.28, 0.72);
     this.skidGeo.rotateX(-Math.PI / 2);
-    this.skidMarks = [];
+
+    this.boxPool = new InstancePool(
+      scene,
+      this.smallBoxGeo,
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95 }),
+      BOX_POOL_CAPACITY
+    );
+    this.smokePool = new InstancePool(
+      scene,
+      this.smokeGeo,
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8 }),
+      SMOKE_POOL_CAPACITY
+    );
+    this.skidPool = new InstancePool(
+      scene,
+      this.skidGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#111317',
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+      }),
+      SKID_POOL_CAPACITY
+    );
+
+    // Preallocated fireball meshes (per-fireball opacity fade).
+    this.fireballs = [];
+    for (let i = 0; i < FIREBALL_POOL_SIZE; i++) {
+      const mesh = new THREE.Mesh(
+        this.fireballGeo,
+        new THREE.MeshBasicMaterial({ color: '#ff6a1a', transparent: true, opacity: 0.92 })
+      );
+      mesh.visible = false;
+      mesh.userData.isEffect = true;
+      scene.add(mesh);
+      this.fireballs.push({ mesh, ttl: 0, maxTtl: 0.65, active: false });
+    }
+    this._fireballCursor = 0;
+  }
+
+  get activeParticleCount() {
+    let n = 0;
+    for (const p of this.particles) if (!p.dead) n++;
+    return n;
+  }
+
+  get activeSkidCount() {
+    let n = 0;
+    for (const s of this.skidMarks) if (!s.dead) n++;
+    return n;
+  }
+
+  get activeFireballCount() {
+    let n = 0;
+    for (const f of this.fireballs) if (f.active) n++;
+    return n;
+  }
+
+  _spawnParticle(pool, pos, vel, gravity, ttl, scale, colorHex) {
+    const particle = {
+      pool,
+      slot: -1,
+      pos: pos.clone(),
+      vel,
+      gravity,
+      ttl,
+      maxTtl: ttl,
+      scale,
+      dead: false,
+    };
+    particle.slot = pool.acquire(particle);
+    pool.setColor(particle.slot, colorHex);
+    pool.write(particle.slot, particle.pos, scale);
+    this.particles.push(particle);
+    return particle;
   }
 
   spawnBurst(pos, colorHex, count, speed, gravity = 14, ttl = 0.55, geo = this.smallBoxGeo) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 0.95,
-    });
-
+    const pool = geo === this.smokeGeo ? this.smokePool : this.boxPool;
     for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.copy(pos);
-      mesh.userData.isEffect = true;
-      this.scene.add(mesh);
-
-      const vx = (Math.random() - 0.5) * speed * 2;
-      const vy = Math.random() * speed * 1.1 + 1.2;
-      const vz = (Math.random() - 0.5) * speed * 2;
-
-      this.particles.push({
-        mesh,
-        vel: new THREE.Vector3(vx, vy, vz),
-        gravity,
-        ttl: ttl * (0.7 + Math.random() * 0.6),
-        maxTtl: ttl,
-        sharedMat: mat,
-      });
+      const vel = new THREE.Vector3(
+        (Math.random() - 0.5) * speed * 2,
+        Math.random() * speed * 1.1 + 1.2,
+        (Math.random() - 0.5) * speed * 2
+      );
+      this._spawnParticle(pool, pos, vel, gravity, ttl * (0.7 + Math.random() * 0.6), 1, colorHex);
     }
   }
 
@@ -54,28 +181,19 @@ export class ParticleFX {
   }
 
   spawnSmoke(pos) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: '#5a6068',
-      transparent: true,
-      opacity: 0.65,
-    });
-    const mesh = new THREE.Mesh(this.smokeGeo, mat);
-    mesh.position.copy(pos);
-    mesh.userData.isEffect = true;
-    this.scene.add(mesh);
-
-    this.particles.push({
-      mesh,
-      vel: new THREE.Vector3(
+    this._spawnParticle(
+      this.smokePool,
+      pos,
+      new THREE.Vector3(
         (Math.random() - 0.5) * 0.8,
         2.2 + Math.random() * 1.2,
         (Math.random() - 0.5) * 0.8
       ),
-      gravity: -0.6,
-      ttl: 1.1,
-      maxTtl: 1.1,
-      sharedMat: null,
-    });
+      -0.6,
+      1.1,
+      1,
+      '#5a6068'
+    );
   }
 
   spawnFire(pos) {
@@ -84,96 +202,55 @@ export class ParticleFX {
   }
 
   spawnTireSmoke(pos) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: '#cfd6de',
-      transparent: true,
-      opacity: 0.38,
-    });
-    const mesh = new THREE.Mesh(this.smokeGeo, mat);
-    mesh.position.copy(pos);
-    mesh.scale.setScalar(0.85);
-    mesh.userData.isEffect = true;
-    this.scene.add(mesh);
-
-    this.particles.push({
-      mesh,
-      vel: new THREE.Vector3(
+    this._spawnParticle(
+      this.smokePool,
+      pos,
+      new THREE.Vector3(
         (Math.random() - 0.5) * 1.4,
         0.75 + Math.random() * 0.6,
         (Math.random() - 0.5) * 1.4
       ),
-      gravity: -0.35,
-      ttl: 0.55,
-      maxTtl: 0.55,
-      sharedMat: null,
-    });
+      -0.35,
+      0.55,
+      0.85,
+      '#cfd6de'
+    );
   }
 
   spawnTurboFlame(pos, backwardDir) {
     const color = Math.random() < 0.45 ? '#38bdf8' : '#ff7b1c';
-    const mat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.9,
-    });
-    const mesh = new THREE.Mesh(this.smallBoxGeo, mat);
-    mesh.position.copy(pos);
-    mesh.scale.setScalar(1.35);
-    mesh.userData.isEffect = true;
-    this.scene.add(mesh);
-
-    this.particles.push({
-      mesh,
-      vel: new THREE.Vector3(
+    this._spawnParticle(
+      this.boxPool,
+      pos,
+      new THREE.Vector3(
         backwardDir.x * (6 + Math.random() * 3) + (Math.random() - 0.5) * 0.9,
         0.4 + (Math.random() - 0.5) * 0.5,
         backwardDir.z * (6 + Math.random() * 3) + (Math.random() - 0.5) * 0.9
       ),
-      gravity: 0.5,
-      ttl: 0.16,
-      maxTtl: 0.16,
-      sharedMat: null,
-    });
+      0.5,
+      0.16,
+      1.35,
+      color
+    );
   }
 
   spawnSkidMark(x, y, z, yaw) {
-    if (this.skidMarks.length >= 90) {
-      const oldest = this.skidMarks.shift();
-      this.scene.remove(oldest.mesh);
-      oldest.mesh.material.dispose();
-    }
-    const mat = new THREE.MeshBasicMaterial({
-      color: '#111317',
-      transparent: true,
-      opacity: 0.48,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(this.skidGeo, mat);
-    mesh.position.set(x, y, z);
-    mesh.rotation.y = yaw;
-    mesh.userData.isEffect = true;
-    this.scene.add(mesh);
-    this.skidMarks.push({ mesh, ttl: 4.5, maxTtl: 4.5 });
+    const skid = { slot: -1, ttl: 4.5, maxTtl: 4.5, dead: false, pos: new THREE.Vector3(x, y, z), yaw };
+    skid.slot = this.skidPool.acquire(skid);
+    this.skidPool.write(skid.slot, skid.pos, 1, yaw);
+    this.skidMarks.push(skid);
   }
 
   spawnExplosion(pos) {
-    // Expanding orange fireball
-    const mat = new THREE.MeshBasicMaterial({
-      color: '#ff6a1a',
-      transparent: true,
-      opacity: 0.92,
-    });
-    const ball = new THREE.Mesh(this.fireballGeo, mat);
-    ball.position.copy(pos);
-    ball.scale.setScalar(0.8);
-    ball.userData.isEffect = true;
-    this.scene.add(ball);
-
-    this.fireballs.push({
-      mesh: ball,
-      ttl: 0.65,
-      maxTtl: 0.65,
-    });
+    const fireball = this.fireballs[this._fireballCursor];
+    this._fireballCursor = (this._fireballCursor + 1) % this.fireballs.length;
+    fireball.active = true;
+    fireball.ttl = 0.65;
+    fireball.maxTtl = 0.65;
+    fireball.mesh.visible = true;
+    fireball.mesh.position.copy(pos);
+    fireball.mesh.scale.setScalar(0.8);
+    fireball.mesh.material.opacity = 0.9;
 
     this.spawnBurst(pos, '#ff9a24', 24, 11, 12, 0.9, this.smokeGeo);
     this.spawnBurst(pos, '#ffdf5c', 18, 14, 15, 0.65, this.smallBoxGeo);
@@ -182,47 +259,53 @@ export class ParticleFX {
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
+      if (p.dead) {
+        this.particles.splice(i, 1);
+        continue;
+      }
       p.ttl -= dt;
       if (p.ttl <= 0) {
-        this.scene.remove(p.mesh);
-        if (!p.sharedMat) p.mesh.material.dispose();
+        p.pool.release(p.slot, p);
         this.particles.splice(i, 1);
         continue;
       }
       p.vel.y -= p.gravity * dt;
-      p.mesh.position.addScaledVector(p.vel, dt);
-      if (p.mesh.position.y < 0.06) {
-        p.mesh.position.y = 0.06;
+      p.pos.addScaledVector(p.vel, dt);
+      if (p.pos.y < 0.06) {
+        p.pos.y = 0.06;
         p.vel.y *= -0.25;
         p.vel.x *= 0.7;
         p.vel.z *= 0.7;
       }
+      p.pool.write(p.slot, p.pos, p.scale);
     }
 
-    for (let i = this.fireballs.length - 1; i >= 0; i--) {
-      const fb = this.fireballs[i];
+    for (const fb of this.fireballs) {
+      if (!fb.active) continue;
       fb.ttl -= dt;
       if (fb.ttl <= 0) {
-        this.scene.remove(fb.mesh);
-        fb.mesh.material.dispose();
-        this.fireballs.splice(i, 1);
+        fb.active = false;
+        fb.mesh.visible = false;
         continue;
       }
       const progress = 1 - fb.ttl / fb.maxTtl;
-      const scale = 0.8 + progress * 4.6;
-      fb.mesh.scale.setScalar(scale);
+      fb.mesh.scale.setScalar(0.8 + progress * 4.6);
       fb.mesh.material.opacity = (1 - progress) * 0.9;
     }
 
     for (let i = this.skidMarks.length - 1; i >= 0; i--) {
       const sm = this.skidMarks[i];
+      if (sm.dead) {
+        this.skidMarks.splice(i, 1);
+        continue;
+      }
       sm.ttl -= dt;
       if (sm.ttl <= 0) {
-        this.scene.remove(sm.mesh);
-        sm.mesh.material.dispose();
+        this.skidPool.release(sm.slot, sm);
         this.skidMarks.splice(i, 1);
-      } else {
-        sm.mesh.material.opacity = (sm.ttl / sm.maxTtl) * 0.48;
+      } else if (sm.ttl < 0.9) {
+        // Shrink out over the last moment (per-instance opacity not available).
+        this.skidPool.write(sm.slot, sm.pos, Math.max(0.01, sm.ttl / 0.9), sm.yaw);
       }
     }
   }
