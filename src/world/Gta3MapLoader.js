@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 import { AssetManager } from '../rw/assetManager.js';
 import { parseCol } from '../rw/colParser.js';
 import { fetchText, parseGtaDat, parseIde, parseIpl } from '../rw/mapParser.js';
+import { mergeStaticMeshes } from './staticMerge.js';
 
 export const MAP_WORLD_SCALE = 1.12;
 
@@ -1384,6 +1385,10 @@ export class Gta3MapLoader {
       if (groundColliderCount === 0) {
         throw new Error('No playable ground collision could be built for the requested GTA III region.');
       }
+
+      // Collapse per-instance clones into one mesh per material/shadow
+      // group before the region goes live (draw-call reduction).
+      mergeStaticMeshes(nextRoot);
 
       this.scene.add(nextRoot);
       const oldRoot = this.worldRoot;
