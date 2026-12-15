@@ -9,6 +9,11 @@ const CAMERA_DISTANCE = 5.4;
 const CAMERA_HEIGHT_OFFSET = 1.45;
 const MOUSE_SENSITIVITY = 0.0022;
 
+// Reused camera-collision ray temps (updateCamera runs every frame on foot).
+const _camFrom = new CANNON.Vec3();
+const _camTo = new CANNON.Vec3();
+const _camRayResult = new CANNON.RaycastResult();
+
 export class PlayerController {
   /**
    * @param {THREE.Scene} scene
@@ -675,10 +680,13 @@ export class PlayerController {
     const desiredZ = targetZ + Math.cos(this.cameraYaw) * horizDist;
 
     // Physics raycast from player head to desired camera to prevent clipping into buildings
-    const from = new CANNON.Vec3(targetX, targetY, targetZ);
-    const to = new CANNON.Vec3(desiredX, desiredY, desiredZ);
-    const result = new CANNON.RaycastResult();
-    this.world.raycastClosest(from, to, { skipBackfaces: true }, result);
+    _camFrom.set(targetX, targetY, targetZ);
+    _camTo.set(desiredX, desiredY, desiredZ);
+    _camRayResult.reset();
+    this.world.raycastClosest(_camFrom, _camTo, { skipBackfaces: true }, _camRayResult);
+    const result = _camRayResult;
+    const from = _camFrom;
+    const to = _camTo;
 
     if (result.hasHit && result.body !== this.body) {
       // Pull camera slightly in front of the wall hit point

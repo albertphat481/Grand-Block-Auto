@@ -2333,10 +2333,13 @@ function maintainPlayableSurface(dt) {
     body.position.y >= ground.height - 4.0 &&
     body.position.y <= ground.height + 24
   ) {
-    lastSafePositions.set(body, {
-      position: body.position.clone(),
-      quaternion: body.quaternion.clone(),
-    });
+    let safe = lastSafePositions.get(body);
+    if (!safe) {
+      safe = { position: new CANNON.Vec3(), quaternion: new CANNON.Quaternion() };
+      lastSafePositions.set(body, safe);
+    }
+    safe.position.copy(body.position);
+    safe.quaternion.copy(body.quaternion);
     unsupportedDuration = 0;
     return;
   }
@@ -2889,6 +2892,13 @@ let smokeEmitAccum = 0;
 let nextMinimapRender = 0;
 let lastClockText = '';
 let lastSpeedText = '';
+let lastCrosshairAiming = null;
+// Reused rocket-trail raycast temps (per rocket per frame).
+const _rocketPrevPos = new THREE.Vector3();
+const _rocketFrom = new CANNON.Vec3();
+const _rocketTo = new CANNON.Vec3();
+const _rocketHitRay = new CANNON.RaycastResult();
+const _rocketImpact = new THREE.Vector3();
 let lastShadowX = Infinity;
 let lastShadowRefresh = -1;
 let lastShadowZ = Infinity;
@@ -3205,24 +3215,27 @@ function animate() {
   for (let i = activeRockets.length - 1; i >= 0; i--) {
     const r = activeRockets[i];
     r.ttl -= dt;
-    const prevPos = r.mesh.position.clone();
+    _rocketPrevPos.copy(r.mesh.position);
     r.mesh.position.addScaledVector(r.vel, dt);
     if (emitSmokeNow) fx.spawnSmoke(r.mesh.position);
-    const hitRay = new CANNON.RaycastResult();
+    _rocketHitRay.reset();
+    _rocketFrom.set(_rocketPrevPos.x, _rocketPrevPos.y, _rocketPrevPos.z);
+    _rocketTo.set(r.mesh.position.x, r.mesh.position.y, r.mesh.position.z);
     world.raycastClosest(
-      new CANNON.Vec3(prevPos.x, prevPos.y, prevPos.z),
-      new CANNON.Vec3(r.mesh.position.x, r.mesh.position.y, r.mesh.position.z),
+      _rocketFrom,
+      _rocketTo,
       { skipBackfaces: true },
-      hitRay
+      _rocketHitRay
     );
+    const hitRay = _rocketHitRay;
     const hitSomething =
       hitRay.hasHit &&
       hitRay.body !== player.body &&
       hitRay.body !== r.ownerBody;
     if (hitSomething || r.ttl <= 0) {
       const impactPos = hitSomething
-        ? new THREE.Vector3(hitRay.hitPointWorld.x, hitRay.hitPointWorld.y, hitRay.hitPointWorld.z)
-        : r.mesh.position.clone();
+        ? _rocketImpact.set(hitRay.hitPointWorld.x, hitRay.hitPointWorld.y, hitRay.hitPointWorld.z)
+        : _rocketImpact.copy(r.mesh.position);
       scene.remove(r.mesh);
       activeRockets.splice(i, 1);
       detonateRocket(impactPos, Boolean(r.is47mm), hitSomething ? hitRay.body : null, r.ownerBody || null);
@@ -3484,10 +3497,11 @@ function animate() {
     }
   }
 
-  crosshair.classList.toggle(
-    'aiming',
-    !activeVehicle && player.weapon !== 'fist' && player.isAiming
-  );
+  const crosshairAiming = !activeVehicle && player.weapon !== 'fist' && player.isAiming;
+  if (crosshairAiming !== lastCrosshairAiming) {
+    lastCrosshairAiming = crosshairAiming;
+    crosshair.classList.toggle('aiming', crosshairAiming);
+  }
 
   // Synthesized audio (engine, H horn, police siren on wanted or emergency vehicle horn)
   soundEngine.updateEngine(
