@@ -3019,11 +3019,9 @@ function animate() {
         (aiGround && cp.y < aiGround.height - 2.5);
       if (fellUnder) {
         const focusP = activeVehicle ? activeVehicle.body.position : player.body.position;
-        const nearRoad = gta3Loader.allInstances.find(
+        const nearRoad = gta3Loader.findRoadNear(focusP.x, focusP.z, 32, 90,
           (inst) =>
             inst.modelName.toLowerCase().includes('road') &&
-            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) > 32 &&
-            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) < 90 &&
             cars.every((c) => Math.hypot(c.body.position.x - inst.worldX, c.body.position.z - inst.worldZ) > 10)
         );
         if (nearRoad) {
@@ -3096,11 +3094,8 @@ function animate() {
 
       // If police cruiser is out of visible range or on a different elevation, bring it onto a visible nearby road
       if ((dist > 110 || dy > 6.5) && gameReady && !gta3Loader.loadingRegion) {
-        const interceptRoad = gta3Loader.allInstances.find(
-          (inst) =>
-            inst.modelName.toLowerCase().includes('road') &&
-            Math.hypot(inst.worldX - targetPos.x, inst.worldZ - targetPos.z) > 36 &&
-            Math.hypot(inst.worldX - targetPos.x, inst.worldZ - targetPos.z) < 70
+        const interceptRoad = gta3Loader.findRoadNear(targetPos.x, targetPos.z, 36, 70,
+          (inst) => inst.modelName.toLowerCase().includes('road')
         );
         if (interceptRoad) {
           const ry = gta3Loader.getSurfaceY(interceptRoad.worldX, interceptRoad.worldZ, targetPos.y);
