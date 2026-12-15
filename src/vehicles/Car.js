@@ -24,7 +24,7 @@ export class Car {
    * @param {THREE.Vector3} options.position
    * @param {number} [options.yaw=0]
    */
-  constructor(scene, world, carMaterial, { color, position, yaw = 0, name = 'KURUMA' }) {
+  constructor(scene, world, carMaterial, { color, position, yaw = 0, name = 'TOYOTA CAMRY TRD' }) {
     this.scene = scene;
     this.world = world;
     this.color = color;
@@ -37,21 +37,33 @@ export class Car {
     const upper = name.toUpperCase();
     this.isMgTank = upper.includes('MASCHINENGEWEHR');
     this.isTank = this.isMgTank || upper.includes('PANZER') || upper.includes('TANK');
-    this.isSwat = upper === 'ENFORCER';
-    this.isFiretruck = upper === 'FIRETRUCK';
-    this.isHeavy = this.isTank || this.isFiretruck || this.isSwat || upper === 'AMBULANCE';
-    this.isBulletproof = this.isTank || this.isSwat; // 14.5mm tank armor & SWAT Enforcer deflect small-arms fire
+    this.isPolice = upper.includes('POLICE');
+    this.isSwat = upper.includes('SWAT') || upper.includes('BEARCAT');
+    this.isFiretruck = upper.includes('FIRETRUCK');
+    this.isAmbulance = upper.includes('AMBULANCE');
+    this.isEmergency = this.isPolice || this.isSwat || this.isFiretruck || this.isAmbulance;
+    this.isHeavy = this.isTank || this.isFiretruck || this.isSwat || this.isAmbulance;
+    this.isBulletproof = this.isTank || this.isSwat; // 14.5mm tank armor & SWAT BearCat deflect small-arms fire
     this.isSport =
-      ['INFERNUS', 'CHEETAH', 'BANSHEE', 'STALLION', 'DIABLO'].includes(upper) ||
+      upper.includes('AVENTADOR') ||
+      upper.includes('MCLAREN') ||
+      upper.includes('VIPER') ||
+      upper.includes('MUSTANG') ||
+      upper.includes('CHARGER R/T') ||
       upper.includes('FERRARI') ||
       upper.includes('URUS');
+    this.isSuvOrPickup =
+      upper.includes('RAPTOR') ||
+      upper.includes('F-150') ||
+      upper.includes('HUMMER') ||
+      upper.includes('CHEROKEE');
     this.mass = this.isTank
       ? 3900
       : this.isFiretruck
         ? 3100
         : this.isSwat
           ? 2250
-          : upper === 'AMBULANCE'
+          : this.isAmbulance
             ? 1850
             : this.isSport
               ? 1120
@@ -64,9 +76,9 @@ export class Car {
           ? 122 / 3.6
           : this.isSwat
             ? 132 / 3.6
-            : upper === 'BOBCAT' || upper === 'PATRIOT' || upper === 'LANDSTALKER'
+            : this.isSuvOrPickup
               ? 142 / 3.6
-              : upper.includes('FERRARI') || upper.includes('URUS')
+              : upper.includes('FERRARI') || upper.includes('URUS') || upper.includes('AVENTADOR') || upper.includes('MCLAREN')
                 ? 178 / 3.6
                 : MAX_FORWARD_SPEED;
     this.health = this.isMgTank
@@ -77,7 +89,7 @@ export class Car {
           ? 260
           : this.isFiretruck
             ? 220
-            : upper === 'BOBCAT' || upper === 'PATRIOT' || upper === 'LANDSTALKER' || upper === 'AMBULANCE'
+            : this.isSuvOrPickup || this.isAmbulance
               ? 145
               : 100;
     this.maxHealth = this.health;
@@ -350,25 +362,25 @@ export class Car {
     const handbrake = Boolean(input && input.handbrake);
     const boostMult = input && input.boost ? 1.4 : 1.0;
     const isSuper =
-      this.name === 'INFERNUS' ||
-      this.name === 'CHEETAH' ||
+      this.name.includes('AVENTADOR') ||
+      this.name.includes('MCLAREN') ||
       this.name.includes('FERRARI') ||
       this.name.includes('URUS');
-    const isSport = isSuper || this.name === 'BANSHEE' || this.name === 'STALLION' || this.name === 'DIABLO';
-    const isPolice = this.name === 'POLICE' || this.name === 'MAFIA';
+    const isSport = this.isSport;
+    const isPoliceOrVip = this.isPolice || this.name.includes('MERCEDES');
     const isHeavy = this.isHeavy;
     const powerMult =
-      this.name.includes('FERRARI')
+      this.name.includes('FERRARI') || this.name.includes('AVENTADOR')
         ? 1.38
-        : this.name.includes('URUS')
+        : this.name.includes('URUS') || this.name.includes('MCLAREN')
           ? 1.34
           : isSuper
             ? 1.32
-            : this.name === 'DIABLO'
+            : this.name.includes('CHARGER R/T')
               ? 1.24
               : isSport
                 ? 1.16
-                : isPolice
+                : isPoliceOrVip
                   ? 1.1
                   : isHeavy
                     ? 0.88

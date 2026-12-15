@@ -569,7 +569,7 @@ export class OnlineManager {
     remote.hp = typeof msg.hp === 'number' ? msg.hp : 100;
     remote.kills = typeof msg.kills === 'number' ? msg.kills : 0;
 
-    const nextCarName = msg.carName || 'KURUMA';
+    const nextCarName = msg.carName || 'TOYOTA CAMRY TRD';
     const nextCarColor = msg.carColor || '#26466b';
     if (remote.carName !== nextCarName || remote.carColor !== nextCarColor) {
       remote.carName = nextCarName;
@@ -635,7 +635,7 @@ export class OnlineManager {
       pedRoot,
       human,
       carGroup: null,
-      carName: 'KURUMA',
+      carName: 'TOYOTA CAMRY TRD',
       carColor: '#26466b',
       nameplate,
       targetPos: new THREE.Vector3(),
@@ -649,7 +649,7 @@ export class OnlineManager {
       walkCycle: 0,
       lastSeen: performance.now(),
     };
-    this._rebuildRemoteCar(remote, 'KURUMA', '#26466b');
+    this._rebuildRemoteCar(remote, 'TOYOTA CAMRY TRD', '#26466b');
     return remote;
   }
 

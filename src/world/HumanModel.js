@@ -15,29 +15,32 @@ function cachedGeo(key, factory) {
  * Cached once globally so Player, all NPCs, and all Online Players share GPU buffers.
  */
 export function getHumanoidGeometries() {
-  return cachedGeo('humanoid_hipoly_v1', () => {
-    // Sculpted anatomical torso (waist -> ribcage -> broad shoulders)
+  return cachedGeo('humanoid_hipoly_v2', () => {
+    // High-poly sculpted anatomical torso (hips -> waist -> ribcage -> broad pecs/shoulders)
     const torsoProfile = [
       new THREE.Vector2(0.01, -0.30),
-      new THREE.Vector2(0.18, -0.29),
-      new THREE.Vector2(0.175, -0.18),
-      new THREE.Vector2(0.195, -0.02),
-      new THREE.Vector2(0.235, 0.16),
-      new THREE.Vector2(0.245, 0.25),
-      new THREE.Vector2(0.14, 0.30),
+      new THREE.Vector2(0.175, -0.295),
+      new THREE.Vector2(0.182, -0.24),
+      new THREE.Vector2(0.172, -0.17),
+      new THREE.Vector2(0.186, -0.06),
+      new THREE.Vector2(0.215, 0.06),
+      new THREE.Vector2(0.242, 0.17),
+      new THREE.Vector2(0.248, 0.24),
+      new THREE.Vector2(0.21, 0.285),
+      new THREE.Vector2(0.13, 0.305),
       new THREE.Vector2(0.08, 0.31),
     ];
-    const torso = new THREE.LatheGeometry(torsoProfile, 20);
+    const torso = new THREE.LatheGeometry(torsoProfile, 36);
 
     // Open-front inner tee shirt insert
-    const innerTee = new THREE.CylinderGeometry(0.105, 0.095, 0.50, 12);
+    const innerTee = new THREE.CylinderGeometry(0.106, 0.095, 0.50, 24);
 
-    // Popped leather jacket collar
+    // Popped leather jacket collar + lapels
     const collar = new THREE.CylinderGeometry(
       0.155,
-      0.175,
-      0.11,
-      16,
+      0.178,
+      0.115,
+      28,
       1,
       true,
       Math.PI * 0.16,
@@ -45,62 +48,75 @@ export function getHumanoidGeometries() {
     );
 
     // Sculpted waist belt + metallic buckle
-    const belt = new THREE.CylinderGeometry(0.195, 0.195, 0.068, 18);
-    const buckle = new THREE.BoxGeometry(0.075, 0.055, 0.04);
+    const belt = new THREE.CylinderGeometry(0.196, 0.196, 0.068, 32);
+    const buckle = new THREE.BoxGeometry(0.075, 0.055, 0.042);
 
-    // Neck & sculpted cranium + jaw
-    const neck = new THREE.CylinderGeometry(0.068, 0.082, 0.12, 14);
-    const head = new THREE.SphereGeometry(0.148, 20, 16);
+    // Neck & high-poly sculpted cranium + nose + ears + brow
+    const neck = new THREE.CylinderGeometry(0.068, 0.084, 0.125, 24);
+    const head = new THREE.SphereGeometry(0.148, 32, 24);
+    const nose = new THREE.ConeGeometry(0.024, 0.052, 12);
+    nose.rotateX(Math.PI / 2.2);
+    const ear = new THREE.SphereGeometry(0.028, 12, 10);
+    ear.scale(0.55, 1.25, 0.85);
     const hair = new THREE.SphereGeometry(
-      0.156,
+      0.157,
+      32,
       20,
-      14,
       0,
       Math.PI * 2,
       0,
       Math.PI * 0.58
     );
-    const bangs = new THREE.BoxGeometry(0.21, 0.055, 0.1);
-    const shades = new THREE.BoxGeometry(0.225, 0.042, 0.06);
+    const bangs = new THREE.CapsuleGeometry(0.032, 0.14, 8, 14);
+    bangs.rotateZ(Math.PI / 2);
+    const shadeLens = new THREE.CylinderGeometry(0.038, 0.036, 0.02, 16);
+    shadeLens.rotateX(Math.PI / 2);
+    const shadeBridge = new THREE.BoxGeometry(0.045, 0.012, 0.02);
 
     // Hats (Fedora, Baseball Cap, LCPD Peaked Cap)
-    const fedoraBrim = new THREE.CylinderGeometry(0.215, 0.215, 0.022, 18);
-    const fedoraCrown = new THREE.CylinderGeometry(0.125, 0.145, 0.105, 16);
+    const fedoraBrim = new THREE.CylinderGeometry(0.215, 0.215, 0.022, 32);
+    const fedoraCrown = new THREE.CylinderGeometry(0.125, 0.145, 0.105, 28);
     const capDome = new THREE.SphereGeometry(
       0.158,
+      28,
       18,
-      12,
       0,
       Math.PI * 2,
       0,
       Math.PI * 0.52
     );
-    const capVisor = new THREE.CylinderGeometry(0.15, 0.16, 0.018, 14, 1, false, -Math.PI * 0.35, Math.PI * 0.7);
-    const copBadge = new THREE.BoxGeometry(0.045, 0.045, 0.02);
+    const capVisor = new THREE.CylinderGeometry(0.15, 0.165, 0.018, 24, 1, false, -Math.PI * 0.35, Math.PI * 0.7);
+    const copBadge = new THREE.CylinderGeometry(0.026, 0.026, 0.018, 16);
+    copBadge.rotateX(Math.PI / 2);
 
-    // Sculpted arm (deltoid shoulder cap + tapered sleeve + rounded hand)
-    const shoulder = new THREE.SphereGeometry(0.092, 14, 12);
+    // Sculpted high-poly arm (deltoid -> bicep -> elbow -> forearm -> cuff -> hand + thumb)
+    const shoulder = new THREE.SphereGeometry(0.094, 24, 18);
     const sleeveProfile = [
-      new THREE.Vector2(0.055, -0.42),
-      new THREE.Vector2(0.064, -0.28),
-      new THREE.Vector2(0.078, -0.10),
-      new THREE.Vector2(0.084, 0.0),
+      new THREE.Vector2(0.052, -0.42),
+      new THREE.Vector2(0.058, -0.35),
+      new THREE.Vector2(0.068, -0.24),
+      new THREE.Vector2(0.066, -0.18),
+      new THREE.Vector2(0.082, -0.09),
+      new THREE.Vector2(0.086, 0.0),
     ];
-    const sleeve = new THREE.LatheGeometry(sleeveProfile, 14);
-    const hand = new THREE.SphereGeometry(0.058, 12, 10);
+    const sleeve = new THREE.LatheGeometry(sleeveProfile, 24);
+    const hand = new THREE.SphereGeometry(0.056, 18, 14);
+    const thumb = new THREE.CapsuleGeometry(0.016, 0.032, 6, 10);
 
-    // Sculpted leg (thigh -> knee -> tapered calf/cuff + cargo pocket + rounded boot)
+    // Sculpted high-poly leg (thigh -> knee -> calf -> ankle -> sole + boot upper)
     const legProfile = [
-      new THREE.Vector2(0.072, -0.62),
-      new THREE.Vector2(0.084, -0.45),
-      new THREE.Vector2(0.088, -0.30),
-      new THREE.Vector2(0.102, -0.12),
-      new THREE.Vector2(0.106, 0.0),
+      new THREE.Vector2(0.070, -0.62),
+      new THREE.Vector2(0.076, -0.54),
+      new THREE.Vector2(0.088, -0.42),
+      new THREE.Vector2(0.084, -0.31),
+      new THREE.Vector2(0.104, -0.15),
+      new THREE.Vector2(0.108, 0.0),
     ];
-    const leg = new THREE.LatheGeometry(legProfile, 14);
+    const leg = new THREE.LatheGeometry(legProfile, 24);
     const pocket = new THREE.BoxGeometry(0.036, 0.13, 0.11);
-    const boot = new THREE.CapsuleGeometry(0.066, 0.10, 6, 12);
+    const boot = new THREE.CapsuleGeometry(0.066, 0.11, 10, 18);
     boot.rotateX(Math.PI / 2);
+    const bootSole = new THREE.BoxGeometry(0.13, 0.032, 0.23);
 
     return {
       torso,
@@ -110,9 +126,12 @@ export function getHumanoidGeometries() {
       buckle,
       neck,
       head,
+      nose,
+      ear,
       hair,
       bangs,
-      shades,
+      shadeLens,
+      shadeBridge,
       fedoraBrim,
       fedoraCrown,
       capDome,
@@ -121,9 +140,11 @@ export function getHumanoidGeometries() {
       shoulder,
       sleeve,
       hand,
+      thumb,
       leg,
       pocket,
       boot,
+      bootSole,
     };
   });
 }
@@ -222,6 +243,14 @@ export function buildHighPolyHumanoid({
   cranium.castShadow = castShadow;
   headGroup.add(cranium);
 
+  const nose = new THREE.Mesh(g.nose, skinMat);
+  nose.position.set(0, -0.005, 0.148);
+  const earL = new THREE.Mesh(g.ear, skinMat);
+  earL.position.set(0.136, 0.0, 0.0);
+  const earR = new THREE.Mesh(g.ear, skinMat);
+  earR.position.set(-0.136, 0.0, 0.0);
+  headGroup.add(nose, earL, earR);
+
   const hairTop = new THREE.Mesh(g.hair, hairMat);
   hairTop.scale.set(0.97, 1.1, 1.04);
   hairTop.position.set(0, 0.02, -0.01);
@@ -229,15 +258,18 @@ export function buildHighPolyHumanoid({
 
   if (hasJacketDetails) {
     const bangs = new THREE.Mesh(g.bangs, hairMat);
-    bangs.position.set(0, 0.11, 0.11);
-    bangs.rotation.x = 0.18;
+    bangs.position.set(0, 0.115, 0.105);
     headGroup.add(bangs);
   }
 
   if (shades) {
-    const shadesMesh = new THREE.Mesh(g.shades, shoeMat);
-    shadesMesh.position.set(0, 0.01, 0.125);
-    headGroup.add(shadesMesh);
+    const lensL = new THREE.Mesh(g.shadeLens, shoeMat);
+    lensL.position.set(0.05, 0.018, 0.138);
+    const lensR = new THREE.Mesh(g.shadeLens, shoeMat);
+    lensR.position.set(-0.05, 0.018, 0.138);
+    const bridge = new THREE.Mesh(g.shadeBridge, shoeMat);
+    bridge.position.set(0, 0.022, 0.145);
+    headGroup.add(lensL, lensR, bridge);
   }
 
   if (hat === 'fedora' || hat === 'cop') {
@@ -291,7 +323,10 @@ export function buildHighPolyHumanoid({
     const hand = new THREE.Mesh(g.hand, skinMat);
     hand.scale.set(0.85, 1.15, 0.85);
     hand.position.y = -0.46;
-    pivot.add(hand);
+    const thumb = new THREE.Mesh(g.thumb, skinMat);
+    thumb.position.set(-side * 0.036, -0.445, 0.036);
+    thumb.rotation.x = 0.55;
+    pivot.add(hand, thumb);
 
     return pivot;
   };
@@ -318,7 +353,9 @@ export function buildHighPolyHumanoid({
     const boot = new THREE.Mesh(g.boot, shoeMat);
     boot.scale.set(1.05, 0.82, 1.05);
     boot.position.set(0, -0.66, 0.04);
-    pivot.add(boot);
+    const sole = new THREE.Mesh(g.bootSole, shoeMat);
+    sole.position.set(0, -0.71, 0.045);
+    pivot.add(boot, sole);
 
     return pivot;
   };

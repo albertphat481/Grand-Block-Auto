@@ -210,10 +210,10 @@ function buildGlassGeometry(variant) {
  * Creates a high-poly sculpted hood with power-bulges & aerodynamic creases.
  */
 function buildHoodGeometry(variant) {
-  return getCachedGeo(`hood_${variant}`, () => {
+  return getCachedGeo(`hood_${variant}_v2`, () => {
     const isSport = variant === 'sport' || variant === 'supercar' || variant === 'ferrari';
     const isUrus = variant === 'urus';
-    const geo = new THREE.BoxGeometry(isSport ? 1.38 : isUrus ? 1.54 : 1.46, 0.065, 1.16, 10, 2, 12);
+    const geo = new THREE.BoxGeometry(isSport ? 1.38 : isUrus ? 1.54 : 1.46, 0.065, 1.16, 18, 3, 18);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -234,8 +234,8 @@ function buildHoodGeometry(variant) {
  * Creates a rounded high-poly sculpted bumper with curved corners.
  */
 function buildBumperGeometry() {
-  return getCachedGeo('bumper_sculpted', () => {
-    const geo = new THREE.BoxGeometry(1.96, 0.21, 0.25, 16, 4, 6);
+  return getCachedGeo('bumper_sculpted_v2', () => {
+    const geo = new THREE.BoxGeometry(1.96, 0.21, 0.25, 24, 5, 8);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -252,11 +252,11 @@ function buildBumperGeometry() {
 }
 
 /**
- * Creates high-poly wheel parts: 36-seg rounded tire profile, 32-seg deep alloy barrel,
- * sculpted alloy spokes, drilled brake rotor disc, and Brembo brake caliper.
+ * Creates ultra-high-poly wheel parts: 48-seg rounded tire profile, 40-seg deep alloy barrel,
+ * sculpted alloy spokes, 36-seg drilled brake rotor disc, and Brembo brake caliper.
  */
 function getWheelGeometries() {
-  return getCachedGeo('wheel_parts_hipoly_v2', () => {
+  return getCachedGeo('wheel_parts_hipoly_v3', () => {
     const tireProfile = [
       new THREE.Vector2(0.22, -0.135),
       new THREE.Vector2(0.31, -0.15),
@@ -267,7 +267,7 @@ function getWheelGeometries() {
       new THREE.Vector2(0.31, 0.15),
       new THREE.Vector2(0.22, 0.135),
     ];
-    const tire = new THREE.LatheGeometry(tireProfile, 36);
+    const tire = new THREE.LatheGeometry(tireProfile, 48);
     tire.rotateZ(Math.PI / 2);
 
     const rimProfile = [
@@ -278,15 +278,15 @@ function getWheelGeometries() {
       new THREE.Vector2(0.205, 0.122),
       new THREE.Vector2(0.235, 0.13),
     ];
-    const rim = new THREE.LatheGeometry(rimProfile, 32);
+    const rim = new THREE.LatheGeometry(rimProfile, 40);
     rim.rotateZ(Math.PI / 2);
 
-    const hub = new THREE.CylinderGeometry(0.065, 0.075, 0.22, 20);
+    const hub = new THREE.CylinderGeometry(0.065, 0.075, 0.22, 28);
     hub.rotateZ(Math.PI / 2);
 
     const spoke = new THREE.BoxGeometry(0.19, 0.21, 0.04);
     const thinSpoke = new THREE.BoxGeometry(0.19, 0.215, 0.022);
-    const rotor = new THREE.CylinderGeometry(0.18, 0.18, 0.035, 28);
+    const rotor = new THREE.CylinderGeometry(0.18, 0.18, 0.035, 36);
     rotor.rotateZ(Math.PI / 2);
     const caliper = new THREE.BoxGeometry(0.08, 0.14, 0.095);
 
@@ -295,17 +295,17 @@ function getWheelGeometries() {
 }
 
 function getTrimGeometries() {
-  return getCachedGeo('trim_parts_hipoly', () => {
-    const exhaust = new THREE.CylinderGeometry(0.048, 0.052, 0.28, 14);
+  return getCachedGeo('trim_parts_hipoly_v2', () => {
+    const exhaust = new THREE.CylinderGeometry(0.048, 0.052, 0.28, 24);
     exhaust.rotateX(Math.PI / 2);
 
-    const headlightLens = new THREE.CylinderGeometry(0.07, 0.07, 0.06, 14);
+    const headlightLens = new THREE.CylinderGeometry(0.07, 0.07, 0.06, 24);
     headlightLens.rotateX(Math.PI / 2);
 
-    const mirrorPod = new THREE.SphereGeometry(0.09, 12, 10);
+    const mirrorPod = new THREE.SphereGeometry(0.09, 20, 16);
     mirrorPod.scale(1.15, 0.65, 0.9);
 
-    const fenderFlare = new THREE.TorusGeometry(0.42, 0.048, 10, 20, Math.PI);
+    const fenderFlare = new THREE.TorusGeometry(0.42, 0.048, 14, 32, Math.PI);
     fenderFlare.rotateY(Math.PI / 2);
 
     const handle = new THREE.BoxGeometry(0.04, 0.035, 0.16);
@@ -333,7 +333,7 @@ function getTrimGeometries() {
  * `car.glassMat`, `car.headlightMat`, `car.taillightMat`, and the 4 wheel groups.
  */
 export function buildHighPolyCarMesh(car, colorHex) {
-  const upperName = (car.name || 'KURUMA').toUpperCase();
+  const upperName = (car.name || 'TOYOTA CAMRY TRD').toUpperCase();
   if (upperName.includes('PANZER') || upperName.includes('TANK') || upperName.includes('MASCHINENGEWEHR')) {
     buildHighPolyTankMesh(car, colorHex);
     return;
@@ -343,20 +343,20 @@ export function buildHighPolyCarMesh(car, colorHex) {
   car.proceduralGroup = new THREE.Group();
   car.mesh.add(car.proceduralGroup);
 
-  const isPolice = upperName === 'POLICE';
+  const isPolice = upperName.includes('POLICE');
   const isFerrari = upperName.includes('FERRARI') || upperName.includes('430');
   const isUrus = upperName.includes('URUS');
-  const isSuper = isFerrari || upperName === 'INFERNUS' || upperName === 'CHEETAH';
-  const isDiablo = upperName === 'DIABLO';
-  const isSport = isSuper || isDiablo || upperName === 'BANSHEE' || upperName === 'STALLION';
-  const isTaxi = upperName === 'TAXI' || upperName === 'CABBIE';
-  const isCompact = upperName === 'MANANA';
-  const isPickup = upperName === 'BOBCAT';
-  const isSuv = isUrus || isPickup || upperName === 'PATRIOT' || upperName === 'LANDSTALKER';
-  const isFiretruck = upperName === 'FIRETRUCK';
-  const isSwat = upperName === 'ENFORCER';
-  const isVan = upperName === 'AMBULANCE' || isFiretruck || isSwat;
-  const isMafia = upperName === 'MAFIA';
+  const isSuper = isFerrari || upperName.includes('AVENTADOR') || upperName.includes('MCLAREN');
+  const isMuscle = upperName.includes('CHARGER R/T');
+  const isSport = isSuper || isMuscle || upperName.includes('VIPER') || upperName.includes('MUSTANG');
+  const isTaxi = upperName.includes('TAXI');
+  const isCompact = upperName.includes('GOLF');
+  const isPickup = upperName.includes('RAPTOR') || upperName.includes('F-150');
+  const isSuv = isUrus || isPickup || upperName.includes('HUMMER') || upperName.includes('CHEROKEE');
+  const isFiretruck = upperName.includes('FIRETRUCK');
+  const isSwat = upperName.includes('SWAT') || upperName.includes('BEARCAT');
+  const isVan = upperName.includes('AMBULANCE') || isFiretruck || isSwat;
+  const isLuxury = upperName.includes('MERCEDES') || upperName.includes('S600');
   const variant = isFerrari
     ? 'ferrari'
     : isUrus
@@ -385,7 +385,7 @@ export function buildHighPolyCarMesh(car, colorHex) {
           ? '#1a222d'
           : isVan
             ? '#edf1f5'
-            : isMafia
+            : isLuxury
               ? '#111419'
               : colorHex,
     roughness: isSwat ? 0.42 : isSuper || isUrus ? 0.2 : 0.25,
@@ -729,8 +729,8 @@ export function buildHighPolyCarMesh(car, colorHex) {
       inR.position.set(1.015, 0.04, 0.52);
       pg.add(inL, inR);
     }
-    if (isDiablo) {
-      // Diablo Stallion Muscle: protruding chrome V8 supercharger blower & dual side exhausts
+    if (isMuscle) {
+      // Dodge Charger R/T Muscle: protruding chrome V8 supercharger blower & dual side exhausts
       const blowerBlock = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.48), chromeMat);
       blowerBlock.position.set(0, 0.3, -1.25);
       const blowerIntake = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.26), darkTrimMat);
@@ -842,8 +842,8 @@ export function buildHighPolyCarMesh(car, colorHex) {
     const ambLightR = new THREE.Mesh(trim.lightbarDome, car.policeBlueMat);
     ambLightR.position.set(0.36, 1.18, -0.58);
     pg.add(stripe, crossH, crossV, ambLightL, ambLightR);
-  } else if (isMafia) {
-    // Mafia Leone Sentinel: rear window louvers & subtle decklid spoiler
+  } else if (isLuxury) {
+    // Mercedes-Benz S600: rear window louvers & subtle decklid spoiler
     const louverMat = darkTrimMat;
     for (let i = 0; i < 4; i++) {
       const slat = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.04, 0.1), louverMat);

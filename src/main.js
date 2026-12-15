@@ -635,7 +635,7 @@ function renderOnlineRoster() {
   const fp = activeVehicle ? activeVehicle.body.position : player.body.position;
   const rows = onlineManager.getPlayersList(fp, {
     inCar: Boolean(activeVehicle),
-    carName: activeVehicle?.name || 'KURUMA',
+    carName: activeVehicle?.name || 'TOYOTA CAMRY TRD',
     hp: playerHp,
   });
   rosterList.textContent = '';
@@ -791,40 +791,40 @@ const player = new PlayerController(
 
 const cars = [
   new Car(scene, world, carMaterial, {
-    color: '#8f2424', // Classic GTA III crimson Kuruma parked at curb near spawn
+    color: '#8f2424', // Toyota Camry TRD parked at curb near spawn
     position: mapWorldPosition(-6, 0.65, 15.3),
     yaw: Math.PI / 2,
-    name: 'KURUMA',
+    name: 'TOYOTA CAMRY TRD',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#e85d1a', // Exotic orange Infernus supercar parked nearby
+    color: '#e85d1a', // Lamborghini Aventador SVJ supercar parked nearby
     position: mapWorldPosition(6, 0.65, 15.3),
     yaw: -Math.PI / 2,
-    name: 'INFERNUS',
+    name: 'LAMBORGHINI AVENTADOR SVJ',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#4b593c', // Military olive Patriot 4x4 SUV
+    color: '#4b593c', // Hummer H1 Alpha 4x4 SUV
     position: mapWorldPosition(-10, 0.65, 28),
     yaw: 0,
-    name: 'PATRIOT',
+    name: 'HUMMER H1 ALPHA',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#c49622', // Liberty taxi parked at northeast curb
+    color: '#c49622', // Ford Crown Victoria Taxi parked at northeast curb
     position: mapWorldPosition(15.3, 0.65, -16),
     yaw: 0,
-    name: 'TAXI',
+    name: 'FORD CROWN VICTORIA TAXI',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#26466b', // Midnight blue Banshee parked at northwest curb
+    color: '#26466b', // Dodge Viper ACR parked at northwest curb
     position: mapWorldPosition(-17.2, 0.65, -24.8),
     yaw: -Math.PI / 2,
-    name: 'BANSHEE',
+    name: 'DODGE VIPER ACR',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#edf1f5', // Liberty City EMS Ambulance parked near Hospital
+    color: '#edf1f5', // Ford E-450 Ambulance parked near Hospital
     position: mapWorldPosition(-24, 0.65, -18),
     yaw: Math.PI / 2,
-    name: 'AMBULANCE',
+    name: 'FORD E-450 AMBULANCE',
   }),
   new Car(scene, world, carMaterial, {
     color: '#474f48', // PANZER 47MM #1 (Pay 'n' Spray grass lot)
@@ -851,28 +851,28 @@ const cars = [
     name: 'PANZERKAMPFWAGEN MASCHINENGEWEHR',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#1b1d24', // Diablo Stallion Muscle Car with chrome supercharger blower
+    color: '#1b1d24', // Dodge Charger R/T Muscle Car with chrome supercharger blower
     position: mapWorldPosition(-11.5, 0.65, 14),
     yaw: Math.PI / 2,
-    name: 'DIABLO',
+    name: 'DODGE CHARGER R/T',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#9c4c26', // Bobcat Pickup Truck with chrome roll bar
+    color: '#9c4c26', // Ford F-150 Raptor Pickup Truck with chrome roll bar
     position: mapWorldPosition(12.5, 0.65, 14),
     yaw: -Math.PI / 2,
-    name: 'BOBCAT',
+    name: 'FORD F-150 RAPTOR',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#c81d1d', // Liberty City Fire Engine with extension ladder & water cannon
+    color: '#c81d1d', // Pierce Arrow Firetruck with extension ladder & water cannon
     position: mapWorldPosition(-18, 0.65, 4),
     yaw: 0,
-    name: 'FIRETRUCK',
+    name: 'PIERCE ARROW FIRETRUCK',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#1a222d', // Enforcer SWAT Armored Van (bulletproof hull)
+    color: '#1a222d', // Lenco BearCat SWAT Armored Van (bulletproof hull)
     position: mapWorldPosition(18, 0.65, 4),
     yaw: Math.PI,
-    name: 'ENFORCER',
+    name: 'LENCO BEARCAT SWAT',
   }),
   new Car(scene, world, carMaterial, {
     color: '#d4b817', // Lamborghini Urus Super-SUV (Giallo Auge yellow)
@@ -881,7 +881,7 @@ const cars = [
     name: 'LAMBORGHINI URUS',
   }),
   new Car(scene, world, carMaterial, {
-    color: '#d41717', // Ferrari F430 Supercar (Rosso Corsa red)
+    color: '#d41717', // Ferrari 430 Supercar (Rosso Corsa red)
     position: mapWorldPosition(7.5, 0.65, 22),
     yaw: -Math.PI / 2,
     name: 'FERRARI 430',
@@ -900,59 +900,59 @@ const cars = [
   }),
 ];
 
-// 8 AI Traffic & Patrol Cars driving along real Portland roads
+// AI Traffic & Patrol Cars driving along real city roads
 const aiCars = [
   new AICar(scene, world, carMaterial, {
     color: '#5a636e',
-    name: 'SENTINEL',
+    name: 'BMW 540I M-SPORT',
     waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP / 2, CITY_GRID_STEP / 2, -CITY_GRID_STEP / 2, CITY_GRID_STEP / 2)),
     startIndex: 0,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#d4a11e',
-    name: 'CABBIE',
+    name: 'FORD CROWN VICTORIA TAXI',
     waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP * 1.5, -CITY_GRID_STEP / 2, -CITY_GRID_STEP / 2, CITY_GRID_STEP / 2)),
     startIndex: 1,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#4e6348',
-    name: 'MANANA',
+    name: 'VOLKSWAGEN GOLF GTI',
     waypoints: mapWorldRoute(createRoadLoop(CITY_GRID_STEP / 2, CITY_GRID_STEP * 1.5, -CITY_GRID_STEP * 1.5, CITY_GRID_STEP / 2)),
     startIndex: 2,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#9e2626',
-    name: 'STALLION',
+    name: 'FORD MUSTANG GT',
     waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP / 2, CITY_GRID_STEP * 1.5, CITY_GRID_STEP / 2, CITY_GRID_STEP * 1.5)),
     startIndex: 0,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#1b2636',
-    name: 'POLICE',
+    name: 'DODGE CHARGER POLICE',
     waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP * 1.5, CITY_GRID_STEP / 2, -CITY_GRID_STEP * 1.5, -CITY_GRID_STEP / 2)),
     startIndex: 3,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#e6b800',
-    name: 'CHEETAH',
+    name: 'MCLAREN 720S',
     waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP / 2, CITY_GRID_STEP * 1.5, -CITY_GRID_STEP / 2, CITY_GRID_STEP / 2)),
     startIndex: 1,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#2d4739',
-    name: 'LANDSTALKER',
+    name: 'JEEP GRAND CHEROKEE',
     waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP, CITY_GRID_STEP, -CITY_GRID_STEP, CITY_GRID_STEP)),
     startIndex: 2,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#12151a',
-    name: 'MAFIA',
+    name: 'MERCEDES-BENZ S600',
     waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP, CITY_GRID_STEP / 2, -CITY_GRID_STEP / 2, CITY_GRID_STEP)),
     startIndex: 0,
   }),
   new AICar(scene, world, carMaterial, {
     color: '#1a222d',
-    name: 'ENFORCER',
+    name: 'LENCO BEARCAT SWAT',
     waypoints: mapWorldRoute(createRoadLoop(-CITY_GRID_STEP * 1.5, CITY_GRID_STEP * 1.5, -CITY_GRID_STEP * 1.5, CITY_GRID_STEP * 1.5)),
     startIndex: 2,
   }),
@@ -967,9 +967,9 @@ for (const car of [...cars, ...aiCars.map((ai) => ai.car)]) {
   };
 }
 
-// Attach visible LCPD/SWAT officers inside AI Police & SWAT Enforcer vehicles
+// Attach visible LCPD/SWAT officers inside AI Police & SWAT vehicles
 for (const ai of aiCars) {
-  if (ai.car.name === 'POLICE' || ai.car.name === 'ENFORCER') {
+  if (ai.car.isPolice || ai.car.isSwat) {
     ai.officer = new PoliceOfficer(scene, ai.car);
   }
 }
@@ -2215,7 +2215,7 @@ function enterVehicle(car) {
   interactPrompt.classList.add('hidden');
   radioHud.textContent = soundEngine.getRadioStationName();
   radioHud.classList.remove('hidden');
-  vehicleNameHud.textContent = car.name || 'KURUMA';
+  vehicleNameHud.textContent = car.name || 'TOYOTA CAMRY TRD';
   vehicleNameHud.classList.remove('hidden');
   vehicleNameTimer = 2.8;
   if (car.isMgTank) {
@@ -3047,7 +3047,7 @@ function animate() {
     const focusP = activeVehicle ? activeVehicle.body.position : player.body.position;
     let policeNear = false;
     for (const ai of aiCars) {
-      if (ai.car.name === 'POLICE' && !ai.car.exploded) {
+      if (ai.car.isPolice && !ai.car.exploded) {
         if (Math.hypot(ai.car.body.position.x - focusP.x, ai.car.body.position.z - focusP.z) < 28) {
           policeNear = true;
           break;
@@ -3064,12 +3064,7 @@ function animate() {
 
   for (const car of cars) {
     const isPlayerCar = car === activeVehicle;
-    const hasEmergencyLights =
-      car.name === 'POLICE' ||
-      car.name === 'AMBULANCE' ||
-      car.name === 'FIRETRUCK' ||
-      car.name === 'ENFORCER';
-    car.sirenActive = isPlayerCar && hasEmergencyLights && (wantedLevel >= 1 || hornPressed);
+    car.sirenActive = isPlayerCar && car.isEmergency && (wantedLevel >= 1 || hornPressed);
     const carInput = isPlayerCar
       ? {
           forward: player.keys.forward,
@@ -3145,8 +3140,8 @@ function animate() {
     const isChasingCop =
       !ai.car.exploded &&
       !isWasted &&
-      ((wantedLevel >= 1 && ai.car.name === 'POLICE') ||
-        (wantedLevel >= 3 && ai.car.name === 'ENFORCER'));
+      ((wantedLevel >= 1 && ai.car.isPolice) ||
+        (wantedLevel >= 3 && ai.car.isSwat));
     ai.car.sirenActive = isChasingCop;
     const targetPos = activeVehicle ? activeVehicle.body.position : player.body.position;
     const targetSpeed = activeVehicle
@@ -3447,12 +3442,7 @@ function animate() {
   ) {
     soundEngine.playTireScreech(activeVehicle.speed * 0.045);
   }
-  const inEmergencyVehicle =
-    Boolean(activeVehicle) &&
-    (activeVehicle.name === 'POLICE' ||
-      activeVehicle.name === 'ENFORCER' ||
-      activeVehicle.name === 'AMBULANCE' ||
-      activeVehicle.name === 'FIRETRUCK');
+  const inEmergencyVehicle = Boolean(activeVehicle && activeVehicle.isEmergency);
   soundEngine.setHorn(Boolean(activeVehicle) && hornPressed && !inEmergencyVehicle);
   soundEngine.updateSiren(wantedLevel >= 1 || (inEmergencyVehicle && hornPressed), clock.elapsedTime);
 
@@ -3522,7 +3512,7 @@ function animate() {
         ? activeVehicle.speed
         : Math.hypot(player.body.velocity.x, player.body.velocity.z),
       inCar: Boolean(activeVehicle),
-      carName: activeVehicle?.name || 'KURUMA',
+      carName: activeVehicle?.name || 'TOYOTA CAMRY TRD',
       carColor: activeVehicle?.color || '#8f2424',
       weapon: player.weapon,
       isAiming: player.isAiming,
@@ -3552,7 +3542,7 @@ function animate() {
         x: ai.car.body.position.x,
         z: ai.car.body.position.z,
         color:
-          ai.car.name === 'POLICE' && wantedLevel >= 1
+          ai.car.isPolice && wantedLevel >= 1
             ? (Math.floor(nowSec * 6) % 2 === 0 ? '#ff3b3b' : '#3b9eff')
             : '#5aa9e6',
       })),
