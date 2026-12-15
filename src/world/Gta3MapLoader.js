@@ -1247,14 +1247,43 @@ export class Gta3MapLoader {
                 (hasUsableRenderBounds ||
                   (hasCollisionModel && size.x <= 250 && size.z <= 250))
               ) {
-                let body = hasCollisionModel
-                  ? createColGroundSurfaceBody(
-                      this.collisionModels.get(key),
-                      inst,
-                      nextRoot,
-                      this.worldMaterial
+                // Flat road slabs are rectangular: a Box collider is far
+                // cheaper in SAP/narrowphase than a Trimesh and matches the
+                // slab top exactly. Irregular/sloped pieces (land, bridges,
+                // ramps) keep the trimesh paths below.
+                const isFlatSlab =
+                  hasUsableRenderBounds &&
+                  size.y <= 2.5 &&
+                  !/(land|bank|cliff|coast|wall|bridge|ramp|overpass)/.test(key);
+                let body = null;
+                if (isFlatSlab) {
+                  body = new CANNON.Body({
+                    mass: 0,
+                    material: this.worldMaterial,
+                  });
+                  body.addShape(
+                    new CANNON.Box(
+                      new CANNON.Vec3(
+                        size.x / 2,
+                        Math.max(size.y, 0.2) / 2,
+                        size.z / 2
+                      )
                     )
-                  : null;
+                  );
+                  body.position.set(
+                    center.x,
+                    box.max.y - Math.max(size.y, 0.2) / 2,
+                    center.z
+                  );
+                }
+                if (!body && hasCollisionModel) {
+                  body = createColGroundSurfaceBody(
+                    this.collisionModels.get(key),
+                    inst,
+                    nextRoot,
+                    this.worldMaterial
+                  );
+                }
                 if (!body && hasUsableRenderBounds) {
                   body = createGroundSurfaceBody(
                     clone,

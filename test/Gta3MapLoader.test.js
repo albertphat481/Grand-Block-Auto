@@ -259,6 +259,80 @@ test('uses the traffic light COL box instead of a road-blocking render AABB', as
   assert.ok(player.position.y > 0.8, 'road collision should keep the player grounded');
 });
 
+test('uses a box collider for flat road slabs instead of COL/render trimeshes', async () => {
+  const scene = new THREE.Scene();
+  const world = new CANNON.World({
+    gravity: new CANNON.Vec3(0, -20, 0),
+  });
+  const loader = new Gta3MapLoader(scene, world, new CANNON.Material());
+  loader.worldRoot.position.z = 20;
+  loader.worldRoot.updateMatrixWorld(true);
+  loader.allInstances = [
+    {
+      modelName: 'road_tile',
+      worldX: 0,
+      worldZ: 20,
+      pos: [0, 0, 0],
+      scale: [1, 1, 1],
+      quat: [0, 0, 0, 1],
+    },
+  ];
+  loader.modelDb.set('road_tile', {
+    modelName: 'road_tile',
+    txdName: 'generic',
+  });
+  loader.collisionModels.set('road_tile', {
+    vertices: new Float32Array([
+      0, 0, 0,
+      20, 0, 0,
+      20, 20, 0,
+      0, 20, 0,
+    ]),
+    faces: [0, 1, 2, 0, 2, 3],
+    boxes: [{ min: [30, 0, -1], max: [40, 10, 1] }],
+    spheres: [],
+  });
+  loader._buildGroundIndex();
+  loader.assets.getDff = async () => ({});
+  loader.assets.getTxd = async () => new Map();
+  loader.assets.buildModel = async () =>
+    new THREE.Mesh(
+      new THREE.BoxGeometry(20, 20, 0.5),
+      new THREE.MeshBasicMaterial()
+    );
+
+  await loader._loadRegion(0, 20);
+
+  assert.ok(
+    loader.mapBodies.some((body) =>
+      body.shapes.some((shape) => shape instanceof CANNON.Box && !(shape instanceof CANNON.Trimesh))
+    ),
+    'expected a Box ground collider for the flat road slab'
+  );
+  assert.equal(
+    loader.mapBodies.some((body) =>
+      body.shapes.some((shape) => shape instanceof CANNON.Trimesh)
+    ),
+    false,
+    'flat road slab should not also build trimesh colliders'
+  );
+
+  const onSlab = new CANNON.Body({ mass: 1 });
+  onSlab.addShape(new CANNON.Sphere(0.3));
+  onSlab.position.set(0, 2, 20);
+  world.addBody(onSlab);
+
+  const overColBoxOnly = new CANNON.Body({ mass: 1 });
+  overColBoxOnly.addShape(new CANNON.Sphere(0.3));
+  overColBoxOnly.position.set(40, 3, 12);
+  world.addBody(overColBoxOnly);
+
+  for (let i = 0; i < 90; i++) world.step(1 / 60);
+
+  assert.ok(onSlab.position.y > 0.3, 'sphere over the road slab box should be supported');
+  assert.ok(overColBoxOnly.position.y < -2, 'sphere over the COL-only area should fall (box collider wins)');
+});
+
 test('uses COL boxes alone when present instead of also adding face trimeshes', async () => {
   const scene = new THREE.Scene();
   const world = new CANNON.World({
