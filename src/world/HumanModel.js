@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
 const geoCache = new Map();
+const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: '#eee8dc', roughness: 0.48 });
+const irisMat = new THREE.MeshStandardMaterial({ color: '#34251c', roughness: 0.38 });
 
 function cachedGeo(key, factory) {
   if (!geoCache.has(key)) {
@@ -72,6 +74,9 @@ export function getHumanoidGeometries() {
     const shadeLens = new THREE.CylinderGeometry(0.038, 0.036, 0.02, 16);
     shadeLens.rotateX(Math.PI / 2);
     const shadeBridge = new THREE.BoxGeometry(0.045, 0.012, 0.02);
+    const eye = new THREE.SphereGeometry(0.027, 12, 8);
+    const iris = new THREE.SphereGeometry(0.012, 10, 8);
+    const eyelid = new THREE.SphereGeometry(0.031, 12, 8);
 
     // Hats (Fedora, Baseball Cap, LCPD Peaked Cap)
     const fedoraBrim = new THREE.CylinderGeometry(0.215, 0.215, 0.022, 32);
@@ -132,6 +137,9 @@ export function getHumanoidGeometries() {
       bangs,
       shadeLens,
       shadeBridge,
+      eye,
+      iris,
+      eyelid,
       fedoraBrim,
       fedoraCrown,
       capDome,
@@ -243,6 +251,24 @@ export function buildHighPolyHumanoid({
   cranium.castShadow = castShadow;
   headGroup.add(cranium);
 
+  // Simple separated eyes plus upper lids. The lids are animated as a tiny
+  // scale/position change so it stays cheap for crowds and remote players.
+  const eyeRoot = new THREE.Group();
+  const eyelids = [];
+  for (const side of [-1, 1]) {
+    const eyeMesh = new THREE.Mesh(g.eye, eyeWhiteMat);
+    eyeMesh.scale.set(1, 0.7, 0.48);
+    eyeMesh.position.set(side * 0.052, 0.018, 0.139);
+    const irisMesh = new THREE.Mesh(g.iris, irisMat);
+    irisMesh.position.set(side * 0.052, 0.017, 0.151);
+    const lid = new THREE.Mesh(g.eyelid, skinMat);
+    lid.scale.set(1, 0.12, 0.5);
+    lid.position.set(side * 0.052, 0.043, 0.141);
+    eyeRoot.add(eyeMesh, irisMesh, lid);
+    eyelids.push(lid);
+  }
+  headGroup.add(eyeRoot);
+
   const nose = new THREE.Mesh(g.nose, skinMat);
   nose.position.set(0, -0.005, 0.148);
   const earL = new THREE.Mesh(g.ear, skinMat);
@@ -306,6 +332,8 @@ export function buildHighPolyHumanoid({
   }
 
   root.add(headGroup);
+
+  const animation = { blinkTimer: 0, blinkDuration: 0.16, nextBlink: 2.2 + Math.random() * 3.8, blinkWeight: 0 };
 
   // 3. Articulated Arms (Deltoid Shoulder + Lathe Sleeve + Rounded Hand)
   const buildArm = (side) => {
@@ -372,5 +400,34 @@ export function buildHighPolyHumanoid({
     shirtMat: jacketMat,
     pantsMat,
     skinMat,
+    headGroup,
+    eyeRoot,
+    eyelids,
+    animation,
   };
+}
+
+/** Advance low-cost facial animation with a clamped frame delta. */
+export function updateHumanoidAnimation(human, deltaTime) {
+  if (!human?.eyelids?.length || !human.animation) return;
+  const dt = THREE.MathUtils.clamp(Number(deltaTime) || 0, 0, 0.05);
+  const state = human.animation;
+  state.nextBlink -= dt;
+  if (state.nextBlink <= 0 && state.blinkTimer <= 0) {
+    state.blinkDuration = Math.random() < 0.12 ? 0.24 : 0.16;
+    state.blinkTimer = state.blinkDuration;
+    state.nextBlink = 2.2 + Math.random() * 4.8;
+  }
+  if (state.blinkTimer > 0) {
+    state.blinkTimer = Math.max(0, state.blinkTimer - dt);
+    const phase = 1 - state.blinkTimer / state.blinkDuration;
+    state.blinkWeight = THREE.MathUtils.clamp(1 - Math.abs(phase - 0.5) * 2, 0, 1);
+  } else {
+    state.blinkWeight = 0;
+  }
+  const close = state.blinkWeight;
+  for (const lid of human.eyelids) {
+    lid.scale.y = 0.12 + close * 1.65;
+    lid.position.y = 0.043 - close * 0.017;
+  }
 }

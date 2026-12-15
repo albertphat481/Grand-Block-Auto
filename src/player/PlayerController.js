@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { buildHighPolyHumanoid } from '../world/HumanModel.js';
+import { buildHighPolyHumanoid, updateHumanoidAnimation } from '../world/HumanModel.js';
+import { keymap } from '../input/KeymapManager.js';
 
 const WALK_SPEED = 6.2;
 const SPRINT_SPEED = 11.2;
@@ -114,6 +115,7 @@ export class PlayerController {
       hasJacketDetails: true,
       castShadow: true,
     });
+    this.humanModel = human;
     this.visualRoot = human.root;
     this.visualRoot.position.y = -0.9;
     this.leftArmPivot = human.leftArmPivot;
@@ -312,28 +314,23 @@ export class PlayerController {
       ) {
         return;
       }
-      switch (e.code) {
-        case 'KeyW':
-        case 'ArrowUp':
+      switch (keymap.actionFor(e.code)) {
+        case 'forward':
           this.keys.forward = true;
           break;
-        case 'KeyS':
-        case 'ArrowDown':
+        case 'backward':
           this.keys.backward = true;
           break;
-        case 'KeyA':
-        case 'ArrowLeft':
+        case 'left':
           this.keys.left = true;
           break;
-        case 'KeyD':
-        case 'ArrowRight':
+        case 'right':
           this.keys.right = true;
           break;
-        case 'ShiftLeft':
-        case 'ShiftRight':
+        case 'sprint':
           this.keys.sprint = true;
           break;
-        case 'Space':
+        case 'handbrake':
           e.preventDefault();
           if (!e.repeat) this.jumpQueued = true;
           this.keys.jump = true;
@@ -342,28 +339,23 @@ export class PlayerController {
     });
 
     window.addEventListener('keyup', (e) => {
-      switch (e.code) {
-        case 'KeyW':
-        case 'ArrowUp':
+      switch (keymap.actionFor(e.code)) {
+        case 'forward':
           this.keys.forward = false;
           break;
-        case 'KeyS':
-        case 'ArrowDown':
+        case 'backward':
           this.keys.backward = false;
           break;
-        case 'KeyA':
-        case 'ArrowLeft':
+        case 'left':
           this.keys.left = false;
           break;
-        case 'KeyD':
-        case 'ArrowRight':
+        case 'right':
           this.keys.right = false;
           break;
-        case 'ShiftLeft':
-        case 'ShiftRight':
+        case 'sprint':
           this.keys.sprint = false;
           break;
-        case 'Space':
+        case 'handbrake':
           this.keys.jump = false;
           break;
       }
@@ -465,6 +457,8 @@ export class PlayerController {
       const wrapper = new THREE.Group();
       wrapper.rotation.y = Math.PI;
       wrapper.add(model);
+      this.humanModel.eyeRoot.position.set(0, 1.52, 0.13);
+      wrapper.add(this.humanModel.eyeRoot);
 
       // Hide blocky placeholder limbs while keeping visualRoot & pistolGroup functional
       for (const child of this.visualRoot.children) {
@@ -527,6 +521,7 @@ export class PlayerController {
   }
 
   update(dt) {
+    dt = Math.min(0.05, Math.max(0, Number(dt) || 0));
     this.checkGrounded();
 
     // Calculate movement vector relative to cameraYaw
@@ -732,6 +727,13 @@ export class PlayerController {
     this.visualRoot.rotation.x += (targetRootPitch - this.visualRoot.rotation.x) * bodyBlend;
     this.visualRoot.rotation.z += (targetRootRoll - this.visualRoot.rotation.z) * bodyBlend;
     this.visualRoot.rotation.y += (targetRootYaw - this.visualRoot.rotation.y) * bodyBlend;
+    const head = this.humanModel?.headGroup;
+    if (head?.visible) {
+      const headPitch = this.isAiming ? -0.035 : horizSpeed > 0.4 ? Math.sin(this.walkCycle * 0.5) * 0.018 : Math.sin(this.idleClock * 1.3) * 0.012;
+      head.rotation.x += (headPitch - head.rotation.x) * bodyBlend;
+      head.rotation.z += ((this.isGrounded ? bankTarget * -0.3 : 0) - head.rotation.z) * bodyBlend;
+    }
+    updateHumanoidAnimation(this.humanModel, dt);
 
     // Decay camera recoil shake
     this.camShakeX *= Math.exp(-18 * dt);

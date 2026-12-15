@@ -148,8 +148,15 @@
       </div>
 
       <div id="hud-bottom-right">
+        <button id="activity-toggle" type="button" title="Đua xe / mini-game" aria-label="Bắt đầu đua xe hoặc mini-game">G / EVENT</button>
         <button id="help-toggle" type="button" title="Phím điều khiển và cài đặt" aria-label="Phím điều khiển và cài đặt">⌘</button>
       </div>
+      <section id="activity-hud" class="hidden" aria-live="polite">
+        <div id="activity-title">ĐUA CHECKPOINT</div>
+        <div id="activity-status">3</div>
+        <div id="activity-ranking">HẠNG 1/1 • BẠN</div>
+        <div class="activity-actions"><button id="activity-next" type="button">ĐỔI THỬ THÁCH</button><button id="activity-close" type="button" aria-label="Đóng thử thách">×</button></div>
+      </section>
       <div id="fps-counter" aria-label="Khung hình mỗi giây"><span class="fps-dot"></span><span id="fps-value">-- FPS</span></div>
 
       <div id="interact-prompt" class="hidden">Nhấn <b>F</b> để lên xe</div>
@@ -343,6 +350,8 @@
           <label class="setting-toggle"><span><b data-i18n="audio">ÂM THANH</b><small data-i18n="audioNote">Nhạc, động cơ và âm thanh môi trường</small></span><input id="setting-audio" type="checkbox"><i></i></label>
           <label class="setting-range"><span><b data-i18n="sfx">ÂM LƯỢNG SFX</b><output id="sfx-volume-value">70%</output></span><input id="setting-sfx-volume" type="range" min="0" max="100" value="70"></label>
           <label class="setting-range"><span><b data-i18n="cameraSensitivity">ĐỘ NHẠY CAMERA</b><output id="camera-sensitivity-value">100%</output></span><input id="setting-camera-sensitivity" type="range" min="50" max="200" value="100"></label>
+          <label class="lobby-field fps-limit-field"><span>GIỚI HẠN FPS / ĐỒNG BỘ MÀN HÌNH</span><select id="setting-fps-limit"><option value="0">Theo màn hình (VSync)</option><option value="60">60 FPS</option><option value="120">120 FPS</option><option value="unlimited">Không giới hạn</option></select></label>
+          <small class="ray-note">Trình duyệt tự quản lý VSync; giới hạn FPS sẽ giảm số lần render, vật lý vẫn chạy theo deltaTime.</small>
           <div class="calibration-row"><span><b data-i18n="calibration">HIỆU CHỈNH</b><small data-i18n="calibrationNote">Căn lại góc nhìn và joystick</small></span><button id="calibrate-controls" type="button" data-i18n="center">CĂN GIỮA</button></div>
           <small class="ray-note" data-i18n="rayInfo">Ray tracing phần cứng chưa được WebGL hỗ trợ; chế độ này bật bóng và ánh sáng nâng cao.</small>
         </div>
@@ -387,6 +396,7 @@
         <div class="controls-tabs" role="tablist" aria-label="Thiết bị điều khiển">
           <button id="controls-pc-tab" type="button" role="tab" aria-selected="true" data-i18n="controlsPc">PC / KEYBOARD</button>
           <button id="controls-mobile-tab" type="button" role="tab" aria-selected="false" data-i18n="controlsMobile">MOBILE / TOUCH</button>
+          <button id="controls-keymap-tab" type="button" role="tab" aria-selected="false">KEYMAPS</button>
         </div>
         <div id="controls-pc-panel" class="controls-panel" role="tabpanel">
           <div class="control-row"><kbd>W A S D</kbd><span data-i18n="move">Di chuyển nhân vật • lái xe</span></div>
@@ -410,6 +420,10 @@
           <div class="control-row"><kbd>RAD / HRN / OUT</kbd><span data-i18n="radio">Đổi radio • còi • xuống xe</span></div>
           <div class="control-row"><kbd>MORE</kbd><span data-i18n="moreActions">Camera • gỡ kẹt • chat / người chơi • chọn đủ 9 vũ khí</span></div>
           <div class="control-row"><kbd>MAP</kbd><span data-i18n="mobileMap">Mở bản đồ • chạm để đặt GPS</span></div>
+        </div>
+        <div id="controls-keymap-panel" class="controls-panel hidden" role="tabpanel">
+          <div id="keymap-bindings" class="keymap-bindings"></div>
+          <button id="keymap-reset" type="button" class="keymap-reset">ĐẶT LẠI PHÍM MẶC ĐỊNH</button>
         </div>
         <div class="controls-settings">
           <span data-i18n="controlsSettings">THIẾT BỊ VÀ CHẤT LƯỢNG ĐỒ HỌA CÓ THỂ ĐỔI Ở MENU CHÍNH</span>

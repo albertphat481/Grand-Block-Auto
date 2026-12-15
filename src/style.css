@@ -2288,6 +2288,48 @@ body {
   .language-field select { width: 100%; }
 }
 
+#activity-toggle {
+  padding: 7px 10px;
+  border: 1px solid rgba(241,184,75,.65);
+  border-radius: 7px;
+  background: rgba(8,15,20,.78);
+  color: #f4c45c;
+  font: 700 10px 'Roboto Mono', monospace;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+#activity-hud {
+  position: absolute;
+  top: 17%;
+  left: 50%;
+  z-index: 5;
+  width: min(310px, 82vw);
+  padding: 14px 16px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(241,184,75,.55);
+  border-radius: 10px;
+  background: rgba(7,13,18,.84);
+  color: #e8eee8;
+  text-align: center;
+  box-shadow: 0 10px 36px rgba(0,0,0,.35);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+#activity-title { color:#f2c45c; font:700 10px 'Roboto Mono',monospace; letter-spacing:.12em; }
+#activity-status { margin-top:7px; font:700 20px 'Anton',sans-serif; }
+#activity-ranking { margin-top:4px; color:#92b8ad; font:700 9px 'Roboto Mono',monospace; }
+.activity-actions { display:flex; justify-content:center; gap:8px; margin-top:10px; }
+.activity-actions button { border:1px solid rgba(200,220,214,.25); border-radius:5px; padding:5px 8px; background:#172329; color:#dce8e3; font:700 9px 'Roboto Mono',monospace; cursor:pointer; }
+.keymap-bindings { display:grid; gap:7px; max-height:45vh; overflow:auto; }
+.keymap-row { display:flex; align-items:center; justify-content:space-between; gap:12px; color:#d3dfd8; font:600 10px 'Roboto Mono',monospace; }
+.keymap-row button,.keymap-reset { min-width:94px; padding:7px 9px; border:1px solid rgba(85,215,174,.38); border-radius:5px; background:rgba(85,215,174,.08); color:#9bf4cf; font:700 10px 'Roboto Mono',monospace; cursor:pointer; }
+.keymap-reset { margin-top:10px; }
+.fps-limit-field { margin-top:5px; }
+@media (max-width: 720px) {
+  #activity-toggle { font-size:8px; padding:6px 8px; }
+  #activity-hud { top:max(12%, env(safe-area-inset-top)); }
+}
+
 #hud.low-health::after {
   content: '';
   position: fixed;

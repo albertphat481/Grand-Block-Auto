@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { buildHighPolyHumanoid } from './HumanModel.js';
+import { buildHighPolyHumanoid, updateHumanoidAnimation } from './HumanModel.js';
 
 const SIDEWALK_Y = 0.16;
 const _npcRayFrom = new CANNON.Vec3();
@@ -91,6 +91,7 @@ export class NPC {
       hasJacketDetails: style.hat === 'fedora' || style.hat === null,
       castShadow: false,
     });
+    this.humanModel = human;
     this.shirtMat = human.shirtMat;
     this.pantsMat = human.pantsMat;
     this.skinMat = human.skinMat;
@@ -148,6 +149,8 @@ export class NPC {
       const wrapper = new THREE.Group();
       wrapper.rotation.y = Math.PI;
       wrapper.add(model);
+      this.humanModel.eyeRoot.position.set(0, 1.52, 0.13);
+      wrapper.add(this.humanModel.eyeRoot);
 
       for (const c of this.mesh.children) {
         c.visible = false;
@@ -213,6 +216,7 @@ export class NPC {
   }
 
   update(dt, threats = [], listenerPosition = null, neighbors = [], world = null) {
+    dt = Math.min(0.05, Math.max(0, Number(dt) || 0));
     if (this.removed) return;
 
     if (this.isDead) {
@@ -441,10 +445,11 @@ export class NPC {
     this.lastStepBeat = stepBeat;
     const gait = Math.min(1, movingSpeed / Math.max(0.1, this.speed));
     const swing = Math.sin(this.walkCycle) * 0.55 * gait;
-    this.leftLeg.rotation.x = swing;
-    this.rightLeg.rotation.x = -swing;
-    this.leftArm.rotation.x = -swing * 0.7;
-    this.rightArm.rotation.x = swing * 0.7;
+    const limbBlend = 1 - Math.exp(-14 * dt);
+    this.leftLeg.rotation.x += (swing - this.leftLeg.rotation.x) * limbBlend;
+    this.rightLeg.rotation.x += (-swing - this.rightLeg.rotation.x) * limbBlend;
+    this.leftArm.rotation.x += (-swing * 0.7 - this.leftArm.rotation.x) * limbBlend;
+    this.rightArm.rotation.x += (swing * 0.7 - this.rightArm.rotation.x) * limbBlend;
 
     if (this.gtaModel) {
       const running = fleeing || this.hitTimer > 0;
@@ -452,6 +457,13 @@ export class NPC {
       this.gtaModel.rotation.x = (running ? 0.14 : 0.05) * gait;
       this.gtaModel.rotation.z = Math.sin(this.walkCycle) * (running ? 0.08 : 0.045) * gait;
       this.gtaModel.rotation.y = Math.PI + Math.cos(this.walkCycle) * 0.07 * gait;
+    }
+    if (!this.isDead) updateHumanoidAnimation(this.humanModel, dt);
+    const head = this.humanModel?.headGroup;
+    if (head && !this.isDead) {
+      const headBob = Math.sin(this.walkCycle * 0.5) * 0.02 * gait;
+      head.rotation.x += (headBob - head.rotation.x) * limbBlend;
+      head.rotation.z += (Math.sin(this.walkCycle * 0.25) * 0.012 * gait - head.rotation.z) * limbBlend;
     }
   }
 

@@ -16,6 +16,8 @@ import { Minimap } from './ui/Minimap.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { OnlineManager } from './net/OnlineManager.js';
 import { t, setLanguage, getSavedLanguage } from './i18n.js';
+import { keymap, bindKeymapPanel } from './input/KeymapManager.js';
+import { ActivityDirector } from './world/ActivityDirector.js';
 
 function mapWorldPosition(x, y, z) {
   return new THREE.Vector3(
@@ -37,6 +39,13 @@ const overlay = document.getElementById('overlay');
 const startBtn = document.getElementById('start-btn');
 const startStatus = document.getElementById('start-status');
 const gameMenuToggle = document.getElementById('game-menu-toggle');
+const activityHud = document.getElementById('activity-hud');
+const activityTitle = document.getElementById('activity-title');
+const activityStatus = document.getElementById('activity-status');
+const activityRanking = document.getElementById('activity-ranking');
+const activityToggle = document.getElementById('activity-toggle');
+const activityNext = document.getElementById('activity-next');
+const activityClose = document.getElementById('activity-close');
 let gameReady = false;
 const lastSafePositions = new WeakMap();
 let monitoredBody = null;
@@ -72,8 +81,11 @@ const controlsDialog = document.getElementById('controls-dialog');
 const controlsClose = document.getElementById('controls-close');
 const controlsPcTab = document.getElementById('controls-pc-tab');
 const controlsMobileTab = document.getElementById('controls-mobile-tab');
+const controlsKeymapTab = document.getElementById('controls-keymap-tab');
 const controlsPcPanel = document.getElementById('controls-pc-panel');
 const controlsMobilePanel = document.getElementById('controls-mobile-panel');
+const controlsKeymapPanel = document.getElementById('controls-keymap-panel');
+bindKeymapPanel(document.getElementById('keymap-bindings'), document.getElementById('keymap-reset'));
 const lobbyControlsBtn = document.getElementById('lobby-controls-btn');
 let controlsOpener = null;
 const wantedStarEls = Array.from(document.querySelectorAll('#wanted-stars .star'));
@@ -121,6 +133,16 @@ const sfxVolumeValue = document.getElementById('sfx-volume-value');
 const sensitivityInput = document.getElementById('setting-camera-sensitivity');
 const sensitivityValue = document.getElementById('camera-sensitivity-value');
 const calibrateControlsBtn = document.getElementById('calibrate-controls');
+const fpsLimitSelect = document.getElementById('setting-fps-limit');
+let fpsLimit = localStorage.getItem('gba-fps-limit') || '0';
+if (fpsLimitSelect) fpsLimitSelect.value = ['0', '60', '120', 'unlimited'].includes(fpsLimit) ? fpsLimit : '0';
+else fpsLimit = '0';
+let lastRenderedAt = 0;
+fpsLimitSelect?.addEventListener('change', () => {
+  fpsLimit = fpsLimitSelect.value;
+  localStorage.setItem('gba-fps-limit', fpsLimit);
+  lastRenderedAt = 0;
+});
 let fpsFrameCount = 0;
 let fpsSampleStart = performance.now();
 const mobileControlsEl = document.getElementById('mobile-controls');
@@ -370,10 +392,13 @@ function setWorldMapOpen(open) {
 
 function selectControlsDevice(mode) {
   const mobile = mode === 'mobile';
-  controlsPcTab?.setAttribute('aria-selected', String(!mobile));
+  const keymaps = mode === 'keymaps';
   controlsMobileTab?.setAttribute('aria-selected', String(mobile));
-  controlsPcPanel?.classList.toggle('hidden', mobile);
+  controlsKeymapTab?.setAttribute('aria-selected', String(keymaps));
+  controlsPcTab?.setAttribute('aria-selected', String(!mobile && !keymaps));
+  controlsPcPanel?.classList.toggle('hidden', mobile || keymaps);
   controlsMobilePanel?.classList.toggle('hidden', !mobile);
+  controlsKeymapPanel?.classList.toggle('hidden', !keymaps);
 }
 
 function setControlsOpen(open) {
@@ -394,6 +419,7 @@ lobbyControlsBtn?.addEventListener('click', () => setControlsOpen(true));
 controlsClose?.addEventListener('click', () => setControlsOpen(false));
 controlsPcTab?.addEventListener('click', () => selectControlsDevice('pc'));
 controlsMobileTab?.addEventListener('click', () => selectControlsDevice('mobile'));
+controlsKeymapTab?.addEventListener('click', () => selectControlsDevice('keymaps'));
 controlsDialog?.addEventListener('click', (event) => {
   if (event.target === controlsDialog) setControlsOpen(false);
 });
@@ -715,6 +741,7 @@ function applyQualityPreset(quality) {
     renderer.shadowMap.autoUpdate = false;
     rainSystem.lines.visible = false;
     camera.far = 260;
+    scene.fog.density = 0.0028;
   } else if (graphicsQuality === 'medium') {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobileRender ? 1.0 : 1.1));
     renderer.shadowMap.enabled = true;
@@ -722,6 +749,7 @@ function applyQualityPreset(quality) {
     renderer.shadowMap.needsUpdate = true;
     rainSystem.lines.visible = true;
     camera.far = 320;
+    scene.fog.density = 0.0019;
   } else {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobileRender ? 1.3 : 1.85));
     renderer.shadowMap.enabled = true;
@@ -730,6 +758,7 @@ function applyQualityPreset(quality) {
     dirLight.shadow.radius = mobileRender ? 2 : 3;
     rainSystem.lines.visible = true;
     camera.far = mobileRender ? 320 : 380;
+    scene.fog.density = mobileRender ? 0.0018 : 0.00125;
   }
   camera.updateProjectionMatrix();
   dirLight.shadow.needsUpdate = true;
@@ -1745,6 +1774,23 @@ function updateMoney(delta) {
   hudMoney.textContent = `$${String(money).padStart(6, '0')}`;
 }
 
+const activityDirector = new ActivityDirector(scene, {
+  onUpdate: (state) => {
+    if (!activityHud) return;
+    activityHud.classList.toggle('hidden', !state.visible);
+    if (state.title) activityTitle.textContent = state.title;
+    if (state.status) activityStatus.textContent = state.status;
+    if (state.ranking) activityRanking.textContent = state.ranking;
+  },
+  onComplete: ({ reward }) => {
+    if (reward > 0) updateMoney(reward);
+  },
+});
+const beginActivity = () => activityDirector.startNext(activeVehicle);
+activityToggle?.addEventListener('click', beginActivity);
+activityNext?.addEventListener('click', beginActivity);
+activityClose?.addEventListener('click', () => activityDirector.close());
+
 let bannerTimer = 0;
 function showBanner(title, sub, duration = 3.5) {
   bannerTitle.textContent = title;
@@ -2376,27 +2422,28 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   soundEngine.unlock();
+  const action = keymap.actionFor(e.code);
   if (e.code === 'Escape' && worldMapOpen) {
     e.preventDefault();
     setWorldMapOpen(false);
     return;
   }
-  if (e.code === 'KeyM' && !e.repeat) {
+  if (action === 'map' && !e.repeat) {
     e.preventDefault();
     setWorldMapOpen(!worldMapOpen);
     return;
   }
-  if (e.code === 'Tab' && !e.repeat && onlineManager.enabled && overlay.classList.contains('hidden')) {
+  if (action === 'roster' && !e.repeat && onlineManager.enabled && overlay.classList.contains('hidden')) {
     e.preventDefault();
     toggleOnlineRoster();
     return;
   }
-  if (e.code === 'KeyT' && !e.repeat && onlineManager.enabled && overlay.classList.contains('hidden')) {
+  if (action === 'chat' && !e.repeat && onlineManager.enabled && overlay.classList.contains('hidden')) {
     e.preventDefault();
     openOnlineChat();
     return;
   }
-  if (e.code === 'KeyH') hornPressed = true;
+  if (action === 'horn') hornPressed = true;
   if (e.code === 'Digit1') selectWeapon('fist');
   if (e.code === 'Digit2') selectWeapon('pistol');
   if (e.code === 'Digit3') selectWeapon('uzi');
@@ -2406,24 +2453,24 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Digit7') selectWeapon('rpg');
   if (e.code === 'Digit8') selectWeapon('m16');
   if (e.code === 'Digit9') selectWeapon('minigun');
-  if (e.code === 'KeyV' && !e.repeat) {
+  if (action === 'camera' && !e.repeat) {
     cyclePlayerCamera();
   }
-  if (e.code === 'KeyN' && !e.repeat && activeVehicle && !isWasted) {
+  if (action === 'unstuck' && !e.repeat && activeVehicle && !isWasted) {
     activeVehicle.unstuck();
     showBanner('ĐÃ GỠ KẸT XE', 'XE ĐÃ ĐƯỢC CÂN BẰNG TRỞ LẠI', 1.8);
   }
-  if (e.code === 'KeyR' && !e.repeat && activeVehicle) {
+  if (action === 'radio' && !e.repeat && activeVehicle) {
     const station = soundEngine.cycleRadio();
     radioHud.textContent = station;
     showBanner(station, 'NHẤN R ĐỂ ĐỔI ĐÀI RADIO', 1.5);
   }
-  if (e.code === 'KeyE' && !e.repeat && !isWasted) {
+  if (action === 'interact' && !e.repeat && !isWasted) {
     if (!tryAmmuNationPurchase() && missionDirector) {
       missionDirector.interact(money);
     }
   }
-  if (e.code === 'KeyF' && !e.repeat && !isWasted) {
+  if (action === 'enterExit' && !e.repeat && !isWasted) {
     if (activeVehicle) {
       exitVehicle();
     } else {
@@ -2431,9 +2478,10 @@ window.addEventListener('keydown', (e) => {
       if (car) enterVehicle(car);
     }
   }
+  if (action === 'miniGame' && !e.repeat && !isWasted) beginActivity();
 });
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'KeyH') hornPressed = false;
+  if (keymap.actionFor(e.code) === 'horn') hornPressed = false;
 });
 window.addEventListener('wheel', (e) => {
   if (activeVehicle || worldMapOpen || !overlay.classList.contains('hidden')) return;
@@ -2928,9 +2976,17 @@ function updateDayNightCycle(minutes) {
   hemiLight.intensity = hemiInt;
 }
 
+function renderCapped(now) {
+  const cap = Number(fpsLimit);
+  if (cap > 0 && now - lastRenderedAt < 1000 / cap) return false;
+  lastRenderedAt = now;
+  renderer.render(scene, camera);
+  fpsFrameCount++;
+  return true;
+}
+
 function animate() {
   requestAnimationFrame(animate);
-  fpsFrameCount++;
   const fpsNow = performance.now();
   if (fpsNow - fpsSampleStart >= 500) {
     if (fpsValue) fpsValue.textContent = `${Math.round(fpsFrameCount * 1000 / (fpsNow - fpsSampleStart))} FPS`;
@@ -2943,7 +2999,7 @@ function animate() {
     if (graphicsQuality === 'medium' && Math.floor(clock.elapsedTime * 30) !== Math.floor((clock.elapsedTime - rawDt) * 30)) {
     renderer.shadowMap.needsUpdate = true;
   }
-  renderer.render(scene, camera);
+  renderCapped(fpsNow);
     return;
   }
 
@@ -3310,6 +3366,7 @@ function animate() {
       showBanner("PAY 'N' SPRAY!", 'XE ĐÃ SỬA & SƠN MỚI (-$200)', 3.0);
     },
   });
+  activityDirector.update(dt, activeVehicle);
 
   if (streetServices.missionActive) {
     missionTimerEl.textContent = `${Math.max(0, Math.ceil(streetServices.missionTimer))}s`;
@@ -3632,7 +3689,7 @@ function animate() {
   if (graphicsQuality === 'medium' && Math.floor(clock.elapsedTime * 30) !== Math.floor((clock.elapsedTime - rawDt) * 30)) {
     renderer.shadowMap.needsUpdate = true;
   }
-  renderer.render(scene, camera);
+  renderCapped(fpsNow);
 }
 
 animate();

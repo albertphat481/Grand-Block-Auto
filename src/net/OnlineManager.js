@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildHighPolyHumanoid } from '../world/HumanModel.js';
+import { buildHighPolyHumanoid, updateHumanoidAnimation } from '../world/HumanModel.js';
 import { buildHighPolyCarMesh } from '../vehicles/CarModels.js';
 
 const MQTT_BROKERS = [
@@ -563,7 +563,10 @@ export class OnlineManager {
     remote.targetPos.set(msg.x || 0, msg.y || 0, msg.z || 0);
     remote.targetYaw = msg.yaw || 0;
     remote.speed = msg.speed || 0;
+    remote.snapshots.push({ at: remote.lastSeen, pos: remote.targetPos.clone(), yaw: remote.targetYaw, speed: remote.speed });
+    if (remote.snapshots.length > 8) remote.snapshots.shift();
     remote.inCar = Boolean(msg.inCar);
+    remote.activity = msg.activity && typeof msg.activity === 'object' ? msg.activity : null;
     remote.weapon = msg.weapon || 'fist';
     remote.isAiming = Boolean(msg.isAiming);
     remote.hp = typeof msg.hp === 'number' ? msg.hp : 100;
@@ -640,6 +643,7 @@ export class OnlineManager {
       nameplate,
       targetPos: new THREE.Vector3(),
       targetYaw: 0,
+      snapshots: [],
       speed: 0,
       inCar: false,
       weapon: 'fist',
@@ -647,6 +651,7 @@ export class OnlineManager {
       hp: 100,
       kills: 0,
       walkCycle: 0,
+      activity: null,
       lastSeen: performance.now(),
     };
     this._rebuildRemoteCar(remote, 'TOYOTA CAMRY TRD', '#26466b');
@@ -661,14 +666,17 @@ export class OnlineManager {
 
   update(dt, localState) {
     if (!this.enabled) return;
+    dt = Math.min(0.05, Math.max(0, Number(dt) || 0));
 
     this.sendAccum += dt;
-    if (this.sendAccum >= 0.065) {
-      this.sendAccum = 0;
+    const sendInterval = Math.abs(localState.speed || 0) > 10 ? 0.066 : 0.1;
+    if (this.sendAccum >= sendInterval) {
+      this.sendAccum %= sendInterval;
       this._broadcast({
         type: 'state',
         id: this.playerId,
         name: this.nickname,
+        ts: Date.now(),
         x: Math.round(localState.x * 100) / 100,
         y: Math.round(localState.y * 100) / 100,
         z: Math.round(localState.z * 100) / 100,
@@ -681,6 +689,7 @@ export class OnlineManager {
         isAiming: localState.isAiming,
         hp: Math.round(localState.hp ?? 100),
         kills: this.kills,
+        activity: localState.activity || null,
       });
     }
 
@@ -696,11 +705,36 @@ export class OnlineManager {
         continue;
       }
 
-      remote.root.position.lerp(remote.targetPos, blend);
-      let diff = remote.targetYaw - remote.root.rotation.y;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      remote.root.rotation.y += diff * blend;
+      const snapshots = remote.snapshots;
+      const renderAt = now - 100;
+      while (snapshots.length > 2 && snapshots[1].at <= renderAt) snapshots.shift();
+      const a = snapshots[0];
+      const b = snapshots[1];
+      if (a && b && b.at > a.at && renderAt <= b.at) {
+        const alpha = THREE.MathUtils.clamp((renderAt - a.at) / (b.at - a.at), 0, 1);
+        remote.root.position.lerpVectors(a.pos, b.pos, alpha);
+        let yawDiff = b.yaw - a.yaw;
+        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+        remote.root.rotation.y = a.yaw + yawDiff * alpha;
+      } else {
+        const latest = snapshots[snapshots.length - 1];
+        const extrapolate = latest ? THREE.MathUtils.clamp((renderAt - latest.at) / 1000, 0, 0.12) : 0;
+        if (latest && extrapolate > 0) {
+          remote.root.position.set(
+            latest.pos.x - Math.sin(latest.yaw) * latest.speed * extrapolate,
+            latest.pos.y,
+            latest.pos.z - Math.cos(latest.yaw) * latest.speed * extrapolate
+          );
+          remote.root.rotation.y = latest.yaw;
+        } else {
+          remote.root.position.lerp(remote.targetPos, blend);
+          let diff = remote.targetYaw - remote.root.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          remote.root.rotation.y += diff * blend;
+        }
+      }
 
       // Distance cull remote 3D mesh beyond 260m while preserving radar blip
       const distSq =
@@ -709,6 +743,7 @@ export class OnlineManager {
       remote.root.visible = distSq <= 260 * 260;
 
       if (remote.root.visible) {
+        updateHumanoidAnimation(remote.human, dt);
         if (!remote.inCar) {
           if (remote.speed > 0.4) {
             remote.walkCycle += dt * remote.speed * 1.55;
