@@ -23,7 +23,7 @@ export class PoliceOfficer {
     this.scene = scene;
     this.car = car;
     this.state = 'in_car'; // 'in_car' | 'on_foot' | 'returning'
-    this.hp = 70;
+    this.hp = 100;
     this.isDead = false;
     this.fireCooldown = 0.6;
     this.recoilTimer = 0;
@@ -214,7 +214,7 @@ export class PoliceOfficer {
       let yawDiff = targetYaw - this.mesh.rotation.y;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      this.mesh.rotation.y += yawDiff * Math.min(1, dt * 13);
+      this.mesh.rotation.y += yawDiff * Math.min(1, dt * 12);
 
       // Advance cautiously if > 11m away (respecting walls)
       if (distCopToTarget > 11.0) {
