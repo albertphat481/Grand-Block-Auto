@@ -131,6 +131,9 @@ export class Car {
 
     this.body.position.set(position.x, position.y, position.z);
     this.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yaw);
+    // Keep render interpolation valid before the first world.step().
+    this.body.interpolatedPosition.copy(this.body.position);
+    this.body.interpolatedQuaternion.copy(this.body.quaternion);
     this.body.addEventListener('collide', (e) => {
       if (this.exploded) return;
       const now = performance.now();
@@ -321,11 +324,12 @@ export class Car {
   }
 
   /**
-   * Arcade driving physics update.
+   * Arcade driving physics, to be called BEFORE world.step() so the
+   * rewritten velocity is what the solver integrates this frame.
    * @param {number} dt
    * @param {{ forward: boolean, backward: boolean, left: boolean, right: boolean, handbrake: boolean } | null} input
    */
-  update(dt, input) {
+  applyPhysics(dt, input) {
     if (this.exploded) {
       input = null;
     }
@@ -447,6 +451,30 @@ export class Car {
 
     this.speed = Math.hypot(vel.x, vel.z);
 
+    // Stash for syncVisuals(), which runs after world.step().
+    this._forwardSpeed = forwardSpeed;
+    this._accelInput = accelInput;
+    this._handbrake = handbrake;
+    this._turretWorldYaw =
+      input && typeof input.turretWorldYaw === 'number' ? input.turretWorldYaw : undefined;
+  }
+
+  /** Legacy combined update: physics write + visuals in one call. */
+  update(dt, input) {
+    this.applyPhysics(dt, input);
+    this.syncVisuals(dt);
+  }
+
+  /**
+   * Wheel/turret/tilt/lamp visuals + mesh sync from the interpolated
+   * body transform. Call AFTER world.step().
+   */
+  syncVisuals(dt) {
+    const forwardSpeed = this._forwardSpeed || 0;
+    const accelInput = this._accelInput || 0;
+    const handbrake = Boolean(this._handbrake);
+    const absSpeed = Math.abs(forwardSpeed);
+
     // Visual wheel steering & spinning
     const targetSteer = this.smoothedSteer * 0.4;
     this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, dt * 14);
@@ -467,9 +495,11 @@ export class Car {
           this.tankRoadWheels[i].rotation.x = this.wheelSpin;
         }
       }
-      if (this.turretGroup && input && typeof input.turretWorldYaw === 'number') {
-        const hullYaw = Math.atan2(-forward.x, -forward.z);
-        let desiredLocal = input.turretWorldYaw - hullYaw;
+      if (this.turretGroup && typeof this._turretWorldYaw === 'number') {
+        _carForward.set(0, 0, -1);
+        this.body.quaternion.vmult(_carForward, _carForward);
+        const hullYaw = Math.atan2(-_carForward.x, -_carForward.z);
+        let desiredLocal = this._turretWorldYaw - hullYaw;
         while (desiredLocal > Math.PI) desiredLocal -= Math.PI * 2;
         while (desiredLocal < -Math.PI) desiredLocal += Math.PI * 2;
         let diff = desiredLocal - this.turretGroup.rotation.y;
@@ -514,7 +544,7 @@ export class Car {
       }
     }
 
-    this.syncMesh();
+    this.syncMesh(true);
   }
 
   /**
@@ -556,17 +586,10 @@ export class Car {
     this.cannonCooldown = this.isMgTank ? 0.09 : 1.35;
   }
 
-  syncMesh() {
-    this.mesh.position.set(
-      this.body.position.x,
-      this.body.position.y,
-      this.body.position.z
-    );
-    this.mesh.quaternion.set(
-      this.body.quaternion.x,
-      this.body.quaternion.y,
-      this.body.quaternion.z,
-      this.body.quaternion.w
-    );
+  syncMesh(useInterpolated = false) {
+    const pos = useInterpolated ? this.body.interpolatedPosition : this.body.position;
+    const quat = useInterpolated ? this.body.interpolatedQuaternion : this.body.quaternion;
+    this.mesh.position.set(pos.x, pos.y, pos.z);
+    this.mesh.quaternion.set(quat.x, quat.y, quat.z, quat.w);
   }
 }

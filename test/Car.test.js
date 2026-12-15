@@ -30,6 +30,32 @@ test('caps forward acceleration at 160 km/h', () => {
   assert.ok(car.speed > MAX_VEHICLE_SPEED - 0.01);
 });
 
+test('applyPhysics writes velocity pre-step without moving the mesh; syncVisuals uses interpolated transform', () => {
+  const car = createCar();
+  const world = car.world;
+
+  car.applyPhysics(1 / 60, {
+    forward: true,
+    backward: false,
+    left: false,
+    right: false,
+    handbrake: false,
+  });
+
+  // Velocity is written immediately (pre-step), mesh is not synced yet.
+  assert.ok(car.body.velocity.z < 0, `expected forward velocity, got ${car.body.velocity.z}`);
+  assert.equal(car.mesh.position.z, 0);
+
+  // Simulate a mid-substep render: interpolation differs from the body.
+  world.step(1 / 60, 1 / 60, 2);
+  car.body.interpolatedPosition.set(3, 4, 5);
+  car.syncVisuals(1 / 60);
+
+  assert.equal(car.mesh.position.x, 3);
+  assert.equal(car.mesh.position.y, 4);
+  assert.equal(car.mesh.position.z, 5);
+});
+
 test('caps collision-driven sideways speed at 160 km/h', () => {
   const car = createCar();
   car.body.velocity.set(80, 0, 0);
