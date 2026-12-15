@@ -1868,10 +1868,7 @@ function fireTank47mm(tank) {
   const dir = tank.getCannonForwardDirection(new THREE.Vector3());
 
   // Fiery 47mm muzzle blast
-  const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.45, 8, 8),
-    muzzleFlashMat
-  );
+  const flash = new THREE.Mesh(flashGeoShell, muzzleFlashMat);
   flash.position.copy(muzzlePos);
   flash.userData.isEffect = true;
   scene.add(flash);
@@ -1904,10 +1901,7 @@ function fireTankMg(tank) {
   dir.z += (Math.random() - 0.5) * 0.022;
   dir.normalize();
 
-  const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.18, 6, 6),
-    muzzleFlashMat
-  );
+  const flash = new THREE.Mesh(flashGeoTankMg, muzzleFlashMat);
   flash.position.copy(muzzlePos);
   flash.userData.isEffect = true;
   scene.add(flash);
@@ -2002,6 +1996,16 @@ function findCarByBody(body) {
   return null;
 }
 const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: '#ffcf54' });
+// Shared muzzle-flash geometries: firing used to allocate a SphereGeometry
+// per shot (and dispose it frames later). Cleanup skips disposal for these.
+const flashGeoShell = new THREE.SphereGeometry(0.45, 8, 8);
+const flashGeoTankMg = new THREE.SphereGeometry(0.18, 6, 6);
+const flashGeoBullet = new THREE.SphereGeometry(0.14, 6, 6);
+const flashGeoShotgun = new THREE.SphereGeometry(0.22, 6, 6);
+const flashGeoOfficer = new THREE.SphereGeometry(0.12, 6, 6);
+const sharedFlashGeometries = new Set([
+  flashGeoShell, flashGeoTankMg, flashGeoBullet, flashGeoShotgun, flashGeoOfficer,
+]);
 const tracerMat = new THREE.LineBasicMaterial({ color: '#ffe484' });
 
 function performMeleePunch() {
@@ -2089,7 +2093,7 @@ function fireWeapon() {
 
   // Muzzle flash sphere
   const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(w === 'shotgun' ? 0.22 : 0.14, 6, 6),
+    w === 'shotgun' ? flashGeoShotgun : flashGeoBullet,
     muzzleFlashMat
   );
   flash.position.copy(muzzlePos);
@@ -3088,7 +3092,7 @@ function animate() {
             target.y + 0.9,
             target.z + (Math.random() - 0.5) * 0.65
           );
-          const flash = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), muzzleFlashMat);
+          const flash = new THREE.Mesh(flashGeoOfficer, muzzleFlashMat);
           flash.position.copy(muzzleOrigin);
           flash.userData.isEffect = true;
           scene.add(flash);
@@ -3474,7 +3478,8 @@ function animate() {
     activeEffects[i].ttl -= dt;
     if (activeEffects[i].ttl <= 0) {
       scene.remove(activeEffects[i].obj);
-      activeEffects[i].obj.geometry?.dispose();
+      const effectGeo = activeEffects[i].obj.geometry;
+      if (effectGeo && !sharedFlashGeometries.has(effectGeo)) effectGeo.dispose();
       activeEffects.splice(i, 1);
     }
   }
