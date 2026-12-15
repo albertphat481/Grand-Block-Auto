@@ -13,6 +13,7 @@ import { RainSystem } from './world/RainSystem.js';
 import { ParticleFX } from './world/ParticleFX.js';
 import { Gta3MapLoader, MAP_WORLD_SCALE } from './world/Gta3MapLoader.js';
 import { Minimap } from './ui/Minimap.js';
+import { FrameProfiler } from './ui/FrameProfiler.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { OnlineManager } from './net/OnlineManager.js';
 import { t, setLanguage, getSavedLanguage } from './i18n.js';
@@ -2911,8 +2912,22 @@ function updateDayNightCycle(minutes) {
   hemiLight.intensity = hemiInt;
 }
 
+// Opt-in frame section profiler (?prof in URL): logs average ms per
+// section plus renderer draw calls/triangles every 120 frames to console.
+const frameProfiler = new FrameProfiler(
+  new URLSearchParams(window.location.search).has('prof')
+);
+let profFrameCount = 0;
+
 function animate() {
   requestAnimationFrame(animate);
+  let profLast = frameProfiler.enabled ? performance.now() : 0;
+  const profMark = (name) => {
+    if (!frameProfiler.enabled) return;
+    const now = performance.now();
+    frameProfiler.mark(name, now - profLast);
+    profLast = now;
+  };
   fpsFrameCount++;
   const fpsNow = performance.now();
   if (fpsNow - fpsSampleStart >= 500) {
@@ -2947,6 +2962,7 @@ function animate() {
     );
   }
   world.step(FIXED_TIME_STEP, dt, 2);
+  profMark('physicsStep');
   fx.update(dt);
   smokeEmitAccum += dt;
   const emitSmokeNow = smokeEmitAccum >= 0.08;
@@ -3209,6 +3225,7 @@ function animate() {
     }
   }
 
+  profMark('carsAi');
   _allCarsBuf.length = 0;
   for (let i = 0; i < cars.length; i++) _allCarsBuf.push(cars[i]);
   for (let i = 0; i < aiCars.length; i++) _allCarsBuf.push(aiCars[i].car);
@@ -3620,7 +3637,21 @@ function animate() {
   if (graphicsQuality === 'medium' && Math.floor(clock.elapsedTime * 30) !== Math.floor((clock.elapsedTime - rawDt) * 30)) {
     renderer.shadowMap.needsUpdate = true;
   }
+  profMark('gameplayUi');
   renderer.render(scene, camera);
+  profMark('render');
+  if (frameProfiler.enabled && ++profFrameCount >= 120) {
+    profFrameCount = 0;
+    const averages = frameProfiler.snapshot();
+    for (const name of Object.keys(averages)) averages[name] = +averages[name].toFixed(2);
+    console.table({
+      ...averages,
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+    });
+    frameProfiler.reset();
+  }
 }
 
 animate();
