@@ -103,8 +103,10 @@ export class Car {
       material: carMaterial,
       linearDamping: 0.08,
       angularDamping: 0.65,
-      allowSleep: false,
+      allowSleep: true,
     });
+    this.body.sleepSpeedLimit = 0.5;
+    this.body.sleepTimeLimit = 0.6;
 
     // Keep car upright (arcade GTA style: only yaw rotation)
     this.body.angularFactor.set(0, 1, 0);
@@ -332,6 +334,20 @@ export class Car {
   applyPhysics(dt, input) {
     if (this.exploded) {
       input = null;
+    }
+    const hasDriveInput = Boolean(
+      input && (input.forward || input.backward || input.left || input.right || input.handbrake)
+    );
+    if (hasDriveInput) this.body.wakeUp();
+    if (this.body.sleepState === CANNON.Body.SLEEPING && !hasDriveInput) {
+      // Parked/asleep: skip the velocity rewrite; cannon keeps it frozen
+      // out of the solver until a collision or drive input wakes it.
+      this._forwardSpeed = 0;
+      this._accelInput = 0;
+      this._handbrake = false;
+      this._turretWorldYaw =
+        input && typeof input.turretWorldYaw === 'number' ? input.turretWorldYaw : undefined;
+      return;
     }
     // Local axes in world space (-Z is forward, +X is right)
     _carForward.set(0, 0, -1);

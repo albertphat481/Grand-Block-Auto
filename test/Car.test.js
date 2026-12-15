@@ -56,6 +56,37 @@ test('applyPhysics writes velocity pre-step without moving the mesh; syncVisuals
   assert.equal(car.mesh.position.z, 5);
 });
 
+test('parked car body sleeps when stationary and wakes on drive input', () => {
+  const scene = new THREE.Scene();
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -20, 0) });
+  world.allowSleep = true;
+  const ground = new CANNON.Body({ mass: 0 });
+  ground.addShape(new CANNON.Plane());
+  ground.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+  world.addBody(ground);
+  const car = new Car(scene, world, new CANNON.Material(), {
+    color: '#334455',
+    position: new THREE.Vector3(0, 0.65, 0),
+  });
+
+  assert.equal(car.body.allowSleep, true);
+
+  for (let i = 0; i < 240; i++) {
+    car.update(1 / 60, null);
+    world.step(1 / 60);
+  }
+  assert.equal(car.body.sleepState, CANNON.Body.SLEEPING);
+
+  car.applyPhysics(1 / 60, {
+    forward: true,
+    backward: false,
+    left: false,
+    right: false,
+    handbrake: false,
+  });
+  assert.notEqual(car.body.sleepState, CANNON.Body.SLEEPING);
+});
+
 test('caps collision-driven sideways speed at 160 km/h', () => {
   const car = createCar();
   car.body.velocity.set(80, 0, 0);
