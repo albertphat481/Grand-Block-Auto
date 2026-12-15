@@ -64,6 +64,9 @@ export class NPC {
     this.avoidDirX = 0;
     this.avoidDirZ = 0;
     this.avoidTimer = 0;
+    this.probeTimer = Math.random() * 0.08;
+    this._probeHit = null;
+    this._probeSlide = null;
     this.waypointPause = 0;
     this.lastStepBeat = Math.floor(this.walkCycle / Math.PI);
 
@@ -356,8 +359,25 @@ export class NPC {
         const curX = this.mesh.position.x;
         const curY = this.mesh.position.y;
         const curZ = this.mesh.position.z;
-        const hit = this.probeWall(world, curX, curY, curZ, moveX, moveZ, Math.max(0.85, probeStep + 0.55));
-        if (hit) {
+        // Throttle wall probes (~8Hz like AICar sensors): reuse the cached
+        // hit/slide between probes instead of raycasting every frame.
+        let hit = null;
+        let freshProbe = false;
+        if (this.avoidTimer <= 0) {
+          this.probeTimer -= dt;
+          if (this.probeTimer <= 0) {
+            freshProbe = true;
+            this.probeTimer = 0.12 + Math.random() * 0.03;
+            const h = this.probeWall(world, curX, curY, curZ, moveX, moveZ, Math.max(0.85, probeStep + 0.55));
+            this._probeHit = h ? { hitNormalWorld: { x: h.hitNormalWorld.x, z: h.hitNormalWorld.z } } : null;
+            if (!this._probeHit) this._probeSlide = null;
+          }
+          hit = this._probeHit;
+        }
+        if (hit && !freshProbe && this._probeSlide) {
+          moveX = this._probeSlide.x;
+          moveZ = this._probeSlide.z;
+        } else if (hit && freshProbe) {
           // Project desired movement onto wall tangent so NPC slides around buildings instead of clipping
           const nx = hit.hitNormalWorld.x;
           const nz = hit.hitNormalWorld.z;
@@ -383,6 +403,7 @@ export class NPC {
             this.avoidDirX = slideX;
             this.avoidDirZ = slideZ;
             this.avoidTimer = 0.55;
+            this._probeSlide = { x: slideX, z: slideZ };
             this.wallStuckTimer = 0;
           } else if (!this.probeWall(world, curX, curY, curZ, -slideX, -slideZ, 0.75)) {
             this.wallTurnSign *= -1;
@@ -391,10 +412,12 @@ export class NPC {
             this.avoidDirX = moveX;
             this.avoidDirZ = moveZ;
             this.avoidTimer = 0.65;
+            this._probeSlide = { x: moveX, z: moveZ };
             this.wallStuckTimer = 0;
           } else {
             // Cornered: step gently away from wall normal and skip blocked waypoint
             blocked = true;
+            this._probeSlide = null;
             this.mesh.position.x += unx * Math.min(0.12, probeStep);
             this.mesh.position.z += unz * Math.min(0.12, probeStep);
             this.wallStuckTimer += dt;
