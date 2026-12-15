@@ -62,6 +62,9 @@ export class PlayerController {
       fixedRotation: true,
       linearDamping: 0.05,
       allowSleep: false,
+      // Group 2 lets weapon raycasts exclude the shooter's own body via
+      // collisionFilterMask while all normal collisions still apply.
+      collisionFilterGroup: 2,
     });
 
     // Capsule-like compound body: bottom sphere + top sphere (radius 0.35m)

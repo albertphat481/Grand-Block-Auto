@@ -39,6 +39,7 @@ test('applyMovement writes velocity pre-step without syncing mesh; syncVisual us
 
 test('legacy update() still moves and syncs the mesh in one call', () => {
   const { player } = createPlayer();
+  assert.equal(player.body.collisionFilterGroup, 2);
   player.keys.forward = true;
   player.update(1 / 60);
   assert.ok(player.body.velocity.z < 0);

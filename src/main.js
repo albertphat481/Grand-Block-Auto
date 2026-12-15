@@ -11,6 +11,7 @@ import { StreetServices } from './world/StreetServices.js';
 import { MissionDirector } from './world/MissionDirector.js';
 import { RainSystem } from './world/RainSystem.js';
 import { ParticleFX } from './world/ParticleFX.js';
+import { shotRaycast } from './world/shotRaycast.js';
 import { Gta3MapLoader, MAP_WORLD_SCALE } from './world/Gta3MapLoader.js';
 import { Minimap } from './ui/Minimap.js';
 import { FrameProfiler } from './ui/FrameProfiler.js';
@@ -1910,48 +1911,36 @@ function fireTankMg(tank) {
   activeEffects.push({ obj: flash, ttl: 0.05 });
 
   const range = 115;
-  raycaster.set(muzzlePos, dir);
-  const hits = raycaster.intersectObjects(scene.children, true);
+  // Start past the tank's own hull so the ray cannot hit its own collider;
+  // physics raycast + NPC spheres replace the old scene-wide THREE raycast.
+  const rayOrigin = muzzlePos.clone().addScaledVector(dir, 1.6);
+  const hit = shotRaycast(world, rayOrigin, dir, range, {
+    characters: buildShotTargets(false),
+  });
   let hitPoint = muzzlePos.clone().addScaledVector(dir, range);
 
-  for (const hit of hits) {
-    let isSelf = false;
-    let cur = hit.object;
-    while (cur) {
-      if (cur === tank.mesh || cur === player.mesh || cur.userData.isEffect) {
-        isSelf = true;
-        break;
-      }
-      cur = cur.parent;
-    }
-    if (isSelf) continue;
-
+  if (hit) {
     hitPoint = hit.point;
-    if (hit.object.userData.npc) {
-      const npc = hit.object.userData.npc;
+    if (hit.type === 'character' && hit.kind === 'npc') {
+      const npc = hit.ref;
       fx.spawnBlood(hit.point);
       const killed = npc.takeDamage(45, tank.body.position);
       if (killed) {
         spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
         addWantedStar();
       }
-    } else {
-      let rootObj = hit.object;
-      while (rootObj.parent && rootObj.parent !== scene) {
-        rootObj = rootObj.parent;
-      }
-      const hitAi = aiCars.find((ai) => ai.car.mesh === rootObj);
-      const hitParked = cars.find((c) => c.mesh === rootObj);
-      const targetCar = hitAi ? hitAi.car : hitParked;
-      if (targetCar && targetCar !== tank) {
+    } else if (hit.type === 'body') {
+      const found = findCarByBody(hit.body);
+      if (found && found.car !== tank) {
         // Non-AP MG rounds shred normal cars but bounce off 14.5mm bulletproof tank armor
-        targetCar.takeDamage(20, hit.point);
-        if (hitAi) addWantedStar();
+        found.car.takeDamage(20, hit.point);
+        if (found.isAi) addWantedStar();
       } else {
         fx.spawnSparks(hit.point);
       }
+    } else {
+      fx.spawnSparks(hit.point);
     }
-    break;
   }
 
   const tracerGeo = new THREE.BufferGeometry().setFromPoints([muzzlePos, hitPoint]);
@@ -1961,6 +1950,54 @@ function fireTankMg(tank) {
   activeEffects.push({ obj: tracer, ttl: 0.06 });
 }
 const raycaster = new THREE.Raycaster();
+// Weapon rays skip collision group 2 (the player body) but hit group 1
+// (world statics and cars).
+const WEAPON_FILTER_MASK = -3;
+
+function buildShotTargets(includeRemotes) {
+  const targets = [];
+  for (const npc of npcs) {
+    if (npc.isDead || npc.removed) continue;
+    targets.push({
+      center: { x: npc.mesh.position.x, y: npc.mesh.position.y + 0.95, z: npc.mesh.position.z },
+      radius: 0.55,
+      kind: 'npc',
+      ref: npc,
+    });
+  }
+  for (const ai of aiCars) {
+    const officer = ai.officer;
+    if (officer && officer.state === 'on_foot' && !officer.isDead) {
+      targets.push({
+        center: { x: officer.mesh.position.x, y: officer.mesh.position.y + 0.95, z: officer.mesh.position.z },
+        radius: 0.55,
+        kind: 'officer',
+        ref: officer,
+      });
+    }
+  }
+  if (includeRemotes && onlineManager.enabled) {
+    for (const [id, remote] of onlineManager.remotes) {
+      targets.push({
+        center: {
+          x: remote.root.position.x,
+          y: remote.root.position.y + (remote.inCar ? 0.5 : 0.95),
+          z: remote.root.position.z,
+        },
+        radius: remote.inCar ? 1.7 : 0.55,
+        kind: 'remote',
+        ref: id,
+      });
+    }
+  }
+  return targets;
+}
+
+function findCarByBody(body) {
+  for (const c of cars) if (c.body === body) return { car: c, isAi: false };
+  for (const ai of aiCars) if (ai.car.body === body) return { car: ai.car, isAi: true };
+  return null;
+}
 const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: '#ffcf54' });
 const tracerMat = new THREE.LineBasicMaterial({ color: '#ffe484' });
 
@@ -2058,68 +2095,55 @@ function fireWeapon() {
   activeEffects.push({ obj: flash, ttl: 0.07 });
 
   const spreadNdc = new THREE.Vector2();
+  const shotTargets = buildShotTargets(true);
   for (let p = 0; p < stats.pellets; p++) {
     spreadNdc.set(
       (Math.random() - 0.5) * stats.spread * 2,
       (Math.random() - 0.5) * stats.spread * 2
     );
     raycaster.setFromCamera(spreadNdc, camera);
-    const hits = raycaster.intersectObjects(scene.children, true);
+    const dir = raycaster.ray.direction;
+    const hit = shotRaycast(world, raycaster.ray.origin, dir, stats.range, {
+      characters: shotTargets,
+      filterMask: WEAPON_FILTER_MASK,
+    });
 
-    let hitPoint = raycaster.ray.origin
-      .clone()
-      .add(raycaster.ray.direction.clone().multiplyScalar(stats.range));
+    let hitPoint = raycaster.ray.origin.clone().addScaledVector(dir, stats.range);
 
-    for (const hit of hits) {
-      let isSelf = false;
-      let cur = hit.object;
-      while (cur) {
-        if (cur === player.mesh || cur.userData.isEffect) {
-          isSelf = true;
-          break;
-        }
-        cur = cur.parent;
-      }
-      if (isSelf) continue;
-
+    if (hit) {
       hitPoint = hit.point;
 
       let hitRemoteId = null;
-      if (hit.object.userData.remotePlayerId) {
-        hitRemoteId = hit.object.userData.remotePlayerId;
-        fx.spawnBlood(hit.point);
-      } else if (hit.object.userData.policeOfficer) {
-        const cop = hit.object.userData.policeOfficer;
-        fx.spawnBlood(hit.point);
-        if (cop.takeDamage(stats.npcDmg)) {
-          spawnCashPickup(cop.mesh.position.x, cop.mesh.position.z);
-          addWantedStar();
-        }
-      } else if (hit.object.userData.npc) {
-        const npc = hit.object.userData.npc;
-        fx.spawnBlood(hit.point);
-        const killed = npc.takeDamage(stats.npcDmg, player.body.position);
-        if (killed) {
-          spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
-          addWantedStar();
+      if (hit.type === 'character') {
+        if (hit.kind === 'remote') {
+          hitRemoteId = hit.ref;
+          fx.spawnBlood(hit.point);
+        } else if (hit.kind === 'officer') {
+          const cop = hit.ref;
+          fx.spawnBlood(hit.point);
+          if (cop.takeDamage(stats.npcDmg)) {
+            spawnCashPickup(cop.mesh.position.x, cop.mesh.position.z);
+            addWantedStar();
+          }
+        } else if (hit.kind === 'npc') {
+          const npc = hit.ref;
+          fx.spawnBlood(hit.point);
+          const killed = npc.takeDamage(stats.npcDmg, player.body.position);
+          if (killed) {
+            spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
+            addWantedStar();
+          }
         }
       } else {
-        let rootObj = hit.object;
-        while (rootObj.parent && rootObj.parent !== scene) {
-          rootObj = rootObj.parent;
-        }
-        const hitAi = aiCars.find((ai) => ai.car.mesh === rootObj);
-        const hitParked = cars.find((c) => c.mesh === rootObj);
-        const targetCar = hitAi ? hitAi.car : hitParked;
-        if (targetCar) {
-          targetCar.takeDamage(stats.carDmg, hit.point);
-          if (hitAi) addWantedStar();
+        const found = findCarByBody(hit.body);
+        if (found) {
+          found.car.takeDamage(stats.carDmg, hit.point);
+          if (found.isAi) addWantedStar();
         }
       }
       if (onlineManager.enabled) {
         onlineManager.sendFire(muzzlePos, hitPoint, w, hitRemoteId, stats.npcDmg);
       }
-      break;
     }
 
     const tracerGeo = new THREE.BufferGeometry().setFromPoints([
