@@ -2477,9 +2477,9 @@ function updateVehicleCamera(car, dt) {
     camera.updateProjectionMatrix();
   }
 
-  const targetX = car.body.position.x;
-  const targetY = car.body.position.y + 1.38;
-  const targetZ = car.body.position.z;
+  const targetX = car.body.interpolatedPosition.x;
+  const targetY = car.body.interpolatedPosition.y + 1.38;
+  const targetZ = car.body.interpolatedPosition.z;
 
   const dist = player.cameraMode === 1 ? 5.2 : player.cameraMode === 2 ? 9.6 : 7.0;
   const horizDist = dist * Math.cos(player.cameraPitch);
@@ -2961,8 +2961,146 @@ function animate() {
       shadowFocus.z + 28
     );
   }
+  // Pre-step controls: write velocities BEFORE integration so this frame's
+  // step integrates current input (previously applied one frame late).
+  if (!activeVehicle && !isWasted) player.applyMovement(dt);
+  for (const car of cars) {
+    const isPlayerCar = car === activeVehicle;
+    const hasEmergencyLights =
+      car.name === 'POLICE' ||
+      car.name === 'AMBULANCE' ||
+      car.name === 'FIRETRUCK' ||
+      car.name === 'ENFORCER';
+    car.sirenActive = isPlayerCar && hasEmergencyLights && (wantedLevel >= 1 || hornPressed);
+    car.applyPhysics(dt, isPlayerCar
+      ? {
+          forward: player.keys.forward,
+          backward: player.keys.backward,
+          left: player.keys.left,
+          right: player.keys.right,
+          handbrake: player.keys.jump,
+          boost: player.keys.sprint,
+          turretWorldYaw: car.isTank ? player.cameraYaw : undefined,
+        }
+      : null);
+  }
+
+  for (const ai of aiCars) {
+    const cp = ai.car.body.position;
+    // Keep every AI car cleanly grounded on visible road surfaces — never allow ghost/underground cars
+    if (gameReady && !gta3Loader.loadingRegion) {
+      const aiGround = gta3Loader.getGroundHeightAt(cp.x, cp.z, 48);
+      const fellUnder =
+        cp.y < oceanMesh.position.y + 1.0 ||
+        (aiGround && cp.y < aiGround.height - 2.5);
+      if (fellUnder) {
+        const focusP = activeVehicle ? activeVehicle.body.position : player.body.position;
+        const nearRoad = gta3Loader.allInstances.find(
+          (inst) =>
+            inst.modelName.toLowerCase().includes('road') &&
+            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) > 32 &&
+            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) < 90 &&
+            cars.every((c) => Math.hypot(c.body.position.x - inst.worldX, c.body.position.z - inst.worldZ) > 10)
+        );
+        if (nearRoad) {
+          const ry = gta3Loader.getSurfaceY(nearRoad.worldX, nearRoad.worldZ, focusP.y);
+          cp.set(nearRoad.worldX, ry + 0.7, nearRoad.worldZ);
+          ai.car.body.velocity.set(0, 0, 0);
+          ai.car.body.angularVelocity.set(0, 0, 0);
+          ai.car.syncMesh();
+        }
+      }
+    }
+
+    const isChasingCop =
+      !ai.car.exploded &&
+      !isWasted &&
+      ((wantedLevel >= 1 && ai.car.name === 'POLICE') ||
+        (wantedLevel >= 3 && ai.car.name === 'ENFORCER'));
+    ai.car.sirenActive = isChasingCop;
+    const targetPos = activeVehicle ? activeVehicle.body.position : player.body.position;
+    const targetSpeed = activeVehicle
+      ? activeVehicle.speed
+      : Math.hypot(player.body.velocity.x, player.body.velocity.z);
+    let officerHoldsCar = false;
+    if (ai.officer) {
+      officerHoldsCar = ai.officer.update(dt, {
+        wantedLevel,
+        targetPos,
+        targetSpeed,
+        playerInCar: Boolean(activeVehicle),
+        isWasted,
+        world,
+        getSurfaceY: (x, z, fallback) => gta3Loader.getSurfaceY(x, z, fallback),
+        onShoot: (muzzleOrigin, target) => {
+          soundEngine.playGunshot('pistol');
+          const aimTarget = new THREE.Vector3(
+            target.x + (Math.random() - 0.5) * 0.65,
+            target.y + 0.9,
+            target.z + (Math.random() - 0.5) * 0.65
+          );
+          const flash = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), muzzleFlashMat);
+          flash.position.copy(muzzleOrigin);
+          flash.userData.isEffect = true;
+          scene.add(flash);
+          activeEffects.push({ obj: flash, ttl: 0.06 });
+
+          const tracerGeo = new THREE.BufferGeometry().setFromPoints([muzzleOrigin, aimTarget]);
+          const tracer = new THREE.Line(tracerGeo, tracerMat);
+          tracer.userData.isEffect = true;
+          scene.add(tracer);
+          activeEffects.push({ obj: tracer, ttl: 0.08 });
+
+          if (!activeVehicle && !isWasted) {
+            fx.spawnBlood(new THREE.Vector3(target.x, target.y + 0.9, target.z));
+            damagePlayer(8);
+          } else if (activeVehicle && !activeVehicle.exploded) {
+            activeVehicle.takeDamage(8, aimTarget);
+          }
+        },
+      });
+    }
+
+    if (officerHoldsCar) {
+      ai.car.applyPhysics(dt, { forward: false, backward: false, left: false, right: false, handbrake: true });
+    } else if (isChasingCop) {
+      // Police cruiser actively chases the player on the same road plane when Wanted >= 1
+      const dx = targetPos.x - cp.x;
+      const dz = targetPos.z - cp.z;
+      const dist = Math.hypot(dx, dz);
+      const dy = Math.abs(targetPos.y - cp.y);
+
+      // If police cruiser is out of visible range or on a different elevation, bring it onto a visible nearby road
+      if ((dist > 110 || dy > 6.5) && gameReady && !gta3Loader.loadingRegion) {
+        const interceptRoad = gta3Loader.allInstances.find(
+          (inst) =>
+            inst.modelName.toLowerCase().includes('road') &&
+            Math.hypot(inst.worldX - targetPos.x, inst.worldZ - targetPos.z) > 36 &&
+            Math.hypot(inst.worldX - targetPos.x, inst.worldZ - targetPos.z) < 70
+        );
+        if (interceptRoad) {
+          const ry = gta3Loader.getSurfaceY(interceptRoad.worldX, interceptRoad.worldZ, targetPos.y);
+          const yaw = Math.atan2(-(targetPos.x - interceptRoad.worldX), -(targetPos.z - interceptRoad.worldZ));
+          cp.set(interceptRoad.worldX, ry + 0.7, interceptRoad.worldZ);
+          ai.car.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yaw);
+          ai.car.body.velocity.set(0, 0, 0);
+          ai.car.body.angularVelocity.set(0, 0, 0);
+          ai.car.syncMesh();
+        }
+      }
+
+      const pursuitSpeed = dist <= 4.8 ? 0 : Math.min(17.5, 8.5 + dist * 0.09);
+      ai.car.applyPhysics(dt, ai.computeDriveInput(targetPos.x, targetPos.z, dt, pursuitSpeed));
+    } else {
+      ai.car.applyPhysics(dt, ai.computeUpdateInput(dt));
+    }
+  }
+
+  profMark('controls');
   world.step(FIXED_TIME_STEP, dt, 2);
   profMark('physicsStep');
+  for (const ai of aiCars) ai.car.syncVisuals(dt);
+  profMark('carsAi');
   fx.update(dt);
   smokeEmitAccum += dt;
   const emitSmokeNow = smokeEmitAccum >= 0.08;
@@ -3063,24 +3201,7 @@ function animate() {
 
   for (const car of cars) {
     const isPlayerCar = car === activeVehicle;
-    const hasEmergencyLights =
-      car.name === 'POLICE' ||
-      car.name === 'AMBULANCE' ||
-      car.name === 'FIRETRUCK' ||
-      car.name === 'ENFORCER';
-    car.sirenActive = isPlayerCar && hasEmergencyLights && (wantedLevel >= 1 || hornPressed);
-    const carInput = isPlayerCar
-      ? {
-          forward: player.keys.forward,
-          backward: player.keys.backward,
-          left: player.keys.left,
-          right: player.keys.right,
-          handbrake: player.keys.jump,
-          boost: player.keys.sprint,
-          turretWorldYaw: car.isTank ? player.cameraYaw : undefined,
-        }
-      : null;
-    car.update(dt, carInput);
+    car.syncVisuals(dt);
 
     // Drift tire smoke, skid marks & Shift Turbo exhaust flames for player's active vehicle
     if (isPlayerCar && !car.exploded && !car.isTank && emitSmokeNow) {
@@ -3114,118 +3235,6 @@ function animate() {
     }
   }
 
-  for (const ai of aiCars) {
-    const cp = ai.car.body.position;
-    // Keep every AI car cleanly grounded on visible road surfaces — never allow ghost/underground cars
-    if (gameReady && !gta3Loader.loadingRegion) {
-      const aiGround = gta3Loader.getGroundHeightAt(cp.x, cp.z, 48);
-      const fellUnder =
-        cp.y < oceanMesh.position.y + 1.0 ||
-        (aiGround && cp.y < aiGround.height - 2.5);
-      if (fellUnder) {
-        const focusP = activeVehicle ? activeVehicle.body.position : player.body.position;
-        const nearRoad = gta3Loader.allInstances.find(
-          (inst) =>
-            inst.modelName.toLowerCase().includes('road') &&
-            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) > 32 &&
-            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) < 90 &&
-            cars.every((c) => Math.hypot(c.body.position.x - inst.worldX, c.body.position.z - inst.worldZ) > 10)
-        );
-        if (nearRoad) {
-          const ry = gta3Loader.getSurfaceY(nearRoad.worldX, nearRoad.worldZ, focusP.y);
-          cp.set(nearRoad.worldX, ry + 0.7, nearRoad.worldZ);
-          ai.car.body.velocity.set(0, 0, 0);
-          ai.car.body.angularVelocity.set(0, 0, 0);
-          ai.car.syncMesh();
-        }
-      }
-    }
-
-    const isChasingCop =
-      !ai.car.exploded &&
-      !isWasted &&
-      ((wantedLevel >= 1 && ai.car.name === 'POLICE') ||
-        (wantedLevel >= 3 && ai.car.name === 'ENFORCER'));
-    ai.car.sirenActive = isChasingCop;
-    const targetPos = activeVehicle ? activeVehicle.body.position : player.body.position;
-    const targetSpeed = activeVehicle
-      ? activeVehicle.speed
-      : Math.hypot(player.body.velocity.x, player.body.velocity.z);
-    let officerHoldsCar = false;
-    if (ai.officer) {
-      officerHoldsCar = ai.officer.update(dt, {
-        wantedLevel,
-        targetPos,
-        targetSpeed,
-        playerInCar: Boolean(activeVehicle),
-        isWasted,
-        world,
-        getSurfaceY: (x, z, fallback) => gta3Loader.getSurfaceY(x, z, fallback),
-        onShoot: (muzzleOrigin, target) => {
-          soundEngine.playGunshot('pistol');
-          const aimTarget = new THREE.Vector3(
-            target.x + (Math.random() - 0.5) * 0.65,
-            target.y + 0.9,
-            target.z + (Math.random() - 0.5) * 0.65
-          );
-          const flash = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), muzzleFlashMat);
-          flash.position.copy(muzzleOrigin);
-          flash.userData.isEffect = true;
-          scene.add(flash);
-          activeEffects.push({ obj: flash, ttl: 0.06 });
-
-          const tracerGeo = new THREE.BufferGeometry().setFromPoints([muzzleOrigin, aimTarget]);
-          const tracer = new THREE.Line(tracerGeo, tracerMat);
-          tracer.userData.isEffect = true;
-          scene.add(tracer);
-          activeEffects.push({ obj: tracer, ttl: 0.08 });
-
-          if (!activeVehicle && !isWasted) {
-            fx.spawnBlood(new THREE.Vector3(target.x, target.y + 0.9, target.z));
-            damagePlayer(8);
-          } else if (activeVehicle && !activeVehicle.exploded) {
-            activeVehicle.takeDamage(8, aimTarget);
-          }
-        },
-      });
-    }
-
-    if (officerHoldsCar) {
-      ai.car.update(dt, { forward: false, backward: false, left: false, right: false, handbrake: true });
-    } else if (isChasingCop) {
-      // Police cruiser actively chases the player on the same road plane when Wanted >= 1
-      const dx = targetPos.x - cp.x;
-      const dz = targetPos.z - cp.z;
-      const dist = Math.hypot(dx, dz);
-      const dy = Math.abs(targetPos.y - cp.y);
-
-      // If police cruiser is out of visible range or on a different elevation, bring it onto a visible nearby road
-      if ((dist > 110 || dy > 6.5) && gameReady && !gta3Loader.loadingRegion) {
-        const interceptRoad = gta3Loader.allInstances.find(
-          (inst) =>
-            inst.modelName.toLowerCase().includes('road') &&
-            Math.hypot(inst.worldX - targetPos.x, inst.worldZ - targetPos.z) > 36 &&
-            Math.hypot(inst.worldX - targetPos.x, inst.worldZ - targetPos.z) < 70
-        );
-        if (interceptRoad) {
-          const ry = gta3Loader.getSurfaceY(interceptRoad.worldX, interceptRoad.worldZ, targetPos.y);
-          const yaw = Math.atan2(-(targetPos.x - interceptRoad.worldX), -(targetPos.z - interceptRoad.worldZ));
-          cp.set(interceptRoad.worldX, ry + 0.7, interceptRoad.worldZ);
-          ai.car.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yaw);
-          ai.car.body.velocity.set(0, 0, 0);
-          ai.car.body.angularVelocity.set(0, 0, 0);
-          ai.car.syncMesh();
-        }
-      }
-
-      const pursuitSpeed = dist <= 4.8 ? 0 : Math.min(17.5, 8.5 + dist * 0.09);
-      ai.driveToward(targetPos.x, targetPos.z, dt, pursuitSpeed);
-    } else {
-      ai.update(dt);
-    }
-  }
-
-  profMark('carsAi');
   _allCarsBuf.length = 0;
   for (let i = 0; i < cars.length; i++) _allCarsBuf.push(cars[i]);
   for (let i = 0; i < aiCars.length; i++) _allCarsBuf.push(aiCars[i].car);
@@ -3484,7 +3493,7 @@ function animate() {
     }
     speedometerHud.classList.remove('hidden');
   } else {
-    player.update(dt);
+    player.syncVisual(dt);
     const nearbyCar = findNearestCar();
     interactPrompt.classList.toggle('hidden', !nearbyCar);
     speedometerHud.classList.add('hidden');
