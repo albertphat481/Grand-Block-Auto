@@ -23,7 +23,7 @@ export class PoliceOfficer {
     this.scene = scene;
     this.car = car;
     this.state = 'in_car'; // 'in_car' | 'on_foot' | 'returning'
-    this.hp = 100;
+    this.hp = 70;
     this.isDead = false;
     this.fireCooldown = 0.6;
     this.recoilTimer = 0;
