@@ -723,7 +723,10 @@ function applyQualityPreset(quality) {
   } else {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobileRender ? 1.3 : 1.85));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.autoUpdate = true;
+    // Re-render the shadow map only when its focus moves (see animate());
+    // autoUpdate would re-render every caster every frame.
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     dirLight.shadow.mapSize.set(mobileRender ? 1024 : 2048, mobileRender ? 1024 : 2048);
     dirLight.shadow.radius = mobileRender ? 2 : 3;
     rainSystem.lines.visible = true;
@@ -734,7 +737,7 @@ function applyQualityPreset(quality) {
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (localStorage.getItem('gba-raytracing') === 'true') {
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.autoUpdate = true;
+    renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
   }
 }
@@ -750,7 +753,7 @@ rayTracingToggle?.addEventListener('change', () => {
   applyQualityPreset(graphicsPreference);
   if (rayTracingToggle.checked) {
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.autoUpdate = true;
+    renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
   }
 });
@@ -2883,6 +2886,7 @@ let nextMinimapRender = 0;
 let lastClockText = '';
 let lastSpeedText = '';
 let lastShadowX = Infinity;
+let lastShadowRefresh = -1;
 let lastShadowZ = Infinity;
 const _allCarsBuf = [];
 const _npcThreatsBuf = [];
@@ -2984,6 +2988,29 @@ function animate() {
       54,
       shadowFocus.z + 28
     );
+    // Shadow camera moved: refresh the map on this frame's render.
+    renderer.shadowMap.needsUpdate = true;
+    lastShadowRefresh = clock.elapsedTime;
+  } else if (
+    renderer.shadowMap.enabled &&
+    !renderer.shadowMap.autoUpdate &&
+    clock.elapsedTime - lastShadowRefresh > 0.15
+  ) {
+    // Focus is stationary but traffic inside the shadow frustum is moving:
+    // refresh at ~7Hz so their shadows track without a per-frame pass.
+    let anyMovingNear = false;
+    for (const car of cars) {
+      if (car.speed > 1 && Math.hypot(car.body.position.x - shadowFocus.x, car.body.position.z - shadowFocus.z) < 60) { anyMovingNear = true; break; }
+    }
+    if (!anyMovingNear) {
+      for (const ai of aiCars) {
+        if (ai.car.speed > 1 && Math.hypot(ai.car.body.position.x - shadowFocus.x, ai.car.body.position.z - shadowFocus.z) < 60) { anyMovingNear = true; break; }
+      }
+    }
+    if (anyMovingNear) {
+      renderer.shadowMap.needsUpdate = true;
+      lastShadowRefresh = clock.elapsedTime;
+    }
   }
   // Pre-step controls: write velocities BEFORE integration so this frame's
   // step integrates current input (previously applied one frame late).
