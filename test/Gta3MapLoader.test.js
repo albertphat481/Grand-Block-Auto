@@ -4,6 +4,19 @@ import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
 import { Gta3MapLoader } from '../src/world/Gta3MapLoader.js';
 
+test('findRoadNear returns the nearest indexed road inside the distance band', () => {
+  const loader = new Gta3MapLoader({ add() {} }, {}, {});
+  const near = { modelName: 'road_a', worldX: 40, worldZ: 0, pos: [0, 0, 5] };
+  const far = { modelName: 'road_b', worldX: 80, worldZ: 0, pos: [0, 0, 5] };
+  const tooClose = { modelName: 'road_c', worldX: 10, worldZ: 0, pos: [0, 0, 5] };
+  loader.allInstances = [far, tooClose, near];
+  loader._buildGroundIndex();
+
+  assert.equal(loader.findRoadNear(0, 0, 32, 90), near);
+  assert.equal(loader.findRoadNear(0, 0, 32, 90, (i) => i === far), far);
+  assert.equal(loader.findRoadNear(0, 0, 200, 300), null);
+});
+
 test('does not replace the active map region when the player is over open water', () => {
   const scene = { add() {} };
   const loader = new Gta3MapLoader(scene, {}, {});

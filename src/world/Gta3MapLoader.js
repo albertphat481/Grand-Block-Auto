@@ -1050,8 +1050,35 @@ export class Gta3MapLoader {
         x: inst.worldX,
         z: inst.worldZ,
         y: inst.pos[2] + this.worldRoot.position.y,
+        inst,
       });
     }
+  }
+
+  /**
+   * Nearest ground/road instance within [minDist, maxDist] of (x,z), via
+   * the ground cell index. Replaces linear allInstances scans in hot paths.
+   */
+  findRoadNear(x, z, minDist, maxDist, predicate = null) {
+    const cellX = Math.floor(x / this.groundCellSize);
+    const cellZ = Math.floor(z / this.groundCellSize);
+    const cellRadius = Math.ceil(maxDist / this.groundCellSize);
+    let best = null;
+    let bestDist = Infinity;
+    for (let dx = -cellRadius; dx <= cellRadius; dx++) {
+      for (let dz = -cellRadius; dz <= cellRadius; dz++) {
+        const cell = this.groundCells.get(`${cellX + dx},${cellZ + dz}`);
+        if (!cell) continue;
+        for (const ground of cell) {
+          const distance = Math.hypot(ground.x - x, ground.z - z);
+          if (distance < minDist || distance > maxDist || distance >= bestDist) continue;
+          if (predicate && !predicate(ground.inst)) continue;
+          best = ground.inst;
+          bestDist = distance;
+        }
+      }
+    }
+    return best;
   }
 
   getGroundHeightAt(x, z, maxDistance = 36) {
