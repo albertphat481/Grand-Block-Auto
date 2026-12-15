@@ -363,6 +363,7 @@ function setWorldMapOpen(open) {
     }
     mapClose.focus();
   } else {
+    mapToggle.blur();
     document.activeElement?.blur();
   }
 }
@@ -406,7 +407,10 @@ controlsDialog?.addEventListener('keydown', (event) => {
     controlsClose?.focus();
   }
 });
-mapToggle.addEventListener('click', () => setWorldMapOpen(true));
+mapToggle.addEventListener('click', () => {
+  mapToggle.blur();
+  setWorldMapOpen(true);
+});
 mapClose.addEventListener('click', () => setWorldMapOpen(false));
 mapZoomInBtn?.addEventListener('click', () => {
   worldMap.zoomBy(1.35);
@@ -1029,10 +1033,12 @@ let ramDamageCooldown = 0;
 let playerRammingContacts = new Set();
 let HOSPITAL_POS = mapWorldPosition(-46, 1.2, -23);
 
+const hudEl = document.getElementById('hud');
 function setPlayerHp(hp) {
   playerHp = Math.max(0, Math.min(100, hp));
   if (healthFillEl) healthFillEl.style.width = `${playerHp}%`;
   if (healthValEl) healthValEl.textContent = String(Math.round(playerHp));
+  hudEl?.classList.toggle('low-health', playerHp > 0 && playerHp <= 25);
 }
 
 function damagePlayer(amount) {
@@ -1963,6 +1969,12 @@ const raycaster = new THREE.Raycaster();
 const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: '#ffcf54' });
 const tracerMat = new THREE.LineBasicMaterial({ color: '#ffe484' });
 
+let hitmarkerTimer = 0;
+function triggerHitmarker() {
+  hitmarkerTimer = 0.13;
+  crosshair.classList.add('hit');
+}
+
 function performMeleePunch() {
   fireCooldown = 0.36;
   player.triggerPunch();
@@ -2009,7 +2021,7 @@ function fireWeapon() {
     ammo.rpg = Math.max(0, ammo.rpg - 1);
     updateAmmoHud();
     fireCooldown = 1.25;
-    player.triggerRecoil();
+    player.triggerRecoil('rpg');
     soundEngine.playGunshot('rpg');
     const muzzlePos = player.getMuzzleWorldPosition(new THREE.Vector3());
     raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
@@ -2041,7 +2053,7 @@ function fireWeapon() {
   ammo[w] = Math.max(0, ammo[w] - 1);
   updateAmmoHud();
   fireCooldown = stats.cooldown;
-  player.triggerRecoil();
+  player.triggerRecoil(w);
   soundEngine.playGunshot(w);
 
   const muzzlePos = player.getMuzzleWorldPosition(new THREE.Vector3());
@@ -2087,9 +2099,11 @@ function fireWeapon() {
       if (hit.object.userData.remotePlayerId) {
         hitRemoteId = hit.object.userData.remotePlayerId;
         fx.spawnBlood(hit.point);
+        triggerHitmarker();
       } else if (hit.object.userData.policeOfficer) {
         const cop = hit.object.userData.policeOfficer;
         fx.spawnBlood(hit.point);
+        triggerHitmarker();
         if (cop.takeDamage(stats.npcDmg)) {
           spawnCashPickup(cop.mesh.position.x, cop.mesh.position.z);
           addWantedStar();
@@ -2097,6 +2111,7 @@ function fireWeapon() {
       } else if (hit.object.userData.npc) {
         const npc = hit.object.userData.npc;
         fx.spawnBlood(hit.point);
+        triggerHitmarker();
         const killed = npc.takeDamage(stats.npcDmg, player.body.position);
         if (killed) {
           spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
@@ -2112,6 +2127,7 @@ function fireWeapon() {
         const targetCar = hitAi ? hitAi.car : hitParked;
         if (targetCar) {
           targetCar.takeDamage(stats.carDmg, hit.point);
+          triggerHitmarker();
           if (hitAi) addWantedStar();
         }
       }
@@ -2430,7 +2446,8 @@ window.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('mousedown', (e) => {
   soundEngine.unlock();
   if (!overlay.classList.contains('hidden')) return;
-  if (e.target?.closest?.('#mobile-controls')) return;
+  if (worldMapOpen || !controlsDialog?.classList.contains('hidden')) return;
+  if (e.target !== renderer.domElement) return;
   if (e.button === 2 && !activeVehicle && player.weapon !== 'fist') {
     player.isAiming = true;
   } else if (e.button === 0 && activeVehicle && activeVehicle.isTank && !isWasted) {
@@ -3407,6 +3424,10 @@ function animate() {
     }
   }
 
+  if (hitmarkerTimer > 0) {
+    hitmarkerTimer -= dt;
+    if (hitmarkerTimer <= 0) crosshair.classList.remove('hit');
+  }
   crosshair.classList.toggle(
     'aiming',
     !activeVehicle && player.weapon !== 'fist' && player.isAiming
@@ -3465,6 +3486,7 @@ function animate() {
       lastSpeedText = nextSpeed;
       speedometerHud.textContent = nextSpeed;
     }
+    speedometerHud.classList.toggle('turbo', Boolean(player.keys.sprint && activeVehicle.speed > 7.5 && !activeVehicle.isTank));
     speedometerHud.classList.remove('hidden');
   } else {
     player.update(dt);

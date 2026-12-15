@@ -295,8 +295,9 @@ export function buildHighPolyHumanoid({
 
     return pivot;
   };
-  const leftArmPivot = buildArm(-1);
-  const rightArmPivot = buildArm(1);
+  // Facing +Z: -X is character's RIGHT side, +X is character's LEFT side
+  const rightArmPivot = buildArm(-1);
+  const leftArmPivot = buildArm(1);
   root.add(leftArmPivot, rightArmPivot);
 
   // 4. Articulated Legs (Lathe Cargo/Trouser Leg + Cargo Pocket + Sculpted Boot)
@@ -321,8 +322,8 @@ export function buildHighPolyHumanoid({
 
     return pivot;
   };
-  const leftLegPivot = buildLeg(-1);
-  const rightLegPivot = buildLeg(1);
+  const rightLegPivot = buildLeg(-1);
+  const leftLegPivot = buildLeg(1);
   root.add(leftLegPivot, rightLegPivot);
 
   return {

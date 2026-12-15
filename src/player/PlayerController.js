@@ -48,6 +48,16 @@ export class PlayerController {
     this.isAiming = false;
     this.punchTimer = 0;
     this.recoilTimer = 0;
+    this.recoilDuration = 0.16;
+    this.recoilStrength = 0.24;
+    this.recoilWeapon = 'pistol';
+    this.combatReadyTimer = 0;
+    this.landingTimer = 0;
+    this.wasGrounded = true;
+    this.idleClock = 0;
+    this.prevCharacterYaw = this.characterYaw;
+    this.camShakeX = 0;
+    this.camShakeY = 0;
     this.cameraMode = 0; // 0: Normal | 1: Close | 2: Wide
 
     this.initPhysics(playerMaterial);
@@ -409,8 +419,21 @@ export class PlayerController {
     this.punchTimer = 0.28;
   }
 
-  triggerRecoil() {
-    this.recoilTimer = 0.16;
+  triggerRecoil(weapon = this.weapon) {
+    this.recoilWeapon = weapon;
+    const isHeavy = weapon === 'shotgun' || weapon === 'sniper' || weapon === 'rpg';
+    const isRifle = weapon === 'ak47' || weapon === 'm16';
+    const isFast = weapon === 'uzi' || weapon === 'minigun';
+    this.recoilDuration = isHeavy ? 0.30 : isRifle ? 0.17 : isFast ? 0.11 : 0.16;
+    this.recoilStrength = isHeavy ? 0.44 : isRifle ? 0.26 : isFast ? 0.17 : 0.22;
+    this.recoilTimer = this.recoilDuration;
+    this.combatReadyTimer = 2.4;
+
+    // RAGE-style upward camera kick & subtle horizontal jitter per shot
+    const camKick = isHeavy ? 0.032 : isRifle ? 0.014 : isFast ? 0.008 : 0.011;
+    this.cameraPitch = Math.max(-0.18, Math.min(1.15, this.cameraPitch - camKick));
+    this.camShakeX = (Math.random() - 0.5) * (isHeavy ? 0.07 : 0.025);
+    this.camShakeY = (Math.random() * 0.5 + 0.5) * (isHeavy ? 0.06 : 0.022);
   }
 
   cycleCameraMode() {
@@ -553,12 +576,19 @@ export class PlayerController {
       }
     }
 
-    // Jump
+    // Jump & Landing detection for RAGE-style knee compression
     if (this.jumpQueued && this.isGrounded) {
       this.body.velocity.y = JUMP_SPEED;
       this.isGrounded = false;
     }
     this.jumpQueued = false;
+
+    if (this.isGrounded && !this.wasGrounded) {
+      this.landingTimer = 0.20;
+    }
+    this.wasGrounded = this.isGrounded;
+    if (this.landingTimer > 0) this.landingTimer = Math.max(0, this.landingTimer - dt);
+    if (this.combatReadyTimer > 0) this.combatReadyTimer = Math.max(0, this.combatReadyTimer - dt);
 
     // Sync mesh position with physics body
     this.mesh.position.set(
@@ -568,69 +598,144 @@ export class PlayerController {
     );
     this.mesh.rotation.y = this.characterYaw;
 
-    // Limb & GTA III Claude walk/run animation
+    // Smooth RAGE-engine procedural locomotion: momentum lean, turn banking, landing compression & idle breathing
     const horizSpeed = Math.hypot(this.body.velocity.x, this.body.velocity.z);
+    let yawVel = this.characterYaw - this.prevCharacterYaw;
+    while (yawVel > Math.PI) yawVel -= Math.PI * 2;
+    while (yawVel < -Math.PI) yawVel += Math.PI * 2;
+    this.prevCharacterYaw = this.characterYaw;
+    const bankTarget = THREE.MathUtils.clamp(-yawVel * 1.4, -0.14, 0.14);
+
+    let targetLeftLegX = 0;
+    let targetRightLegX = 0;
+    let targetLeftArmX = 0;
+    let targetRightArmX = 0;
+    let targetLeftArmZ = 0.05;
+    let targetRightArmZ = -0.05;
+    let targetRootY = -0.9;
+    let targetRootPitch = 0;
+    let targetRootRoll = bankTarget;
+    let targetRootYaw = 0;
+
     if (!this.isGrounded) {
       this.stateLabel = 'AIRBORNE';
-      this.leftLegPivot.rotation.x = 0.35;
-      this.rightLegPivot.rotation.x = -0.25;
-      this.leftArmPivot.rotation.x = -0.4;
-      this.rightArmPivot.rotation.x = 0.4;
-      if (this.gtaModel) {
-        this.gtaModel.position.y = 0.08;
-        this.gtaModel.rotation.x = 0.12;
-        this.gtaModel.rotation.z = 0;
-      }
+      targetLeftLegX = 0.42;
+      targetRightLegX = -0.32;
+      targetLeftArmX = -0.55;
+      targetRightArmX = 0.35;
+      targetLeftArmZ = 0.18;
+      targetRightArmZ = -0.18;
+      targetRootPitch = 0.1;
     } else if (horizSpeed > 0.4) {
-      this.stateLabel = this.keys.sprint ? 'SPRINT' : 'WALK';
-      this.walkCycle += dt * horizSpeed * (this.keys.sprint ? 1.75 : 1.5);
-      const swing = Math.sin(this.walkCycle) * 0.65;
-      this.leftLegPivot.rotation.x = swing;
-      this.rightLegPivot.rotation.x = -swing;
-      this.leftArmPivot.rotation.x = -swing * 0.8;
-      this.rightArmPivot.rotation.x = swing * 0.8;
-      if (this.gtaModel) {
-        const bounceAmp = this.keys.sprint ? 0.11 : 0.065;
-        const lean = this.keys.sprint ? 0.14 : 0.06;
-        this.gtaModel.position.y = Math.abs(Math.sin(this.walkCycle)) * bounceAmp;
-        this.gtaModel.rotation.x = lean;
-        this.gtaModel.rotation.z = Math.sin(this.walkCycle) * (this.keys.sprint ? 0.085 : 0.05);
-        this.gtaModel.rotation.y = Math.PI + Math.cos(this.walkCycle) * 0.08;
-      }
+      const sprinting = this.keys.sprint && !this.isAiming;
+      this.stateLabel = sprinting ? 'SPRINT' : 'WALK';
+      this.walkCycle += dt * horizSpeed * (sprinting ? 1.85 : 1.55);
+      const strideAmp = sprinting ? 0.82 : 0.56;
+      const swing = Math.sin(this.walkCycle) * strideAmp;
+      const counterArm = sprinting ? 0.95 : 0.72;
+
+      targetLeftLegX = swing;
+      targetRightLegX = -swing;
+      targetLeftArmX = -swing * counterArm;
+      targetRightArmX = swing * counterArm;
+      targetRootY = -0.9 + Math.abs(Math.sin(this.walkCycle)) * (sprinting ? 0.075 : 0.042);
+      targetRootPitch = sprinting ? 0.16 : 0.065;
+      targetRootYaw = Math.cos(this.walkCycle) * (sprinting ? 0.09 : 0.045);
+      targetRootRoll += Math.sin(this.walkCycle) * (sprinting ? 0.045 : 0.02);
     } else {
       this.stateLabel = 'IDLE';
-      this.leftLegPivot.rotation.x *= 0.8;
-      this.rightLegPivot.rotation.x *= 0.8;
-      this.leftArmPivot.rotation.x *= 0.8;
-      this.rightArmPivot.rotation.x *= 0.8;
-      if (this.gtaModel) {
-        this.gtaModel.position.y *= 0.8;
-        this.gtaModel.rotation.x *= 0.8;
-        this.gtaModel.rotation.z *= 0.8;
-        this.gtaModel.rotation.y += (Math.PI - this.gtaModel.rotation.y) * 0.2;
-      }
+      this.idleClock += dt;
+      const breath = Math.sin(this.idleClock * 2.1);
+      targetRootY = -0.9 + breath * 0.012;
+      targetLeftArmX = breath * 0.03;
+      targetRightArmX = -breath * 0.03;
+      targetLeftArmZ = 0.06 + breath * 0.015;
+      targetRightArmZ = -0.06 - breath * 0.015;
     }
 
-    // Raise right arm when aiming/firing any firearm, or animate melee right hook punch
+    // Landing knee/torso compression
+    if (this.landingTimer > 0) {
+      const landFactor = Math.sin((this.landingTimer / 0.20) * Math.PI);
+      targetRootY -= landFactor * 0.11;
+      targetRootPitch += landFactor * 0.14;
+      targetLeftLegX -= landFactor * 0.28;
+      targetRightLegX += landFactor * 0.22;
+    }
+
+    // Smoothly blend base locomotion
+    const limbBlend = 1 - Math.exp(-15 * dt);
+    const bodyBlend = 1 - Math.exp(-12 * dt);
+    this.leftLegPivot.rotation.x += (targetLeftLegX - this.leftLegPivot.rotation.x) * limbBlend;
+    this.rightLegPivot.rotation.x += (targetRightLegX - this.rightLegPivot.rotation.x) * limbBlend;
+    this.leftArmPivot.rotation.x += (targetLeftArmX - this.leftArmPivot.rotation.x) * limbBlend;
+    this.rightArmPivot.rotation.x += (targetRightArmX - this.rightArmPivot.rotation.x) * limbBlend;
+    this.leftArmPivot.rotation.z += (targetLeftArmZ - this.leftArmPivot.rotation.z) * limbBlend;
+    this.rightArmPivot.rotation.z += (targetRightArmZ - this.rightArmPivot.rotation.z) * limbBlend;
+
+    // Melee punch or Right-Handed RAGE Firearm Aim & Recoil
     if (this.punchTimer > 0) {
       this.punchTimer = Math.max(0, this.punchTimer - dt);
       const t = Math.sin((this.punchTimer / 0.28) * Math.PI);
-      this.rightArmPivot.rotation.x = -Math.PI * 0.55 * t;
-      this.rightArmPivot.rotation.z = -0.35 * t;
+      this.rightArmPivot.rotation.x = -Math.PI * 0.58 * t;
+      this.rightArmPivot.rotation.z = 0.28 * t;
       this.leftArmPivot.rotation.x = 0.25 * t;
+      targetRootYaw -= 0.22 * t;
     } else {
-      this.rightArmPivot.rotation.z = 0;
       if (this.recoilTimer > 0) {
         this.recoilTimer = Math.max(0, this.recoilTimer - dt);
       }
-      if (this.weapon !== 'fist' && (this.isAiming || this.recoilTimer > 0)) {
-        const recoilKick = (this.recoilTimer / 0.16) * 0.22;
-        this.rightArmPivot.rotation.x = -Math.PI / 2 + this.cameraPitch * 0.6 - recoilKick;
+      const isFirearm = this.weapon !== 'fist';
+      const activeAim = isFirearm && (this.isAiming || this.recoilTimer > 0 || this.combatReadyTimer > 0);
+      if (activeAim) {
+        const recoilProgress = this.recoilDuration > 0 ? this.recoilTimer / this.recoilDuration : 0;
+        // Sharp snap back on fire, smooth spring recovery
+        const recoilCurve = Math.pow(recoilProgress, 0.65);
+        const recoilKick = recoilCurve * this.recoilStrength;
+        const aimPitch = this.isAiming || this.recoilTimer > 0
+          ? -Math.PI / 2 + this.cameraPitch * 0.72
+          : -Math.PI * 0.24; // Low-ready tactical carry when not actively aiming
+
+        this.rightArmPivot.rotation.x += (aimPitch - recoilKick - this.rightArmPivot.rotation.x) * (1 - Math.exp(-26 * dt));
+        this.rightArmPivot.rotation.z += (-0.04 - this.rightArmPivot.rotation.z) * (1 - Math.exp(-18 * dt));
+        this.rightArmPivot.position.z = -recoilCurve * 0.09; // Shoulder/arm pushes back on recoil
+
+        // Two-handed rifles/heavy weapons bring left support arm across toward barrel
+        const twoHanded =
+          this.weapon === 'shotgun' ||
+          this.weapon === 'ak47' ||
+          this.weapon === 'm16' ||
+          this.weapon === 'sniper' ||
+          this.weapon === 'rpg' ||
+          this.weapon === 'minigun';
+        if (twoHanded && (this.isAiming || this.recoilTimer > 0)) {
+          const supportPitch = aimPitch + 0.14 - recoilKick * 0.65;
+          this.leftArmPivot.rotation.x += (supportPitch - this.leftArmPivot.rotation.x) * (1 - Math.exp(-22 * dt));
+          this.leftArmPivot.rotation.z += (-0.42 - this.leftArmPivot.rotation.z) * (1 - Math.exp(-18 * dt));
+          this.leftArmPivot.rotation.y += (-0.32 - this.leftArmPivot.rotation.y) * (1 - Math.exp(-18 * dt));
+        } else {
+          this.leftArmPivot.rotation.y += (0 - this.leftArmPivot.rotation.y) * limbBlend;
+        }
+
+        // Upper-body recoil kickback
+        targetRootPitch -= recoilCurve * (this.recoilStrength * 0.35);
+      } else {
+        this.rightArmPivot.position.z += (0 - this.rightArmPivot.position.z) * limbBlend;
+        this.leftArmPivot.rotation.y += (0 - this.leftArmPivot.rotation.y) * limbBlend;
       }
+
       if (this.weapon === 'minigun' && this.minigunBarrels && this.recoilTimer > 0) {
-        this.minigunBarrels.rotation.z += dt * 30;
+        this.minigunBarrels.rotation.z += dt * 32;
       }
     }
+
+    this.visualRoot.position.y += (targetRootY - this.visualRoot.position.y) * bodyBlend;
+    this.visualRoot.rotation.x += (targetRootPitch - this.visualRoot.rotation.x) * bodyBlend;
+    this.visualRoot.rotation.z += (targetRootRoll - this.visualRoot.rotation.z) * bodyBlend;
+    this.visualRoot.rotation.y += (targetRootYaw - this.visualRoot.rotation.y) * bodyBlend;
+
+    // Decay camera recoil shake
+    this.camShakeX *= Math.exp(-18 * dt);
+    this.camShakeY *= Math.exp(-18 * dt);
 
     this.updateCamera();
   }
@@ -649,8 +754,8 @@ export class PlayerController {
     const horizDist = dist * Math.cos(this.cameraPitch);
     const vertDist = dist * Math.sin(this.cameraPitch);
 
-    const desiredX = targetX + Math.sin(this.cameraYaw) * horizDist;
-    const desiredY = Math.max(0.35, targetY + vertDist);
+    const desiredX = targetX + Math.sin(this.cameraYaw) * horizDist + this.camShakeX;
+    const desiredY = Math.max(0.35, targetY + vertDist + this.camShakeY);
     const desiredZ = targetZ + Math.cos(this.cameraYaw) * horizDist;
 
     // Physics raycast from player head to desired camera to prevent clipping into buildings
