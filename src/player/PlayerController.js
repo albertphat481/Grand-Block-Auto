@@ -76,6 +76,9 @@ export class PlayerController {
 
     // Spawn on the central avenue looking toward the middle city block
     this.body.position.set(0, 1.2, 20);
+    // Keep render interpolation valid before the first world.step().
+    this.body.interpolatedPosition.copy(this.body.position);
+    this.body.interpolatedQuaternion.copy(this.body.quaternion);
     this.world.addBody(this.body);
   }
 
@@ -503,9 +506,11 @@ export class PlayerController {
     }
   }
 
-  update(dt) {
-    this.checkGrounded();
-
+  /**
+   * Movement velocity writes, to be called BEFORE world.step().
+   * Uses isGrounded cached by the previous syncVisual() call.
+   */
+  applyMovement(dt) {
     // Calculate movement vector relative to cameraYaw
     const forwardInput = (this.keys.forward ? 1 : 0) - (this.keys.backward ? 1 : 0);
     const strafeInput = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
@@ -559,13 +564,25 @@ export class PlayerController {
       this.isGrounded = false;
     }
     this.jumpQueued = false;
+  }
 
-    // Sync mesh position with physics body
-    this.mesh.position.set(
-      this.body.position.x,
-      this.body.position.y,
-      this.body.position.z
-    );
+  /** Legacy combined update: movement write + visuals in one call. */
+  update(dt) {
+    this.applyMovement(dt);
+    this.syncVisual(dt);
+  }
+
+  /**
+   * Mesh/limb/camera sync from the interpolated body transform.
+   * Call AFTER world.step(); also refreshes the grounded state used
+   * by the next frame's applyMovement().
+   */
+  syncVisual(dt) {
+    this.checkGrounded();
+
+    // Sync mesh position with physics body (interpolated for smooth rendering)
+    const ip = this.body.interpolatedPosition;
+    this.mesh.position.set(ip.x, ip.y, ip.z);
     this.mesh.rotation.y = this.characterYaw;
 
     // Limb & GTA III Claude walk/run animation
@@ -642,9 +659,10 @@ export class PlayerController {
     const rightX = Math.cos(this.cameraYaw);
     const rightZ = -Math.sin(this.cameraYaw);
 
-    const targetX = this.body.position.x + rightX * shoulderOffset;
-    const targetY = this.body.position.y + CAMERA_HEIGHT_OFFSET;
-    const targetZ = this.body.position.z + rightZ * shoulderOffset;
+    const ip = this.body.interpolatedPosition;
+    const targetX = ip.x + rightX * shoulderOffset;
+    const targetY = ip.y + CAMERA_HEIGHT_OFFSET;
+    const targetZ = ip.z + rightZ * shoulderOffset;
 
     const horizDist = dist * Math.cos(this.cameraPitch);
     const vertDist = dist * Math.sin(this.cameraPitch);
