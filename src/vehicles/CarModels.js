@@ -15,68 +15,60 @@ function getCachedGeo(key, factory) {
  * Shape coordinates: shapeX = +Z (rear to front: -2.1 front to +2.1 rear), shapeY = Y.
  */
 function buildBodyGeometry(variant) {
-  return getCachedGeo(`body_${variant}`, () => {
+  return getCachedGeo(`body_${variant}_v2`, () => {
     const isFerrari = variant === 'ferrari';
+    const isAventador = variant === 'aventador';
+    const isMclaren = variant === 'mclaren';
     const isUrus = variant === 'urus';
-    const isSuper = variant === 'supercar' || isFerrari;
+    const isHummer = variant === 'hummer';
+    const isSuper = variant === 'supercar' || isFerrari || isAventador || isMclaren;
     const isSport = variant === 'sport' || isSuper;
     const isCompact = variant === 'compact';
     const isPickup = variant === 'pickup';
-    const isSuv = variant === 'suv' || isPickup || isUrus;
+    const isSuv = variant === 'suv' || isPickup || isUrus || isHummer;
     const isVan = variant === 'van';
 
-    const frontZ = isCompact ? -1.96 : isFerrari ? -2.26 : isSuper ? -2.22 : isUrus ? -2.2 : -2.14;
-    const rearZ = isCompact ? 1.96 : isFerrari ? 2.24 : isSuper ? 2.22 : isUrus ? 2.2 : isVan ? 2.24 : 2.14;
+    const frontZ = isCompact ? -1.96 : isAventador || isFerrari ? -2.28 : isSuper ? -2.22 : isUrus ? -2.2 : -2.14;
+    const rearZ = isCompact ? 1.96 : isAventador || isFerrari ? 2.26 : isSuper ? 2.22 : isUrus ? 2.2 : isVan ? 2.24 : 2.14;
     const fArchZ = -1.28;
     const rArchZ = 1.28;
-    const archR = isUrus ? 0.47 : isSuv ? 0.46 : 0.42;
-    const sillY = isFerrari ? -0.31 : isSuper ? -0.29 : isUrus ? -0.2 : isSuv ? -0.22 : -0.27;
-    const beltY = isFerrari ? 0.08 : isSuper ? 0.12 : isSport ? 0.16 : isUrus ? 0.29 : isSuv ? 0.30 : isVan ? 0.34 : 0.22;
-    const noseY = isFerrari ? -0.10 : isSuper ? -0.07 : isSport ? -0.02 : isUrus ? 0.12 : isSuv ? 0.16 : isVan ? 0.14 : 0.06;
-    const hoodY = isFerrari ? 0.05 : isSuper ? 0.10 : isSport ? 0.15 : isUrus ? 0.25 : isSuv ? 0.29 : isVan ? 0.26 : 0.21;
-    const trunkY = isFerrari ? 0.22 : isSuper ? 0.24 : isSport ? 0.22 : isUrus ? 0.35 : isSuv ? 0.32 : isVan ? 0.36 : isCompact ? 0.28 : 0.23;
+    const archR = isHummer ? 0.49 : isUrus ? 0.47 : isSuv ? 0.46 : 0.42;
+    const sillY = isAventador ? -0.33 : isFerrari || isMclaren ? -0.31 : isSuper ? -0.29 : isHummer ? -0.18 : isUrus ? -0.2 : isSuv ? -0.22 : -0.27;
+    const beltY = isAventador ? 0.05 : isFerrari || isMclaren ? 0.08 : isSuper ? 0.12 : isSport ? 0.16 : isHummer ? 0.36 : isUrus ? 0.29 : isSuv ? 0.30 : isVan ? 0.34 : 0.22;
+    const noseY = isAventador ? -0.15 : isFerrari || isMclaren ? -0.10 : isSuper ? -0.07 : isSport ? -0.02 : isHummer ? 0.28 : isUrus ? 0.12 : isSuv ? 0.16 : isVan ? 0.14 : 0.06;
+    const hoodY = isAventador ? 0.02 : isFerrari || isMclaren ? 0.05 : isSuper ? 0.10 : isSport ? 0.15 : isHummer ? 0.34 : isUrus ? 0.25 : isSuv ? 0.29 : isVan ? 0.26 : 0.21;
+    const trunkY = isAventador ? 0.18 : isFerrari || isMclaren ? 0.22 : isSuper ? 0.24 : isSport ? 0.22 : isHummer ? 0.38 : isUrus ? 0.35 : isSuv ? 0.32 : isVan ? 0.36 : isCompact ? 0.28 : 0.23;
 
     const s = new THREE.Shape();
-    // Start at front bottom chin
     s.moveTo(frontZ + 0.08, sillY + 0.04);
-    // Line to front wheel arch start
     s.lineTo(fArchZ - archR, sillY);
-    // Smooth front wheel arch cutout (semicircle)
     s.absarc(fArchZ, sillY + 0.02, archR, Math.PI, 0, true);
-    // Rocker panel between front & rear wheels
     s.lineTo(rArchZ - archR, sillY);
-    // Smooth rear wheel arch cutout
     s.absarc(rArchZ, sillY + 0.02, archR, Math.PI, 0, true);
-    // Rear lower valence
     s.lineTo(rearZ - 0.08, sillY + 0.04);
-    // Rear bumper & tail curve up to trunk deck
     s.bezierCurveTo(
       rearZ + 0.04, sillY + 0.16,
       rearZ + 0.04, trunkY - 0.14,
       rearZ - 0.06, trunkY
     );
-    // Trunk deck / rear haunch
     s.bezierCurveTo(
       rearZ - 0.42, trunkY + 0.03,
       1.05, beltY + 0.05,
       0.75, beltY + 0.02
     );
-    // Beltline along doors
     s.lineTo(-0.78, beltY);
-    // Sculpted curved hood sloping to nose
     s.bezierCurveTo(
       -1.25, hoodY + 0.02,
       -1.72, hoodY - 0.03,
       frontZ + 0.08, noseY
     );
-    // Front nose grille curve down to chin
     s.bezierCurveTo(
       frontZ - 0.04, noseY - 0.1,
       frontZ - 0.03, sillY + 0.12,
       frontZ + 0.08, sillY + 0.04
     );
 
-    const width = isUrus ? 1.94 : isFerrari ? 1.92 : isSport ? 1.86 : 1.78;
+    const width = isHummer ? 2.02 : isUrus || isAventador ? 1.96 : isFerrari || isMclaren ? 1.92 : isSport ? 1.86 : 1.78;
     const geo = new THREE.ExtrudeGeometry(s, {
       depth: width,
       bevelEnabled: true,
@@ -99,22 +91,25 @@ function buildBodyGeometry(variant) {
  * narrower than the lower body for realistic automotive tumblehome.
  */
 function buildCabinGeometry(variant) {
-  return getCachedGeo(`cabin_${variant}`, () => {
+  return getCachedGeo(`cabin_${variant}_v2`, () => {
     const isFerrari = variant === 'ferrari';
+    const isAventador = variant === 'aventador';
+    const isMclaren = variant === 'mclaren';
     const isUrus = variant === 'urus';
-    const isSuper = variant === 'supercar' || isFerrari;
+    const isHummer = variant === 'hummer';
+    const isSuper = variant === 'supercar' || isFerrari || isAventador || isMclaren;
     const isSport = variant === 'sport' || isSuper;
     const isCompact = variant === 'compact';
     const isPickup = variant === 'pickup';
     const isSuv = variant === 'suv';
     const isVan = variant === 'van';
 
-    const baseY = isFerrari ? 0.06 : isSuper ? 0.09 : isSport ? 0.13 : isUrus ? 0.26 : isSuv || isPickup ? 0.27 : isVan ? 0.31 : 0.19;
-    const roofY = isFerrari ? 0.44 : isSuper ? 0.48 : isSport ? 0.56 : isUrus ? 0.80 : isSuv || isPickup ? 0.90 : isVan ? 1.08 : 0.68;
-    const frontBaseZ = isFerrari ? -1.04 : isSuper ? -0.96 : isSport ? -0.78 : isUrus ? -0.92 : isVan ? -1.25 : -0.82;
-    const frontRoofZ = isFerrari ? -0.22 : isSuper ? -0.26 : isSport ? -0.18 : isUrus ? -0.26 : isSuv || isPickup ? -0.45 : isVan ? -0.88 : -0.32;
-    const rearRoofZ = isFerrari ? 0.42 : isSuper ? 0.52 : isSport ? 0.72 : isUrus ? 0.98 : isPickup ? 0.45 : isSuv ? 1.62 : isVan ? 2.04 : isCompact ? 1.15 : 0.88;
-    const rearBaseZ = isFerrari ? 1.62 : isSuper ? 1.72 : isSport ? 1.56 : isUrus ? 1.98 : isPickup ? 0.56 : isSuv ? 1.90 : isVan ? 2.14 : isCompact ? 1.76 : 1.44;
+    const baseY = isAventador ? 0.03 : isFerrari || isMclaren ? 0.06 : isSuper ? 0.09 : isSport ? 0.13 : isHummer ? 0.33 : isUrus ? 0.26 : isSuv || isPickup ? 0.27 : isVan ? 0.31 : 0.19;
+    const roofY = isAventador ? 0.39 : isFerrari || isMclaren ? 0.44 : isSuper ? 0.48 : isSport ? 0.56 : isHummer ? 0.96 : isUrus ? 0.80 : isSuv || isPickup ? 0.90 : isVan ? 1.08 : 0.68;
+    const frontBaseZ = isAventador ? -1.16 : isFerrari || isMclaren ? -1.04 : isSuper ? -0.96 : isSport ? -0.78 : isHummer ? -0.72 : isUrus ? -0.92 : isVan ? -1.25 : -0.82;
+    const frontRoofZ = isAventador ? -0.26 : isFerrari || isMclaren ? -0.22 : isSuper ? -0.26 : isSport ? -0.18 : isHummer ? -0.58 : isUrus ? -0.26 : isSuv || isPickup ? -0.45 : isVan ? -0.88 : -0.32;
+    const rearRoofZ = isAventador ? 0.40 : isFerrari || isMclaren ? 0.42 : isSuper ? 0.52 : isSport ? 0.72 : isHummer ? 1.85 : isUrus ? 0.98 : isPickup ? 0.45 : isSuv ? 1.62 : isVan ? 2.04 : isCompact ? 1.15 : 0.88;
+    const rearBaseZ = isAventador ? 1.78 : isFerrari || isMclaren ? 1.62 : isSuper ? 1.72 : isSport ? 1.56 : isHummer ? 2.02 : isUrus ? 1.98 : isPickup ? 0.56 : isSuv ? 1.90 : isVan ? 2.14 : isCompact ? 1.76 : 1.44;
 
     const s = new THREE.Shape();
     s.moveTo(frontBaseZ, baseY);
@@ -345,35 +340,44 @@ export function buildHighPolyCarMesh(car, colorHex) {
 
   const isPolice = upperName.includes('POLICE');
   const isFerrari = upperName.includes('FERRARI') || upperName.includes('430');
+  const isAventador = upperName.includes('AVENTADOR');
+  const isMclaren = upperName.includes('MCLAREN');
   const isUrus = upperName.includes('URUS');
-  const isSuper = isFerrari || upperName.includes('AVENTADOR') || upperName.includes('MCLAREN');
+  const isHummer = upperName.includes('HUMMER');
+  const isSuper = isFerrari || isAventador || isMclaren;
   const isMuscle = upperName.includes('CHARGER R/T');
   const isSport = isSuper || isMuscle || upperName.includes('VIPER') || upperName.includes('MUSTANG');
   const isTaxi = upperName.includes('TAXI');
   const isCompact = upperName.includes('GOLF');
   const isPickup = upperName.includes('RAPTOR') || upperName.includes('F-150');
-  const isSuv = isUrus || isPickup || upperName.includes('HUMMER') || upperName.includes('CHEROKEE');
+  const isSuv = isUrus || isPickup || isHummer || upperName.includes('CHEROKEE');
   const isFiretruck = upperName.includes('FIRETRUCK');
   const isSwat = upperName.includes('SWAT') || upperName.includes('BEARCAT');
   const isVan = upperName.includes('AMBULANCE') || isFiretruck || isSwat;
   const isLuxury = upperName.includes('MERCEDES') || upperName.includes('S600');
   const variant = isFerrari
     ? 'ferrari'
-    : isUrus
-      ? 'urus'
-      : isSuper
-        ? 'supercar'
-        : isSport
-          ? 'sport'
-          : isPickup
-            ? 'pickup'
-            : isSuv
-              ? 'suv'
-              : isVan
-                ? 'van'
-                : isCompact
-                  ? 'compact'
-                  : 'sedan';
+    : isAventador
+      ? 'aventador'
+      : isMclaren
+        ? 'mclaren'
+        : isUrus
+          ? 'urus'
+          : isHummer
+            ? 'hummer'
+            : isSuper
+              ? 'supercar'
+              : isSport
+                ? 'sport'
+                : isPickup
+                  ? 'pickup'
+                  : isSuv
+                    ? 'suv'
+                    : isVan
+                      ? 'van'
+                      : isCompact
+                        ? 'compact'
+                        : 'sedan';
 
   // Automotive metallic paint & trims
   car.bodyMat = new THREE.MeshPhysicalMaterial({
@@ -637,6 +641,36 @@ export function buildHighPolyCarMesh(car, colorHex) {
       checkR.position.x = 0.97;
       pg.add(checkL, checkR);
     }
+  } else if (isAventador) {
+    // Lamborghini Aventador SVJ: Huge carbon SVJ rear wing, angular side scoops & center hex exhaust
+    const svjWing = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.055, 0.34), darkTrimMat);
+    svjWing.position.set(0, 0.44, 2.02);
+    svjWing.rotation.x = 0.1;
+    for (const sx of [-0.96, 0.96]) {
+      const endPlate = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.4), darkTrimMat);
+      endPlate.position.set(sx, 0.42, 2.02);
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.26, 0.16), darkTrimMat);
+      strut.position.set(sx * 0.5, 0.3, 1.98);
+      const sideVent = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.68), grilleMat);
+      sideVent.position.set(sx * 1.04, 0.0, 0.48);
+      pg.add(endPlate, strut, sideVent);
+    }
+    const frontSplitter = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.04, 0.28), darkTrimMat);
+    frontSplitter.position.set(0, -0.32, frontZ - 0.06);
+    const hexExhaust = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.13, 0.16), chromeMat);
+    hexExhaust.position.set(0, -0.24, rearZ + 0.05);
+    pg.add(svjWing, frontSplitter, hexExhaust);
+  } else if (isMclaren) {
+    // McLaren 720S: Active rear airbrake wing, dihedral door channels & twin center exhausts
+    const activeWing = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.045, 0.3), bodyMat);
+    activeWing.position.set(0, 0.35, 1.98);
+    activeWing.rotation.x = 0.14;
+    for (const ex of [-0.14, 0.14]) {
+      const pipe = new THREE.Mesh(trim.exhaust, chromeMat);
+      pipe.position.set(ex, 0.04, rearZ + 0.04);
+      pg.add(pipe);
+    }
+    pg.add(activeWing);
   } else if (isFerrari) {
     // Ferrari 430: Twin F1 Nose Intakes, Side Scuderia Scoops, Glass Rear Engine Bay over Red V8 & Carbon Diffuser
     for (const sx of [-0.54, 0.54]) {
@@ -938,7 +972,15 @@ export function buildHighPolyCarMesh(car, colorHex) {
     return { steerPivot, spinGroup };
   };
 
-  const wheelTrack = isUrus ? 0.98 : isSport ? 0.95 : 0.91;
+  if (isHummer) {
+    // Hummer H1 Alpha: Snorkel intake, 7-slot military grille & heavy steel winch bumper
+    const snorkel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.72, 12), darkTrimMat);
+    snorkel.position.set(0.98, 0.68, -0.66);
+    const snorkelCap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.18), darkTrimMat);
+    snorkelCap.position.set(0.98, 1.04, -0.66);
+    pg.add(snorkel, snorkelCap);
+  }
+  const wheelTrack = isHummer ? 1.01 : isUrus || isAventador ? 0.98 : isSport ? 0.95 : 0.91;
   car.frontLeftWheel = makeWheel(-wheelTrack, -1.28);
   car.frontRightWheel = makeWheel(wheelTrack, -1.28);
   car.rearLeftWheel = makeWheel(-wheelTrack, 1.28);
