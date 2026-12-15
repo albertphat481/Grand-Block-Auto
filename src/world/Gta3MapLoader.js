@@ -338,7 +338,11 @@ function createColCollisionBody(model, instance, root, material) {
     vertices.length = 0;
     indices.length = 0;
   };
-  for (let i = 0; i + 2 < model.faces.length; i += 3) {
+  // Prefer the cheap COL spheres/boxes when present; only fall back to the
+  // expensive face Trimesh when a model has neither (one shape family per
+  // body instead of paying narrowphase for all three stacked together).
+  const useFaces = body.shapes.length === 0;
+  for (let i = 0; useFaces && i + 2 < model.faces.length; i += 3) {
     const face = [model.faces[i], model.faces[i + 1], model.faces[i + 2]];
     if (face.some((index) => index * 3 + 2 >= model.vertices.length)) continue;
 

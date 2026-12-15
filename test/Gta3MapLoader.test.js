@@ -259,6 +259,94 @@ test('uses the traffic light COL box instead of a road-blocking render AABB', as
   assert.ok(player.position.y > 0.8, 'road collision should keep the player grounded');
 });
 
+test('uses COL boxes alone when present instead of also adding face trimeshes', async () => {
+  const scene = new THREE.Scene();
+  const world = new CANNON.World({
+    gravity: new CANNON.Vec3(0, -20, 0),
+  });
+  const loader = new Gta3MapLoader(scene, world, new CANNON.Material());
+  loader.worldRoot.position.z = 20;
+  loader.worldRoot.updateMatrixWorld(true);
+  loader.allInstances = [
+    {
+      // Ground instance (away from the test positions) so the region loads.
+      modelName: 'road_segment',
+      worldX: -40,
+      worldZ: 20,
+      pos: [-40, 0, 0],
+      scale: [1, 1, 1],
+      quat: [0, 0, 0, 1],
+    },
+    {
+      modelName: 'building_tile',
+      worldX: 0,
+      worldZ: 20,
+      pos: [0, 0, 0],
+      scale: [1, 1, 1],
+      quat: [0, 0, 0, 1],
+    },
+  ];
+  loader.modelDb.set('road_segment', {
+    modelName: 'road_segment',
+    txdName: 'generic',
+  });
+  loader.modelDb.set('building_tile', {
+    modelName: 'building_tile',
+    txdName: 'generic',
+  });
+  loader.collisionModels.set('building_tile', {
+    vertices: new Float32Array([
+      0, 0, 0,
+      20, 0, 0,
+      20, 20, 0,
+      0, 20, 0,
+    ]),
+    faces: [0, 1, 2, 0, 2, 3],
+    boxes: [{ min: [30, 0, -1], max: [40, 10, 1] }],
+    spheres: [],
+  });
+  loader._buildGroundIndex();
+  loader.assets.getDff = async () => ({});
+  loader.assets.getTxd = async () => new Map();
+  loader.assets.buildModel = async (modelName) =>
+    new THREE.Mesh(
+      modelName === 'road_segment'
+        ? new THREE.BoxGeometry(20, 40, 0.2)
+        : new THREE.BoxGeometry(0.5, 0.5, 0.25),
+      new THREE.MeshBasicMaterial()
+    );
+
+  await loader._loadRegion(0, 20);
+
+  // The face trimesh must not be added alongside the COL box: the building
+  // body (the one carrying the COL box shape) has no Trimesh shape.
+  const buildingBody = loader.mapBodies.find((body) =>
+    body.shapes.some(
+      (shape) => shape instanceof CANNON.Box && Math.abs(shape.halfExtents.x - 5.6) < 0.1
+    )
+  );
+  assert.ok(buildingBody, 'expected a body carrying the COL box');
+  assert.equal(
+    buildingBody.shapes.some((shape) => shape instanceof CANNON.Trimesh),
+    false
+  );
+
+  const overFaceOnly = new CANNON.Body({ mass: 1 });
+  overFaceOnly.addShape(new CANNON.Sphere(0.3));
+  overFaceOnly.position.set(8, 2, 12);
+  world.addBody(overFaceOnly);
+
+  const overBox = new CANNON.Body({ mass: 1 });
+  overBox.addShape(new CANNON.Sphere(0.3));
+  overBox.position.set(40, 3, 12);
+  world.addBody(overBox);
+
+  for (let i = 0; i < 90; i++) world.step(1 / 60);
+
+  assert.ok(overFaceOnly.position.y < -2, 'sphere over the unused face area should fall');
+  assert.ok(overBox.position.y > 1.25, 'sphere over the COL box should be supported');
+});
+
 test('uses actual land triangles instead of a rectangular land collision box', async () => {
   const scene = new THREE.Scene();
   const world = new CANNON.World({
