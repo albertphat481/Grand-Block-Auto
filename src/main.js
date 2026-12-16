@@ -2160,11 +2160,12 @@ function fireWeapon() {
   activeEffects.push({ obj: flash, ttl: 0.07 });
 
   const spreadNdc = new THREE.Vector2();
+  const shotSpread = stats.spread * player.getWeaponSpreadMultiplier();
   const shotTargets = buildShotTargets(true);
   for (let p = 0; p < stats.pellets; p++) {
     spreadNdc.set(
-      (Math.random() - 0.5) * stats.spread * 2,
-      (Math.random() - 0.5) * stats.spread * 2
+      (Math.random() - 0.5) * shotSpread * 2,
+      (Math.random() - 0.5) * shotSpread * 2
     );
     raycaster.setFromCamera(spreadNdc, camera);
     const dir = raycaster.ray.direction;

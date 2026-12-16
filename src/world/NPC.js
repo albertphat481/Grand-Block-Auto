@@ -446,8 +446,9 @@ export class NPC {
           this.mesh.position.z += (this.velocityZ / velocityLength) * step;
         }
       } else {
-        this.velocityX *= 0.35;
-        this.velocityZ *= 0.35;
+        const blockedDamping = Math.exp(-10 * dt);
+        this.velocityX *= blockedDamping;
+        this.velocityZ *= blockedDamping;
       }
       const targetHeight = target.height ?? SIDEWALK_Y;
       this.mesh.position.y += (targetHeight - this.mesh.position.y) * Math.min(1, dt * 8);
@@ -462,12 +463,18 @@ export class NPC {
     }
 
     const movingSpeed = Math.hypot(this.velocityX, this.velocityZ);
-    this.walkCycle += dt * Math.max(0.35, movingSpeed) * 2.2;
+    const speedRatio = movingSpeed / Math.max(0.1, this.speed);
+    const runBlend = Math.max(
+      THREE.MathUtils.clamp((speedRatio - 0.82) / 0.9, 0, 1),
+      fleeing || this.hitTimer > 0 ? 0.72 : 0
+    );
+    const gaitSpeed = this.speed * (1 + runBlend * 0.9);
+    this.walkCycle += dt * Math.max(0.35, movingSpeed) * (2.0 + runBlend * 0.35);
     const stepBeat = Math.floor(this.walkCycle / Math.PI);
     if (movingSpeed > 1.0 && stepBeat !== this.lastStepBeat) this.onFootstep?.(this.mesh.position);
     this.lastStepBeat = stepBeat;
-    const gait = Math.min(1, movingSpeed / Math.max(0.1, this.speed));
-    const swing = Math.sin(this.walkCycle) * 0.55 * gait;
+    const gait = Math.min(1, movingSpeed / Math.max(0.1, gaitSpeed));
+    const swing = Math.sin(this.walkCycle) * (0.5 + runBlend * 0.16) * gait;
     const limbBlend = 1 - Math.exp(-14 * dt);
     this.leftLeg.rotation.x += (swing - this.leftLeg.rotation.x) * limbBlend;
     this.rightLeg.rotation.x += (-swing - this.rightLeg.rotation.x) * limbBlend;
@@ -475,10 +482,11 @@ export class NPC {
     this.rightArm.rotation.x += (swing * 0.7 - this.rightArm.rotation.x) * limbBlend;
 
     if (this.gtaModel) {
-      const running = fleeing || this.hitTimer > 0;
-      this.gtaModel.position.y = Math.abs(Math.sin(this.walkCycle)) * (running ? 0.1 : 0.055) * gait;
-      this.gtaModel.rotation.x = (running ? 0.14 : 0.05) * gait;
-      this.gtaModel.rotation.z = Math.sin(this.walkCycle) * (running ? 0.08 : 0.045) * gait;
+      this.gtaModel.position.y =
+        Math.abs(Math.sin(this.walkCycle)) * (0.055 + runBlend * 0.045) * gait;
+      this.gtaModel.rotation.x = (0.05 + runBlend * 0.09) * gait;
+      this.gtaModel.rotation.z =
+        Math.sin(this.walkCycle) * (0.045 + runBlend * 0.035) * gait;
       this.gtaModel.rotation.y = Math.PI + Math.cos(this.walkCycle) * 0.07 * gait;
     }
     if (!this.isDead) updateHumanoidAnimation(this.humanModel, dt);

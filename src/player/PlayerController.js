@@ -5,6 +5,7 @@ import { keymap } from '../input/KeymapManager.js';
 
 const WALK_SPEED = 6.2;
 const SPRINT_SPEED = 11.2;
+const AIM_SPEED = 3.25;
 const JUMP_SPEED = 7.4;
 const CAMERA_DISTANCE = 5.4;
 const CAMERA_HEIGHT_OFFSET = 1.45;
@@ -57,6 +58,7 @@ export class PlayerController {
     this.recoilDuration = 0.16;
     this.recoilStrength = 0.24;
     this.recoilWeapon = 'pistol';
+    this.cameraRecoilPitch = 0;
     this.combatReadyTimer = 0;
     this.landingTimer = 0;
     this.wasGrounded = true;
@@ -434,9 +436,19 @@ export class PlayerController {
 
     // RAGE-style upward camera kick & subtle horizontal jitter per shot
     const camKick = isHeavy ? 0.032 : isRifle ? 0.014 : isFast ? 0.008 : 0.011;
-    this.cameraPitch = Math.max(-0.18, Math.min(1.15, this.cameraPitch - camKick));
+    this.cameraRecoilPitch = Math.min(0.22, this.cameraRecoilPitch + camKick);
     this.camShakeX = (Math.random() - 0.5) * (isHeavy ? 0.07 : 0.025);
     this.camShakeY = (Math.random() * 0.5 + 0.5) * (isHeavy ? 0.06 : 0.022);
+  }
+
+  getWeaponSpreadMultiplier() {
+    const horizontalSpeed = Math.hypot(this.body.velocity.x, this.body.velocity.z);
+    const movementRatio = THREE.MathUtils.clamp(horizontalSpeed / SPRINT_SPEED, 0, 1);
+    const aiming = this.isAiming;
+    const aimFactor = aiming ? 0.55 : 1;
+    const movementPenalty = movementRatio * (aiming ? 0.75 : 1.15);
+    const sprintPenalty = this.keys.sprint && !aiming ? 0.3 : 0;
+    return aimFactor * (1 + movementPenalty + sprintPenalty);
   }
 
   cycleCameraMode() {
@@ -550,7 +562,8 @@ export class PlayerController {
     let moveZ = forwardZ * forwardInput + rightZ * strafeInput;
     const len = Math.hypot(moveX, moveZ);
 
-    const speed = this.keys.sprint ? SPRINT_SPEED : WALK_SPEED;
+    const sprinting = this.keys.sprint && !this.isAiming;
+    const speed = this.isAiming ? AIM_SPEED : sprinting ? SPRINT_SPEED : WALK_SPEED;
 
     if (len > 0.001) {
       moveX /= len;
@@ -568,9 +581,18 @@ export class PlayerController {
 
     const targetVelocityX = len > 0.001 ? moveX * speed : 0;
     const targetVelocityZ = len > 0.001 ? moveZ * speed : 0;
-    const response = len > 0.001
-      ? (this.isGrounded ? 18 : 5)
-      : (this.isGrounded ? 14 : 2);
+    const currentSpeed = Math.hypot(this.body.velocity.x, this.body.velocity.z);
+    const reversing =
+      len > 0.001 &&
+      currentSpeed > 0.1 &&
+      this.body.velocity.x * moveX + this.body.velocity.z * moveZ < 0;
+    const response = !this.isGrounded
+      ? len > 0.001 ? 5 : 2
+      : len <= 0.001 || reversing
+        ? 20
+        : sprinting
+          ? 14
+          : 18;
     const velocityBlend = 1 - Math.exp(-response * dt);
     this.body.velocity.x += (targetVelocityX - this.body.velocity.x) * velocityBlend;
     this.body.velocity.z += (targetVelocityZ - this.body.velocity.z) * velocityBlend;
@@ -762,6 +784,7 @@ export class PlayerController {
     updateHumanoidAnimation(this.humanModel, dt);
 
     // Decay camera recoil shake
+    this.cameraRecoilPitch *= Math.exp(-5.5 * dt);
     this.camShakeX *= Math.exp(-18 * dt);
     this.camShakeY *= Math.exp(-18 * dt);
 
@@ -780,8 +803,9 @@ export class PlayerController {
     const targetY = ip.y + CAMERA_HEIGHT_OFFSET;
     const targetZ = ip.z + rightZ * shoulderOffset;
 
-    const horizDist = dist * Math.cos(this.cameraPitch);
-    const vertDist = dist * Math.sin(this.cameraPitch);
+    const cameraPitch = THREE.MathUtils.clamp(this.cameraPitch - this.cameraRecoilPitch, -0.18, 1.15);
+    const horizDist = dist * Math.cos(cameraPitch);
+    const vertDist = dist * Math.sin(cameraPitch);
 
     const desiredX = targetX + Math.sin(this.cameraYaw) * horizDist + this.camShakeX;
     const desiredY = Math.max(0.35, targetY + vertDist + this.camShakeY);

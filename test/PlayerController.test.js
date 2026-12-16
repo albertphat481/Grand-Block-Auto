@@ -45,3 +45,52 @@ test('legacy update() still moves and syncs the mesh in one call', () => {
   assert.ok(player.body.velocity.z < 0);
   assert.equal(player.mesh.position.x, player.body.position.x);
 });
+
+test('aiming caps movement speed even while sprint is held', () => {
+  const walking = createPlayer().player;
+  walking.isGrounded = true;
+  walking.keys.forward = true;
+  walking.applyMovement(0.1);
+
+  const aiming = createPlayer().player;
+  aiming.isGrounded = true;
+  aiming.isAiming = true;
+  aiming.keys.sprint = true;
+  aiming.keys.forward = true;
+  aiming.applyMovement(0.1);
+
+  assert.ok(Math.abs(aiming.body.velocity.z) < Math.abs(walking.body.velocity.z));
+  assert.ok(Math.abs(aiming.body.velocity.z) < 3.25);
+});
+
+test('weapon spread tightens while aiming and widens while sprinting', () => {
+  const player = createPlayer().player;
+  const standingSpread = player.getWeaponSpreadMultiplier();
+
+  player.isAiming = true;
+  const aimedSpread = player.getWeaponSpreadMultiplier();
+  player.body.velocity.set(0, 0, -3.25);
+  const movingAimSpread = player.getWeaponSpreadMultiplier();
+
+  player.isAiming = false;
+  player.keys.sprint = true;
+  player.body.velocity.set(0, 0, -11.2);
+  const sprintSpread = player.getWeaponSpreadMultiplier();
+
+  assert.ok(aimedSpread < standingSpread);
+  assert.ok(movingAimSpread > aimedSpread);
+  assert.ok(sprintSpread > standingSpread);
+});
+
+test('camera recoil recovers without permanently changing the user camera pitch', () => {
+  const { player } = createPlayer();
+  const cameraPitch = player.cameraPitch;
+
+  player.triggerRecoil('shotgun');
+  const recoilKick = player.cameraRecoilPitch;
+  player.syncVisual(0.1);
+
+  assert.equal(player.cameraPitch, cameraPitch);
+  assert.ok(recoilKick > 0);
+  assert.ok(player.cameraRecoilPitch < recoilKick);
+});

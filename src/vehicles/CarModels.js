@@ -296,6 +296,9 @@ function getTrimGeometries() {
 
     const headlightLens = new THREE.CylinderGeometry(0.07, 0.07, 0.06, 24);
     headlightLens.rotateX(Math.PI / 2);
+    const projectorRing = new THREE.TorusGeometry(0.076, 0.009, 8, 24);
+    const headlightDrl = new THREE.BoxGeometry(0.22, 0.025, 0.018);
+    const rearLedBar = new THREE.BoxGeometry(1.05, 0.035, 0.028);
 
     const mirrorPod = new THREE.SphereGeometry(0.09, 20, 16);
     mirrorPod.scale(1.15, 0.65, 0.9);
@@ -312,6 +315,9 @@ function getTrimGeometries() {
     return {
       exhaust,
       headlightLens,
+      projectorRing,
+      headlightDrl,
+      rearLedBar,
       mirrorPod,
       fenderFlare,
       handle,
@@ -457,9 +463,9 @@ export function buildHighPolyCarMesh(car, colorHex) {
   const plateMat = new THREE.MeshBasicMaterial({ color: '#e8da98' });
 
   car.headlightMat = new THREE.MeshStandardMaterial({
-    color: '#fff8d6',
-    emissive: '#ffe48c',
-    emissiveIntensity: 2.2,
+    color: '#f3f7ff',
+    emissive: '#c9e3ff',
+    emissiveIntensity: 2.0,
   });
   car.taillightMat = new THREE.MeshStandardMaterial({
     color: '#f22626',
@@ -470,6 +476,13 @@ export function buildHighPolyCarMesh(car, colorHex) {
     color: '#ff9d1c',
     emissive: '#e07a00',
     emissiveIntensity: 1.3,
+  });
+  const drlMat = new THREE.MeshStandardMaterial({
+    color: '#f4f8ff',
+    emissive: '#c7e4ff',
+    emissiveIntensity: 1.25,
+    roughness: 0.24,
+    metalness: 0.08,
   });
 
   const pg = car.proceduralGroup;
@@ -915,12 +928,19 @@ export function buildHighPolyCarMesh(car, colorHex) {
     housing.position.set(side * 0.66, hlY, frontZ + 0.04);
     const outerLamp = new THREE.Mesh(trim.headlightLens, car.headlightMat);
     outerLamp.position.set(side * 0.74, hlY, frontZ + 0.01);
+    const outerRing = new THREE.Mesh(trim.projectorRing, chromeMat);
+    outerRing.position.set(side * 0.74, hlY, frontZ - 0.026);
     const innerLamp = new THREE.Mesh(trim.headlightLens, car.headlightMat);
     innerLamp.scale.set(0.82, 0.82, 1);
     innerLamp.position.set(side * 0.56, hlY, frontZ + 0.01);
+    const innerRing = new THREE.Mesh(trim.projectorRing, chromeMat);
+    innerRing.scale.setScalar(0.82);
+    innerRing.position.set(side * 0.56, hlY, frontZ - 0.026);
+    const drl = new THREE.Mesh(trim.headlightDrl, drlMat);
+    drl.position.set(side * 0.66, hlY - 0.09, frontZ - 0.018);
     const turnSignal = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.07), amberMat);
     turnSignal.position.set(side * 0.88, hlY - 0.02, frontZ + 0.07);
-    car.mesh.add(housing, outerLamp, innerLamp, turnSignal);
+    car.mesh.add(housing, outerLamp, outerRing, innerLamp, innerRing, drl, turnSignal);
 
     const tlHousing = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.1), grilleMat);
     tlHousing.position.set(side * 0.64, hlY + 0.05, rearZ + 0.03);
@@ -930,6 +950,10 @@ export function buildHighPolyCarMesh(car, colorHex) {
     tlAmber.position.set(side * 0.78, hlY + 0.01, rearZ + 0.065);
     car.mesh.add(tlHousing, tlLens, tlAmber);
   }
+
+  const rearLedBar = new THREE.Mesh(trim.rearLedBar, car.taillightMat);
+  rearLedBar.position.set(0, hlY + 0.065, rearZ + 0.12);
+  car.mesh.add(rearLedBar);
 
   car.headlightBeam = null;
 
