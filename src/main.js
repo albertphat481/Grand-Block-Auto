@@ -11,8 +11,10 @@ import { StreetServices } from './world/StreetServices.js';
 import { MissionDirector } from './world/MissionDirector.js';
 import { RainSystem } from './world/RainSystem.js';
 import { ParticleFX } from './world/ParticleFX.js';
+import { shotRaycast } from './world/shotRaycast.js';
 import { Gta3MapLoader, MAP_WORLD_SCALE } from './world/Gta3MapLoader.js';
 import { Minimap } from './ui/Minimap.js';
+import { FrameProfiler } from './ui/FrameProfiler.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { OnlineManager } from './net/OnlineManager.js';
 import { t, setLanguage, getSavedLanguage } from './i18n.js';
@@ -753,7 +755,10 @@ function applyQualityPreset(quality) {
   } else {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobileRender ? 1.3 : 1.85));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.autoUpdate = true;
+    // Re-render the shadow map only when its focus moves (see animate());
+    // autoUpdate would re-render every caster every frame.
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     dirLight.shadow.mapSize.set(mobileRender ? 1024 : 2048, mobileRender ? 1024 : 2048);
     dirLight.shadow.radius = mobileRender ? 2 : 3;
     rainSystem.lines.visible = true;
@@ -765,7 +770,7 @@ function applyQualityPreset(quality) {
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (localStorage.getItem('gba-raytracing') === 'true') {
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.autoUpdate = true;
+    renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
   }
 }
@@ -781,7 +786,7 @@ rayTracingToggle?.addEventListener('change', () => {
   applyQualityPreset(graphicsPreference);
   if (rayTracingToggle.checked) {
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.autoUpdate = true;
+    renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
   }
 });
@@ -1915,10 +1920,7 @@ function fireTank47mm(tank) {
   const dir = tank.getCannonForwardDirection(new THREE.Vector3());
 
   // Fiery 47mm muzzle blast
-  const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.45, 8, 8),
-    muzzleFlashMat
-  );
+  const flash = new THREE.Mesh(flashGeoShell, muzzleFlashMat);
   flash.position.copy(muzzlePos);
   flash.userData.isEffect = true;
   scene.add(flash);
@@ -1951,58 +1953,43 @@ function fireTankMg(tank) {
   dir.z += (Math.random() - 0.5) * 0.022;
   dir.normalize();
 
-  const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.18, 6, 6),
-    muzzleFlashMat
-  );
+  const flash = new THREE.Mesh(flashGeoTankMg, muzzleFlashMat);
   flash.position.copy(muzzlePos);
   flash.userData.isEffect = true;
   scene.add(flash);
   activeEffects.push({ obj: flash, ttl: 0.05 });
 
   const range = 115;
-  raycaster.set(muzzlePos, dir);
-  const hits = raycaster.intersectObjects(scene.children, true);
+  // Start past the tank's own hull so the ray cannot hit its own collider;
+  // physics raycast + NPC spheres replace the old scene-wide THREE raycast.
+  const rayOrigin = muzzlePos.clone().addScaledVector(dir, 1.6);
+  const hit = shotRaycast(world, rayOrigin, dir, range, {
+    characters: buildShotTargets(false),
+  });
   let hitPoint = muzzlePos.clone().addScaledVector(dir, range);
 
-  for (const hit of hits) {
-    let isSelf = false;
-    let cur = hit.object;
-    while (cur) {
-      if (cur === tank.mesh || cur === player.mesh || cur.userData.isEffect) {
-        isSelf = true;
-        break;
-      }
-      cur = cur.parent;
-    }
-    if (isSelf) continue;
-
+  if (hit) {
     hitPoint = hit.point;
-    if (hit.object.userData.npc) {
-      const npc = hit.object.userData.npc;
+    if (hit.type === 'character' && hit.kind === 'npc') {
+      const npc = hit.ref;
       fx.spawnBlood(hit.point);
       const killed = npc.takeDamage(45, tank.body.position);
       if (killed) {
         spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
         addWantedStar();
       }
-    } else {
-      let rootObj = hit.object;
-      while (rootObj.parent && rootObj.parent !== scene) {
-        rootObj = rootObj.parent;
-      }
-      const hitAi = aiCars.find((ai) => ai.car.mesh === rootObj);
-      const hitParked = cars.find((c) => c.mesh === rootObj);
-      const targetCar = hitAi ? hitAi.car : hitParked;
-      if (targetCar && targetCar !== tank) {
+    } else if (hit.type === 'body') {
+      const found = findCarByBody(hit.body);
+      if (found && found.car !== tank) {
         // Non-AP MG rounds shred normal cars but bounce off 14.5mm bulletproof tank armor
-        targetCar.takeDamage(20, hit.point);
-        if (hitAi) addWantedStar();
+        found.car.takeDamage(20, hit.point);
+        if (found.isAi) addWantedStar();
       } else {
         fx.spawnSparks(hit.point);
       }
+    } else {
+      fx.spawnSparks(hit.point);
     }
-    break;
   }
 
   const tracerGeo = new THREE.BufferGeometry().setFromPoints([muzzlePos, hitPoint]);
@@ -2012,7 +1999,65 @@ function fireTankMg(tank) {
   activeEffects.push({ obj: tracer, ttl: 0.06 });
 }
 const raycaster = new THREE.Raycaster();
+// Weapon rays skip collision group 2 (the player body) but hit group 1
+// (world statics and cars).
+const WEAPON_FILTER_MASK = -3;
+
+function buildShotTargets(includeRemotes) {
+  const targets = [];
+  for (const npc of npcs) {
+    if (npc.isDead || npc.removed) continue;
+    targets.push({
+      center: { x: npc.mesh.position.x, y: npc.mesh.position.y + 0.95, z: npc.mesh.position.z },
+      radius: 0.55,
+      kind: 'npc',
+      ref: npc,
+    });
+  }
+  for (const ai of aiCars) {
+    const officer = ai.officer;
+    if (officer && officer.state === 'on_foot' && !officer.isDead) {
+      targets.push({
+        center: { x: officer.mesh.position.x, y: officer.mesh.position.y + 0.95, z: officer.mesh.position.z },
+        radius: 0.55,
+        kind: 'officer',
+        ref: officer,
+      });
+    }
+  }
+  if (includeRemotes && onlineManager.enabled) {
+    for (const [id, remote] of onlineManager.remotes) {
+      targets.push({
+        center: {
+          x: remote.root.position.x,
+          y: remote.root.position.y + (remote.inCar ? 0.5 : 0.95),
+          z: remote.root.position.z,
+        },
+        radius: remote.inCar ? 1.7 : 0.55,
+        kind: 'remote',
+        ref: id,
+      });
+    }
+  }
+  return targets;
+}
+
+function findCarByBody(body) {
+  for (const c of cars) if (c.body === body) return { car: c, isAi: false };
+  for (const ai of aiCars) if (ai.car.body === body) return { car: ai.car, isAi: true };
+  return null;
+}
 const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: '#ffcf54' });
+// Shared muzzle-flash geometries: firing used to allocate a SphereGeometry
+// per shot (and dispose it frames later). Cleanup skips disposal for these.
+const flashGeoShell = new THREE.SphereGeometry(0.45, 8, 8);
+const flashGeoTankMg = new THREE.SphereGeometry(0.18, 6, 6);
+const flashGeoBullet = new THREE.SphereGeometry(0.14, 6, 6);
+const flashGeoShotgun = new THREE.SphereGeometry(0.22, 6, 6);
+const flashGeoOfficer = new THREE.SphereGeometry(0.12, 6, 6);
+const sharedFlashGeometries = new Set([
+  flashGeoShell, flashGeoTankMg, flashGeoBullet, flashGeoShotgun, flashGeoOfficer,
+]);
 const tracerMat = new THREE.LineBasicMaterial({ color: '#ffe484' });
 
 let hitmarkerTimer = 0;
@@ -2106,7 +2151,7 @@ function fireWeapon() {
 
   // Muzzle flash sphere
   const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(w === 'shotgun' ? 0.22 : 0.14, 6, 6),
+    w === 'shotgun' ? flashGeoShotgun : flashGeoBullet,
     muzzleFlashMat
   );
   flash.position.copy(muzzlePos);
@@ -2115,72 +2160,59 @@ function fireWeapon() {
   activeEffects.push({ obj: flash, ttl: 0.07 });
 
   const spreadNdc = new THREE.Vector2();
+  const shotTargets = buildShotTargets(true);
   for (let p = 0; p < stats.pellets; p++) {
     spreadNdc.set(
       (Math.random() - 0.5) * stats.spread * 2,
       (Math.random() - 0.5) * stats.spread * 2
     );
     raycaster.setFromCamera(spreadNdc, camera);
-    const hits = raycaster.intersectObjects(scene.children, true);
+    const dir = raycaster.ray.direction;
+    const hit = shotRaycast(world, raycaster.ray.origin, dir, stats.range, {
+      characters: shotTargets,
+      filterMask: WEAPON_FILTER_MASK,
+    });
 
-    let hitPoint = raycaster.ray.origin
-      .clone()
-      .add(raycaster.ray.direction.clone().multiplyScalar(stats.range));
+    let hitPoint = raycaster.ray.origin.clone().addScaledVector(dir, stats.range);
 
-    for (const hit of hits) {
-      let isSelf = false;
-      let cur = hit.object;
-      while (cur) {
-        if (cur === player.mesh || cur.userData.isEffect) {
-          isSelf = true;
-          break;
-        }
-        cur = cur.parent;
-      }
-      if (isSelf) continue;
-
+    if (hit) {
       hitPoint = hit.point;
 
       let hitRemoteId = null;
-      if (hit.object.userData.remotePlayerId) {
-        hitRemoteId = hit.object.userData.remotePlayerId;
-        fx.spawnBlood(hit.point);
-        triggerHitmarker();
-      } else if (hit.object.userData.policeOfficer) {
-        const cop = hit.object.userData.policeOfficer;
-        fx.spawnBlood(hit.point);
-        triggerHitmarker();
-        if (cop.takeDamage(stats.npcDmg)) {
-          spawnCashPickup(cop.mesh.position.x, cop.mesh.position.z);
-          addWantedStar();
-        }
-      } else if (hit.object.userData.npc) {
-        const npc = hit.object.userData.npc;
-        fx.spawnBlood(hit.point);
-        triggerHitmarker();
-        const killed = npc.takeDamage(stats.npcDmg, player.body.position);
-        if (killed) {
-          spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
-          addWantedStar();
+      if (hit.type === 'character') {
+        if (hit.kind === 'remote') {
+          hitRemoteId = hit.ref;
+          fx.spawnBlood(hit.point);
+          triggerHitmarker();
+        } else if (hit.kind === 'officer') {
+          const cop = hit.ref;
+          fx.spawnBlood(hit.point);
+          triggerHitmarker();
+          if (cop.takeDamage(stats.npcDmg)) {
+            spawnCashPickup(cop.mesh.position.x, cop.mesh.position.z);
+            addWantedStar();
+          }
+        } else if (hit.kind === 'npc') {
+          const npc = hit.ref;
+          fx.spawnBlood(hit.point);
+          triggerHitmarker();
+          const killed = npc.takeDamage(stats.npcDmg, player.body.position);
+          if (killed) {
+            spawnCashPickup(npc.mesh.position.x, npc.mesh.position.z);
+            addWantedStar();
+          }
         }
       } else {
-        let rootObj = hit.object;
-        while (rootObj.parent && rootObj.parent !== scene) {
-          rootObj = rootObj.parent;
-        }
-        const hitAi = aiCars.find((ai) => ai.car.mesh === rootObj);
-        const hitParked = cars.find((c) => c.mesh === rootObj);
-        const targetCar = hitAi ? hitAi.car : hitParked;
-        if (targetCar) {
-          targetCar.takeDamage(stats.carDmg, hit.point);
+        const found = findCarByBody(hit.body);
+        if (found) {
+          found.car.takeDamage(stats.carDmg, hit.point);
           triggerHitmarker();
-          if (hitAi) addWantedStar();
+          if (found.isAi) addWantedStar();
         }
       }
       if (onlineManager.enabled) {
         onlineManager.sendFire(muzzlePos, hitPoint, w, hitRemoteId, stats.npcDmg);
       }
-      break;
     }
 
     const tracerGeo = new THREE.BufferGeometry().setFromPoints([
@@ -2363,10 +2395,13 @@ function maintainPlayableSurface(dt) {
     body.position.y >= ground.height - 4.0 &&
     body.position.y <= ground.height + 24
   ) {
-    lastSafePositions.set(body, {
-      position: body.position.clone(),
-      quaternion: body.quaternion.clone(),
-    });
+    let safe = lastSafePositions.get(body);
+    if (!safe) {
+      safe = { position: new CANNON.Vec3(), quaternion: new CANNON.Quaternion() };
+      lastSafePositions.set(body, safe);
+    }
+    safe.position.copy(body.position);
+    safe.quaternion.copy(body.quaternion);
     unsupportedDuration = 0;
     return;
   }
@@ -2541,9 +2576,9 @@ function updateVehicleCamera(car, dt) {
     camera.updateProjectionMatrix();
   }
 
-  const targetX = car.body.position.x;
-  const targetY = car.body.position.y + 1.38;
-  const targetZ = car.body.position.z;
+  const targetX = car.body.interpolatedPosition.x;
+  const targetY = car.body.interpolatedPosition.y + 1.38;
+  const targetZ = car.body.interpolatedPosition.z;
 
   const dist = player.cameraMode === 1 ? 5.2 : player.cameraMode === 2 ? 9.6 : 7.0;
   const horizDist = dist * Math.cos(player.cameraPitch);
@@ -2922,7 +2957,15 @@ let smokeEmitAccum = 0;
 let nextMinimapRender = 0;
 let lastClockText = '';
 let lastSpeedText = '';
+let lastCrosshairAiming = null;
+// Reused rocket-trail raycast temps (per rocket per frame).
+const _rocketPrevPos = new THREE.Vector3();
+const _rocketFrom = new CANNON.Vec3();
+const _rocketTo = new CANNON.Vec3();
+const _rocketHitRay = new CANNON.RaycastResult();
+const _rocketImpact = new THREE.Vector3();
 let lastShadowX = Infinity;
+let lastShadowRefresh = -1;
 let lastShadowZ = Infinity;
 const _allCarsBuf = [];
 const _npcThreatsBuf = [];
@@ -2985,8 +3028,22 @@ function renderCapped(now) {
   return true;
 }
 
+// Opt-in frame section profiler (?prof in URL): logs average ms per
+// section plus renderer draw calls/triangles every 120 frames to console.
+const frameProfiler = new FrameProfiler(
+  new URLSearchParams(window.location.search).has('prof')
+);
+let profFrameCount = 0;
+
 function animate() {
   requestAnimationFrame(animate);
+  let profLast = frameProfiler.enabled ? performance.now() : 0;
+  const profMark = (name) => {
+    if (!frameProfiler.enabled) return;
+    const now = performance.now();
+    frameProfiler.mark(name, now - profLast);
+    profLast = now;
+  };
   const fpsNow = performance.now();
   if (fpsNow - fpsSampleStart >= 500) {
     if (fpsValue) fpsValue.textContent = `${Math.round(fpsFrameCount * 1000 / (fpsNow - fpsSampleStart))} FPS`;
@@ -3018,8 +3075,161 @@ function animate() {
       54,
       shadowFocus.z + 28
     );
+    // Shadow camera moved: refresh the map on this frame's render.
+    renderer.shadowMap.needsUpdate = true;
+    lastShadowRefresh = clock.elapsedTime;
+  } else if (
+    renderer.shadowMap.enabled &&
+    !renderer.shadowMap.autoUpdate &&
+    clock.elapsedTime - lastShadowRefresh > 0.15
+  ) {
+    // Focus is stationary but traffic inside the shadow frustum is moving:
+    // refresh at ~7Hz so their shadows track without a per-frame pass.
+    let anyMovingNear = false;
+    for (const car of cars) {
+      if (car.speed > 1 && Math.hypot(car.body.position.x - shadowFocus.x, car.body.position.z - shadowFocus.z) < 60) { anyMovingNear = true; break; }
+    }
+    if (!anyMovingNear) {
+      for (const ai of aiCars) {
+        if (ai.car.speed > 1 && Math.hypot(ai.car.body.position.x - shadowFocus.x, ai.car.body.position.z - shadowFocus.z) < 60) { anyMovingNear = true; break; }
+      }
+    }
+    if (anyMovingNear) {
+      renderer.shadowMap.needsUpdate = true;
+      lastShadowRefresh = clock.elapsedTime;
+    }
   }
+  // Pre-step controls: write velocities BEFORE integration so this frame's
+  // step integrates current input (previously applied one frame late).
+  if (!activeVehicle && !isWasted) player.applyMovement(dt);
+  for (const car of cars) {
+    const isPlayerCar = car === activeVehicle;
+    const hasEmergencyLights = car.isEmergency;
+    car.sirenActive = isPlayerCar && hasEmergencyLights && (wantedLevel >= 1 || hornPressed);
+    car.applyPhysics(dt, isPlayerCar
+      ? {
+          forward: player.keys.forward,
+          backward: player.keys.backward,
+          left: player.keys.left,
+          right: player.keys.right,
+          handbrake: player.keys.jump,
+          boost: player.keys.sprint,
+          turretWorldYaw: car.isTank ? player.cameraYaw : undefined,
+        }
+      : null);
+  }
+
+  for (const ai of aiCars) {
+    const cp = ai.car.body.position;
+    // Keep every AI car cleanly grounded on visible road surfaces — never allow ghost/underground cars
+    if (gameReady && !gta3Loader.loadingRegion) {
+      const aiGround = gta3Loader.getGroundHeightAt(cp.x, cp.z, 48);
+      const fellUnder =
+        cp.y < oceanMesh.position.y + 1.0 ||
+        (aiGround && cp.y < aiGround.height - 2.5);
+      if (fellUnder) {
+        const focusP = activeVehicle ? activeVehicle.body.position : player.body.position;
+        const nearRoad = gta3Loader.findRoadNear(focusP.x, focusP.z, 32, 90,
+          (inst) =>
+            inst.modelName.toLowerCase().includes('road') &&
+            cars.every((c) => Math.hypot(c.body.position.x - inst.worldX, c.body.position.z - inst.worldZ) > 10)
+        );
+        if (nearRoad) {
+          const ry = gta3Loader.getSurfaceY(nearRoad.worldX, nearRoad.worldZ, focusP.y);
+          cp.set(nearRoad.worldX, ry + 0.7, nearRoad.worldZ);
+          ai.car.body.velocity.set(0, 0, 0);
+          ai.car.body.angularVelocity.set(0, 0, 0);
+          ai.car.syncMesh();
+        }
+      }
+    }
+
+    const isChasingCop =
+      !ai.car.exploded &&
+      !isWasted &&
+      ((wantedLevel >= 1 && ai.car.isPolice) ||
+        (wantedLevel >= 3 && ai.car.isSwat));
+    ai.car.sirenActive = isChasingCop;
+    const targetPos = activeVehicle ? activeVehicle.body.position : player.body.position;
+    const targetSpeed = activeVehicle
+      ? activeVehicle.speed
+      : Math.hypot(player.body.velocity.x, player.body.velocity.z);
+    let officerHoldsCar = false;
+    if (ai.officer) {
+      officerHoldsCar = ai.officer.update(dt, {
+        wantedLevel,
+        targetPos,
+        targetSpeed,
+        playerInCar: Boolean(activeVehicle),
+        isWasted,
+        world,
+        getSurfaceY: (x, z, fallback) => gta3Loader.getSurfaceY(x, z, fallback),
+        onShoot: (muzzleOrigin, target) => {
+          soundEngine.playGunshot('pistol');
+          const aimTarget = new THREE.Vector3(
+            target.x + (Math.random() - 0.5) * 0.65,
+            target.y + 0.9,
+            target.z + (Math.random() - 0.5) * 0.65
+          );
+          const flash = new THREE.Mesh(flashGeoOfficer, muzzleFlashMat);
+          flash.position.copy(muzzleOrigin);
+          flash.userData.isEffect = true;
+          scene.add(flash);
+          activeEffects.push({ obj: flash, ttl: 0.06 });
+
+          const tracerGeo = new THREE.BufferGeometry().setFromPoints([muzzleOrigin, aimTarget]);
+          const tracer = new THREE.Line(tracerGeo, tracerMat);
+          tracer.userData.isEffect = true;
+          scene.add(tracer);
+          activeEffects.push({ obj: tracer, ttl: 0.08 });
+
+          if (!activeVehicle && !isWasted) {
+            fx.spawnBlood(new THREE.Vector3(target.x, target.y + 0.9, target.z));
+            damagePlayer(8);
+          } else if (activeVehicle && !activeVehicle.exploded) {
+            activeVehicle.takeDamage(8, aimTarget);
+          }
+        },
+      });
+    }
+
+    if (officerHoldsCar) {
+      ai.car.applyPhysics(dt, { forward: false, backward: false, left: false, right: false, handbrake: true });
+    } else if (isChasingCop) {
+      // Police cruiser actively chases the player on the same road plane when Wanted >= 1
+      const dx = targetPos.x - cp.x;
+      const dz = targetPos.z - cp.z;
+      const dist = Math.hypot(dx, dz);
+      const dy = Math.abs(targetPos.y - cp.y);
+
+      // If police cruiser is out of visible range or on a different elevation, bring it onto a visible nearby road
+      if ((dist > 110 || dy > 6.5) && gameReady && !gta3Loader.loadingRegion) {
+        const interceptRoad = gta3Loader.findRoadNear(targetPos.x, targetPos.z, 36, 70,
+          (inst) => inst.modelName.toLowerCase().includes('road')
+        );
+        if (interceptRoad) {
+          const ry = gta3Loader.getSurfaceY(interceptRoad.worldX, interceptRoad.worldZ, targetPos.y);
+          const yaw = Math.atan2(-(targetPos.x - interceptRoad.worldX), -(targetPos.z - interceptRoad.worldZ));
+          cp.set(interceptRoad.worldX, ry + 0.7, interceptRoad.worldZ);
+          ai.car.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yaw);
+          ai.car.body.velocity.set(0, 0, 0);
+          ai.car.body.angularVelocity.set(0, 0, 0);
+          ai.car.syncMesh();
+        }
+      }
+
+      const pursuitSpeed = dist <= 4.8 ? 0 : Math.min(17.5, 8.5 + dist * 0.09);
+      ai.car.applyPhysics(dt, ai.computeDriveInput(targetPos.x, targetPos.z, dt, pursuitSpeed));
+    } else {
+      ai.car.applyPhysics(dt, ai.computeUpdateInput(dt));
+    }
+  }
+
+  profMark('controls');
   world.step(FIXED_TIME_STEP, dt, 2);
+  profMark('physicsStep');
+  for (const ai of aiCars) ai.car.syncVisuals(dt);
+  profMark('carsAi');
   fx.update(dt);
   smokeEmitAccum += dt;
   const emitSmokeNow = smokeEmitAccum >= 0.08;
@@ -3074,24 +3284,27 @@ function animate() {
   for (let i = activeRockets.length - 1; i >= 0; i--) {
     const r = activeRockets[i];
     r.ttl -= dt;
-    const prevPos = r.mesh.position.clone();
+    _rocketPrevPos.copy(r.mesh.position);
     r.mesh.position.addScaledVector(r.vel, dt);
     if (emitSmokeNow) fx.spawnSmoke(r.mesh.position);
-    const hitRay = new CANNON.RaycastResult();
+    _rocketHitRay.reset();
+    _rocketFrom.set(_rocketPrevPos.x, _rocketPrevPos.y, _rocketPrevPos.z);
+    _rocketTo.set(r.mesh.position.x, r.mesh.position.y, r.mesh.position.z);
     world.raycastClosest(
-      new CANNON.Vec3(prevPos.x, prevPos.y, prevPos.z),
-      new CANNON.Vec3(r.mesh.position.x, r.mesh.position.y, r.mesh.position.z),
+      _rocketFrom,
+      _rocketTo,
       { skipBackfaces: true },
-      hitRay
+      _rocketHitRay
     );
+    const hitRay = _rocketHitRay;
     const hitSomething =
       hitRay.hasHit &&
       hitRay.body !== player.body &&
       hitRay.body !== r.ownerBody;
     if (hitSomething || r.ttl <= 0) {
       const impactPos = hitSomething
-        ? new THREE.Vector3(hitRay.hitPointWorld.x, hitRay.hitPointWorld.y, hitRay.hitPointWorld.z)
-        : r.mesh.position.clone();
+        ? _rocketImpact.set(hitRay.hitPointWorld.x, hitRay.hitPointWorld.y, hitRay.hitPointWorld.z)
+        : _rocketImpact.copy(r.mesh.position);
       scene.remove(r.mesh);
       activeRockets.splice(i, 1);
       detonateRocket(impactPos, Boolean(r.is47mm), hitSomething ? hitRay.body : null, r.ownerBody || null);
@@ -3120,19 +3333,7 @@ function animate() {
 
   for (const car of cars) {
     const isPlayerCar = car === activeVehicle;
-    car.sirenActive = isPlayerCar && car.isEmergency && (wantedLevel >= 1 || hornPressed);
-    const carInput = isPlayerCar
-      ? {
-          forward: player.keys.forward,
-          backward: player.keys.backward,
-          left: player.keys.left,
-          right: player.keys.right,
-          handbrake: player.keys.jump,
-          boost: player.keys.sprint,
-          turretWorldYaw: car.isTank ? player.cameraYaw : undefined,
-        }
-      : null;
-    car.update(dt, carInput);
+    car.syncVisuals(dt);
 
     // Drift tire smoke, skid marks & Shift Turbo exhaust flames for player's active vehicle
     if (isPlayerCar && !car.exploded && !car.isTank && emitSmokeNow) {
@@ -3163,117 +3364,6 @@ function animate() {
           fx.spawnSkidMark(rx, cp.y - 0.52, rz, carYaw);
         }
       }
-    }
-  }
-
-  for (const ai of aiCars) {
-    const cp = ai.car.body.position;
-    // Keep every AI car cleanly grounded on visible road surfaces — never allow ghost/underground cars
-    if (gameReady && !gta3Loader.loadingRegion) {
-      const aiGround = gta3Loader.getGroundHeightAt(cp.x, cp.z, 48);
-      const fellUnder =
-        cp.y < oceanMesh.position.y + 1.0 ||
-        (aiGround && cp.y < aiGround.height - 2.5);
-      if (fellUnder) {
-        const focusP = activeVehicle ? activeVehicle.body.position : player.body.position;
-        const nearRoad = gta3Loader.allInstances.find(
-          (inst) =>
-            inst.modelName.toLowerCase().includes('road') &&
-            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) > 32 &&
-            Math.hypot(inst.worldX - focusP.x, inst.worldZ - focusP.z) < 90 &&
-            cars.every((c) => Math.hypot(c.body.position.x - inst.worldX, c.body.position.z - inst.worldZ) > 10)
-        );
-        if (nearRoad) {
-          const ry = gta3Loader.getSurfaceY(nearRoad.worldX, nearRoad.worldZ, focusP.y);
-          cp.set(nearRoad.worldX, ry + 0.7, nearRoad.worldZ);
-          ai.car.body.velocity.set(0, 0, 0);
-          ai.car.body.angularVelocity.set(0, 0, 0);
-          ai.car.syncMesh();
-        }
-      }
-    }
-
-    const isChasingCop =
-      !ai.car.exploded &&
-      !isWasted &&
-      ((wantedLevel >= 1 && ai.car.isPolice) ||
-        (wantedLevel >= 3 && ai.car.isSwat));
-    ai.car.sirenActive = isChasingCop;
-    const targetPos = activeVehicle ? activeVehicle.body.position : player.body.position;
-    const targetSpeed = activeVehicle
-      ? activeVehicle.speed
-      : Math.hypot(player.body.velocity.x, player.body.velocity.z);
-    let officerHoldsCar = false;
-    if (ai.officer) {
-      officerHoldsCar = ai.officer.update(dt, {
-        wantedLevel,
-        targetPos,
-        targetSpeed,
-        playerInCar: Boolean(activeVehicle),
-        isWasted,
-        world,
-        getSurfaceY: (x, z, fallback) => gta3Loader.getSurfaceY(x, z, fallback),
-        onShoot: (muzzleOrigin, target) => {
-          soundEngine.playGunshot('pistol');
-          const aimTarget = new THREE.Vector3(
-            target.x + (Math.random() - 0.5) * 0.65,
-            target.y + 0.9,
-            target.z + (Math.random() - 0.5) * 0.65
-          );
-          const flash = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), muzzleFlashMat);
-          flash.position.copy(muzzleOrigin);
-          flash.userData.isEffect = true;
-          scene.add(flash);
-          activeEffects.push({ obj: flash, ttl: 0.06 });
-
-          const tracerGeo = new THREE.BufferGeometry().setFromPoints([muzzleOrigin, aimTarget]);
-          const tracer = new THREE.Line(tracerGeo, tracerMat);
-          tracer.userData.isEffect = true;
-          scene.add(tracer);
-          activeEffects.push({ obj: tracer, ttl: 0.08 });
-
-          if (!activeVehicle && !isWasted) {
-            fx.spawnBlood(new THREE.Vector3(target.x, target.y + 0.9, target.z));
-            damagePlayer(8);
-          } else if (activeVehicle && !activeVehicle.exploded) {
-            activeVehicle.takeDamage(8, aimTarget);
-          }
-        },
-      });
-    }
-
-    if (officerHoldsCar) {
-      ai.car.update(dt, { forward: false, backward: false, left: false, right: false, handbrake: true });
-    } else if (isChasingCop) {
-      // Police cruiser actively chases the player on the same road plane when Wanted >= 1
-      const dx = targetPos.x - cp.x;
-      const dz = targetPos.z - cp.z;
-      const dist = Math.hypot(dx, dz);
-      const dy = Math.abs(targetPos.y - cp.y);
-
-      // If police cruiser is out of visible range or on a different elevation, bring it onto a visible nearby road
-      if ((dist > 110 || dy > 6.5) && gameReady && !gta3Loader.loadingRegion) {
-        const interceptRoad = gta3Loader.allInstances.find(
-          (inst) =>
-            inst.modelName.toLowerCase().includes('road') &&
-            Math.hypot(inst.worldX - targetPos.x, inst.worldZ - targetPos.z) > 36 &&
-            Math.hypot(inst.worldX - targetPos.x, inst.worldZ - targetPos.z) < 70
-        );
-        if (interceptRoad) {
-          const ry = gta3Loader.getSurfaceY(interceptRoad.worldX, interceptRoad.worldZ, targetPos.y);
-          const yaw = Math.atan2(-(targetPos.x - interceptRoad.worldX), -(targetPos.z - interceptRoad.worldZ));
-          cp.set(interceptRoad.worldX, ry + 0.7, interceptRoad.worldZ);
-          ai.car.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), yaw);
-          ai.car.body.velocity.set(0, 0, 0);
-          ai.car.body.angularVelocity.set(0, 0, 0);
-          ai.car.syncMesh();
-        }
-      }
-
-      const pursuitSpeed = dist <= 4.8 ? 0 : Math.min(17.5, 8.5 + dist * 0.09);
-      ai.driveToward(targetPos.x, targetPos.z, dt, pursuitSpeed);
-    } else {
-      ai.update(dt);
     }
   }
 
@@ -3471,7 +3561,8 @@ function animate() {
     activeEffects[i].ttl -= dt;
     if (activeEffects[i].ttl <= 0) {
       scene.remove(activeEffects[i].obj);
-      activeEffects[i].obj.geometry?.dispose();
+      const effectGeo = activeEffects[i].obj.geometry;
+      if (effectGeo && !sharedFlashGeometries.has(effectGeo)) effectGeo.dispose();
       activeEffects.splice(i, 1);
     }
   }
@@ -3480,10 +3571,11 @@ function animate() {
     hitmarkerTimer -= dt;
     if (hitmarkerTimer <= 0) crosshair.classList.remove('hit');
   }
-  crosshair.classList.toggle(
-    'aiming',
-    !activeVehicle && player.weapon !== 'fist' && player.isAiming
-  );
+  const crosshairAiming = !activeVehicle && player.weapon !== 'fist' && player.isAiming;
+  if (crosshairAiming !== lastCrosshairAiming) {
+    lastCrosshairAiming = crosshairAiming;
+    crosshair.classList.toggle('aiming', crosshairAiming);
+  }
 
   // Synthesized audio (engine, H horn, police siren on wanted or emergency vehicle horn)
   soundEngine.updateEngine(
@@ -3536,7 +3628,7 @@ function animate() {
     speedometerHud.classList.toggle('turbo', Boolean(player.keys.sprint && activeVehicle.speed > 7.5 && !activeVehicle.isTank));
     speedometerHud.classList.remove('hidden');
   } else {
-    player.update(dt);
+    player.syncVisual(dt);
     const nearbyCar = findNearestCar();
     interactPrompt.classList.toggle('hidden', !nearbyCar);
     speedometerHud.classList.add('hidden');
@@ -3689,7 +3781,23 @@ function animate() {
   if (graphicsQuality === 'medium' && Math.floor(clock.elapsedTime * 30) !== Math.floor((clock.elapsedTime - rawDt) * 30)) {
     renderer.shadowMap.needsUpdate = true;
   }
-  renderCapped(fpsNow);
+  profMark('gameplayUi');
+  const rendered = renderCapped(fpsNow);
+  if (rendered) {
+    profMark('render');
+    if (frameProfiler.enabled && ++profFrameCount >= 120) {
+      profFrameCount = 0;
+      const averages = frameProfiler.snapshot();
+      for (const name of Object.keys(averages)) averages[name] = +averages[name].toFixed(2);
+      console.table({
+        ...averages,
+        drawCalls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        geometries: renderer.info.memory.geometries,
+      });
+      frameProfiler.reset();
+    }
+  }
 }
 
 animate();

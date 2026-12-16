@@ -110,7 +110,11 @@ export class AICar {
     return this.isBlocked;
   }
 
-  driveToward(targetX, targetZ, dt, requestedSpeed = this.cruiseSpeed) {
+  /**
+   * Computes the steering input for a target WITHOUT applying it, so the
+   * caller can apply it before world.step() (see Car.applyPhysics).
+   */
+  computeDriveInput(targetX, targetZ, dt, requestedSpeed = this.cruiseSpeed) {
     const pos = this.car.body.position;
     let dx = targetX - pos.x;
     let dz = targetZ - pos.z;
@@ -188,13 +192,18 @@ export class AICar {
       handbrake: reversing,
     };
 
-    this.car.update(dt, input);
+    return input;
   }
 
-  update(dt) {
+  /** Legacy combined call: compute + apply in one step. */
+  driveToward(targetX, targetZ, dt, requestedSpeed = this.cruiseSpeed) {
+    this.car.update(dt, this.computeDriveInput(targetX, targetZ, dt, requestedSpeed));
+  }
+
+  /** Patrol steering input without applying it (see computeDriveInput). */
+  computeUpdateInput(dt) {
     if (this.car.exploded) {
-      this.car.update(dt, null);
-      return;
+      return null;
     }
 
     let target = this.waypoints[this.targetIndex];
@@ -212,6 +221,11 @@ export class AICar {
     const cornerBlend = THREE.MathUtils.clamp((13 - dist) / 13, 0, 0.28);
     const aimX = target.x * (1 - cornerBlend) + next.x * cornerBlend;
     const aimZ = target.y * (1 - cornerBlend) + next.y * cornerBlend;
-    this.driveToward(aimX, aimZ, dt, this.cruiseSpeed);
+    return this.computeDriveInput(aimX, aimZ, dt, this.cruiseSpeed);
+  }
+
+  /** Legacy combined patrol update: compute + apply in one step. */
+  update(dt) {
+    this.car.update(dt, this.computeUpdateInput(dt));
   }
 }

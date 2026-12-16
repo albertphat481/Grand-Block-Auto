@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 import { AssetManager } from '../rw/assetManager.js';
 import { parseCol } from '../rw/colParser.js';
 import { fetchText, parseGtaDat, parseIde, parseIpl } from '../rw/mapParser.js';
+import { mergeStaticMeshes } from './staticMerge.js';
 
 export const MAP_WORLD_SCALE = 1.12;
 
@@ -338,7 +339,11 @@ function createColCollisionBody(model, instance, root, material) {
     vertices.length = 0;
     indices.length = 0;
   };
-  for (let i = 0; i + 2 < model.faces.length; i += 3) {
+  // Prefer the cheap COL spheres/boxes when present; only fall back to the
+  // expensive face Trimesh when a model has neither (one shape family per
+  // body instead of paying narrowphase for all three stacked together).
+  const useFaces = body.shapes.length === 0;
+  for (let i = 0; useFaces && i + 2 < model.faces.length; i += 3) {
     const face = [model.faces[i], model.faces[i + 1], model.faces[i + 2]];
     if (face.some((index) => index * 3 + 2 >= model.vertices.length)) continue;
 
@@ -1046,8 +1051,35 @@ export class Gta3MapLoader {
         x: inst.worldX,
         z: inst.worldZ,
         y: inst.pos[2] + this.worldRoot.position.y,
+        inst,
       });
     }
+  }
+
+  /**
+   * Nearest ground/road instance within [minDist, maxDist] of (x,z), via
+   * the ground cell index. Replaces linear allInstances scans in hot paths.
+   */
+  findRoadNear(x, z, minDist, maxDist, predicate = null) {
+    const cellX = Math.floor(x / this.groundCellSize);
+    const cellZ = Math.floor(z / this.groundCellSize);
+    const cellRadius = Math.ceil(maxDist / this.groundCellSize);
+    let best = null;
+    let bestDist = Infinity;
+    for (let dx = -cellRadius; dx <= cellRadius; dx++) {
+      for (let dz = -cellRadius; dz <= cellRadius; dz++) {
+        const cell = this.groundCells.get(`${cellX + dx},${cellZ + dz}`);
+        if (!cell) continue;
+        for (const ground of cell) {
+          const distance = Math.hypot(ground.x - x, ground.z - z);
+          if (distance < minDist || distance > maxDist || distance >= bestDist) continue;
+          if (predicate && !predicate(ground.inst)) continue;
+          best = ground.inst;
+          bestDist = distance;
+        }
+      }
+    }
+    return best;
   }
 
   getGroundHeightAt(x, z, maxDistance = 36) {
@@ -1243,14 +1275,43 @@ export class Gta3MapLoader {
                 (hasUsableRenderBounds ||
                   (hasCollisionModel && size.x <= 250 && size.z <= 250))
               ) {
-                let body = hasCollisionModel
-                  ? createColGroundSurfaceBody(
-                      this.collisionModels.get(key),
-                      inst,
-                      nextRoot,
-                      this.worldMaterial
+                // Flat road slabs are rectangular: a Box collider is far
+                // cheaper in SAP/narrowphase than a Trimesh and matches the
+                // slab top exactly. Irregular/sloped pieces (land, bridges,
+                // ramps) keep the trimesh paths below.
+                const isFlatSlab =
+                  hasUsableRenderBounds &&
+                  size.y <= 2.5 &&
+                  !/(land|bank|cliff|coast|wall|bridge|ramp|overpass)/.test(key);
+                let body = null;
+                if (isFlatSlab) {
+                  body = new CANNON.Body({
+                    mass: 0,
+                    material: this.worldMaterial,
+                  });
+                  body.addShape(
+                    new CANNON.Box(
+                      new CANNON.Vec3(
+                        size.x / 2,
+                        Math.max(size.y, 0.2) / 2,
+                        size.z / 2
+                      )
                     )
-                  : null;
+                  );
+                  body.position.set(
+                    center.x,
+                    box.max.y - Math.max(size.y, 0.2) / 2,
+                    center.z
+                  );
+                }
+                if (!body && hasCollisionModel) {
+                  body = createColGroundSurfaceBody(
+                    this.collisionModels.get(key),
+                    inst,
+                    nextRoot,
+                    this.worldMaterial
+                  );
+                }
                 if (!body && hasUsableRenderBounds) {
                   body = createGroundSurfaceBody(
                     clone,
@@ -1324,6 +1385,10 @@ export class Gta3MapLoader {
       if (groundColliderCount === 0) {
         throw new Error('No playable ground collision could be built for the requested GTA III region.');
       }
+
+      // Collapse per-instance clones into one mesh per material/shadow
+      // group before the region goes live (draw-call reduction).
+      mergeStaticMeshes(nextRoot);
 
       this.scene.add(nextRoot);
       const oldRoot = this.worldRoot;

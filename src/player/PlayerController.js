@@ -10,6 +10,11 @@ const CAMERA_DISTANCE = 5.4;
 const CAMERA_HEIGHT_OFFSET = 1.45;
 const MOUSE_SENSITIVITY = 0.0022;
 
+// Reused camera-collision ray temps (updateCamera runs every frame on foot).
+const _camFrom = new CANNON.Vec3();
+const _camTo = new CANNON.Vec3();
+const _camRayResult = new CANNON.RaycastResult();
+
 export class PlayerController {
   /**
    * @param {THREE.Scene} scene
@@ -73,6 +78,9 @@ export class PlayerController {
       fixedRotation: true,
       linearDamping: 0.05,
       allowSleep: false,
+      // Group 2 lets weapon raycasts exclude the shooter's own body via
+      // collisionFilterMask while all normal collisions still apply.
+      collisionFilterGroup: 2,
     });
 
     // Capsule-like compound body: bottom sphere + top sphere (radius 0.35m)
@@ -87,6 +95,9 @@ export class PlayerController {
 
     // Spawn on the central avenue looking toward the middle city block
     this.body.position.set(0, 1.2, 20);
+    // Keep render interpolation valid before the first world.step().
+    this.body.interpolatedPosition.copy(this.body.position);
+    this.body.interpolatedQuaternion.copy(this.body.quaternion);
     this.world.addBody(this.body);
   }
 
@@ -520,10 +531,12 @@ export class PlayerController {
     }
   }
 
-  update(dt) {
+  /**
+   * Movement velocity writes, to be called BEFORE world.step().
+   * Uses isGrounded cached by the previous syncVisual() call.
+   */
+  applyMovement(dt) {
     dt = Math.min(0.05, Math.max(0, Number(dt) || 0));
-    this.checkGrounded();
-
     // Calculate movement vector relative to cameraYaw
     const forwardInput = (this.keys.forward ? 1 : 0) - (this.keys.backward ? 1 : 0);
     const strafeInput = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
@@ -577,6 +590,22 @@ export class PlayerController {
       this.isGrounded = false;
     }
     this.jumpQueued = false;
+  }
+
+  /** Legacy combined update: movement write + visuals in one call. */
+  update(dt) {
+    this.applyMovement(dt);
+    this.syncVisual(dt);
+  }
+
+  /**
+   * Mesh/limb/camera sync from the interpolated body transform.
+   * Call AFTER world.step(); also refreshes the grounded state used
+   * by the next frame's applyMovement().
+   */
+  syncVisual(dt) {
+    dt = Math.min(0.05, Math.max(0, Number(dt) || 0));
+    this.checkGrounded();
 
     if (this.isGrounded && !this.wasGrounded) {
       this.landingTimer = 0.20;
@@ -585,12 +614,9 @@ export class PlayerController {
     if (this.landingTimer > 0) this.landingTimer = Math.max(0, this.landingTimer - dt);
     if (this.combatReadyTimer > 0) this.combatReadyTimer = Math.max(0, this.combatReadyTimer - dt);
 
-    // Sync mesh position with physics body
-    this.mesh.position.set(
-      this.body.position.x,
-      this.body.position.y,
-      this.body.position.z
-    );
+    // Sync mesh position with physics body (interpolated for smooth rendering)
+    const ip = this.body.interpolatedPosition;
+    this.mesh.position.set(ip.x, ip.y, ip.z);
     this.mesh.rotation.y = this.characterYaw;
 
     // Smooth RAGE-engine procedural locomotion: momentum lean, turn banking, landing compression & idle breathing
@@ -749,9 +775,10 @@ export class PlayerController {
     const rightX = Math.cos(this.cameraYaw);
     const rightZ = -Math.sin(this.cameraYaw);
 
-    const targetX = this.body.position.x + rightX * shoulderOffset;
-    const targetY = this.body.position.y + CAMERA_HEIGHT_OFFSET;
-    const targetZ = this.body.position.z + rightZ * shoulderOffset;
+    const ip = this.body.interpolatedPosition;
+    const targetX = ip.x + rightX * shoulderOffset;
+    const targetY = ip.y + CAMERA_HEIGHT_OFFSET;
+    const targetZ = ip.z + rightZ * shoulderOffset;
 
     const horizDist = dist * Math.cos(this.cameraPitch);
     const vertDist = dist * Math.sin(this.cameraPitch);
@@ -761,10 +788,13 @@ export class PlayerController {
     const desiredZ = targetZ + Math.cos(this.cameraYaw) * horizDist;
 
     // Physics raycast from player head to desired camera to prevent clipping into buildings
-    const from = new CANNON.Vec3(targetX, targetY, targetZ);
-    const to = new CANNON.Vec3(desiredX, desiredY, desiredZ);
-    const result = new CANNON.RaycastResult();
-    this.world.raycastClosest(from, to, { skipBackfaces: true }, result);
+    _camFrom.set(targetX, targetY, targetZ);
+    _camTo.set(desiredX, desiredY, desiredZ);
+    _camRayResult.reset();
+    this.world.raycastClosest(_camFrom, _camTo, { skipBackfaces: true }, _camRayResult);
+    const result = _camRayResult;
+    const from = _camFrom;
+    const to = _camTo;
 
     if (result.hasHit && result.body !== this.body) {
       // Pull camera slightly in front of the wall hit point
