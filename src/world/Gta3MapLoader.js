@@ -18,12 +18,12 @@ const MAP_MERGE_CHUNK_SIZE = 320;
 // Buildings are usable occluders for the CPU occlusion culler. Roads, ground,
 // water and breakable props are intentionally excluded so culling can never
 // hide a car/ped that is visually above or in front of them.
-function isMapOccluder(modelName) {
+export function isMapOccluder(modelName) {
   const key = modelName.toLowerCase();
   if (!/(building|house|apartment|tower|block|warehouse|factory|shop|store|church|hospital|police|firestation)/.test(key)) {
     return false;
   }
-  if (/(land|sea|water|road|ground|sidewalk|pavement|walkway|bridge|tunnel|tunl|ramp|track|rail|lamp|traffic|sign|tree|grass|dirt|sand|plane|decal)/.test(key)) {
+  if (/(land|sea|water|road|ground|sidewalk|pavement|walkway|bridge|tunnel|tunl|ramp|track|rail|lamp|traffic|sign|tree|grass|dirt|sand|plane|decal|car|vehicle|ambulance|boat|heli|bike)/.test(key)) {
     return false;
   }
   return true;

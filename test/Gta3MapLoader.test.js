@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
-import { Gta3MapLoader } from '../src/world/Gta3MapLoader.js';
+import { Gta3MapLoader, isMapOccluder } from '../src/world/Gta3MapLoader.js';
 
 test('findRoadNear returns the nearest indexed road inside the distance band', () => {
   const loader = new Gta3MapLoader({ add() {} }, {}, {});
@@ -118,6 +118,17 @@ test('builds map roads from the same transformed COL triangles as collision', ()
   assert.ok(Math.abs(roads[0].maxX - 17.6) < 1e-5);
   assert.ok(Math.abs(roads[0].minZ - 14.4) < 1e-5);
   assert.ok(Math.abs(roads[0].maxZ - 25.6) < 1e-5);
+});
+
+test('occluder filter accepts buildings and rejects vehicles/props', () => {
+  assert.equal(isMapOccluder('building_a'), true);
+  assert.equal(isMapOccluder('warehouse1z'), true);
+  assert.equal(isMapOccluder('policecar'), false);
+  assert.equal(isMapOccluder('ambulance'), false);
+  assert.equal(isMapOccluder('road_tile'), false);
+  assert.equal(isMapOccluder('trafficlight1'), false);
+  assert.equal(isMapOccluder('tree1'), false);
+  assert.equal(isMapOccluder('bridge'), false);
 });
 
 test('streams per-chunk merge entries and building occluders', async () => {
