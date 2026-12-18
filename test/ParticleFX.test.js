@@ -37,3 +37,26 @@ test('skid marks and fireballs are capacity-capped and expire', () => {
   assert.equal(fx.activeFireballCount, 0);
   assert.equal(fx.activeSkidCount, 0);
 });
+
+test('particle pools are cullable from live-instance bounds only', () => {
+  const fx = new ParticleFX(new THREE.Scene());
+  fx.spawnSmoke(new THREE.Vector3(100, 5, 100));
+  assert.equal(fx.smokePool.mesh.visible, false, 'empty pool is hidden before first update');
+
+  fx.update(0.016);
+  const pool = fx.smokePool;
+  assert.equal(pool.mesh.visible, true);
+  assert.ok(pool.boundingSphere.radius > 0);
+  assert.ok(pool.boundingSphere.containsPoint(fx.particles[0].pos));
+
+  fx.update(10);
+  assert.equal(pool.mesh.visible, false, 'empty pool must be cullable');
+  assert.equal(pool.boundingSphere.radius, 0);
+
+  // Skid marks do not carry a scale; their bounds must still be finite.
+  fx.spawnSkidMark(50, 0, 60, 0.3);
+  fx.update(0.016);
+  assert.equal(fx.skidPool.mesh.visible, true);
+  assert.ok(Number.isFinite(fx.skidPool.boundingSphere.radius));
+  assert.ok(fx.skidPool.boundingSphere.containsPoint(new THREE.Vector3(50, 0, 60)));
+});
