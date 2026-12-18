@@ -198,6 +198,7 @@ export class CityBuilder {
     this.visualGroup = new THREE.Group();
     this.scene.add(this.visualGroup);
     this.rng = createRng(10222001);
+    this.occluderVersion = 0;
     this.roofAcGeometry = new THREE.BoxGeometry(1, 1.4, 1);
     this.roofTankGeometry = new THREE.CylinderGeometry(0.75, 0.9, 1.5, 8);
     this.roofTankMaterial = new THREE.MeshStandardMaterial({
@@ -247,6 +248,40 @@ export class CityBuilder {
     this.roofAcGeometry.dispose();
     this.roofTankGeometry.dispose();
     this.roofTankMaterial.dispose();
+    this.occluderVersion++;
+  }
+
+  /** Solid building/pillar volumes (world space) for occlusion culling. */
+  getOccluders() {
+    const boxes = [];
+    const corner = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    for (const body of this.buildingBodies) {
+      for (const shape of body.shapes) {
+        if (!(shape instanceof CANNON.Box)) continue;
+        const half = shape.halfExtents;
+        // The procedural ground slab is not an occluder; skip oversized bodies.
+        if (Math.max(half.x, half.y, half.z) > 200) continue;
+        quaternion.set(
+          body.quaternion.x,
+          body.quaternion.y,
+          body.quaternion.z,
+          body.quaternion.w
+        );
+        const p = body.position;
+        const points = [];
+        for (const x of [-half.x, half.x]) {
+          for (const y of [-half.y, half.y]) {
+            for (const z of [-half.z, half.z]) {
+              corner.set(x, y, z).applyQuaternion(quaternion).add(p);
+              points.push(corner.clone());
+            }
+          }
+        }
+        boxes.push(new THREE.Box3().setFromPoints(points));
+      }
+    }
+    return boxes;
   }
 
   build() {
@@ -256,6 +291,7 @@ export class CityBuilder {
     this.buildElevatedTrainTrack();
     this.buildStreetlightsAndNeon();
     this.buildBoundaryBarriers();
+    this.occluderVersion++;
   }
 
   buildGroundAndRoads() {
