@@ -98,6 +98,18 @@ export class OcclusionCuller {
     /** @type {Map<string, THREE.Box3[]>} */
     this.grid = new Map();
     this.accumulator = 0;
+    this.paused = false;
+  }
+
+  /** Pause while the lobby/pause overlay is shown; reveal everything. */
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+    if (!this.paused) return;
+    for (const [object, entry] of this.entries) {
+      if (!entry.alwaysVisible) object.visible = true;
+    }
+    this.states.clear();
+    this.accumulator = 0;
   }
 
   /** Replace the world-space occluder volumes and rebuild the spatial grid. */
@@ -179,7 +191,7 @@ export class OcclusionCuller {
   }
 
   update(camera, dt = 0) {
-    if (!this.enabled) return;
+    if (!this.enabled || this.paused) return;
     this.accumulator += Math.min(Math.max(dt, 0), 0.25);
     if (this.updateInterval > 0 && this.accumulator < this.updateInterval) return;
     const step = this.accumulator > 0 ? this.accumulator : this.updateInterval;

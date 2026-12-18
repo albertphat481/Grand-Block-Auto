@@ -167,6 +167,20 @@ test('removing an entry forces the object visible again', () => {
   assert.equal(object.visible, true);
 });
 
+test('pausing reveals entries and resuming re-culls them', () => {
+  const { culler, object } = hiddenBehindWall();
+  assert.equal(object.visible, false);
+
+  culler.setPaused(true);
+  assert.equal(object.visible, true, 'pause should reveal entries');
+  culler.update(camera, 0.1);
+  assert.equal(object.visible, true, 'paused culler must not re-cull');
+
+  culler.setPaused(false);
+  culler.update(camera, 0.1);
+  assert.equal(object.visible, false, 'resume should re-cull immediately');
+});
+
 test('setChunks swaps chunk entries and culls the new chunks', () => {
   const culler = new OcclusionCuller({
     cellSize: 8,

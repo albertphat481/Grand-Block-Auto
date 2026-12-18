@@ -3102,7 +3102,7 @@ function animate() {
   }
   updateCullingState();
   occlusionCuller.setActiveVehicle(activeVehicle);
-  occlusionCuller.update(camera, rawDt);
+  occlusionCuller.setPaused(true);
   renderCapped(fpsNow);
     return;
   }
@@ -3831,6 +3831,7 @@ function animate() {
   }
   updateCullingState();
   occlusionCuller.setActiveVehicle(activeVehicle);
+  occlusionCuller.setPaused(false);
   occlusionCuller.update(camera, rawDt);
   profMark('gameplayUi');
   const rendered = renderCapped(fpsNow);
