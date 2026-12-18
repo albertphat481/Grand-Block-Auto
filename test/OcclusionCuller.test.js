@@ -166,3 +166,29 @@ test('removing an entry forces the object visible again', () => {
   culler.removeEntry(object);
   assert.equal(object.visible, true);
 });
+
+test('setChunks swaps chunk entries and culls the new chunks', () => {
+  const culler = new OcclusionCuller({
+    cellSize: 8,
+    updateInterval: 0,
+    hideDelay: 0,
+    minDistance: 0,
+  });
+  culler.setOccluders([
+    new THREE.Box3(new THREE.Vector3(-50, -50, -50), new THREE.Vector3(50, 50, 50)),
+  ]);
+  const box = new THREE.Box3(new THREE.Vector3(-1, -1, 29), new THREE.Vector3(1, 1, 31));
+
+  const oldChunk = new THREE.Object3D();
+  oldChunk.position.set(0, 0, 30);
+  culler.setChunks([{ object: oldChunk, localBox: box }]);
+  culler.update(camera, 0.1);
+  assert.equal(oldChunk.visible, false);
+
+  const newChunk = new THREE.Object3D();
+  newChunk.position.set(0, 0, 30);
+  culler.setChunks([{ object: newChunk, localBox: box }]);
+  assert.equal(oldChunk.visible, true, 'removed chunk should be unhidden');
+  culler.update(camera, 0.1);
+  assert.equal(newChunk.visible, false, 'new chunk should be culled');
+});
