@@ -20,15 +20,69 @@ const _zeroScale = new THREE.Vector3(0, 0, 0);
 class InstancePool {
   constructor(scene, geometry, material, capacity) {
     this.capacity = capacity;
+    this.geometry = geometry;
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.frustumCulled = false;
+    // The pool's bounding sphere is rebuilt from live instances every frame
+    // (see refreshBoundingSphere). Leaving frustumCulled enabled with a
+    // stale capacity-sized sphere would cull everything or nothing.
+    this.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 0);
+    this.mesh.boundingSphere = this.boundingSphere;
+    this.mesh.frustumCulled = true;
+    this.mesh.visible = false;
     this.mesh.userData.isEffect = true;
     this.owners = new Array(capacity).fill(null);
     this.cursor = 0;
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < capacity; i++) this.mesh.setMatrixAt(i, zero);
     scene.add(this.mesh);
+  }
+
+  refreshBoundingSphere() {
+    const geometryRadius = this.geometry?.boundingSphere?.radius ?? 0.5;
+    let minX = Infinity;
+    let minY = Infinity;
+    let minZ = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    let maxZ = -Infinity;
+    let live = 0;
+
+    for (const owner of this.owners) {
+      if (!owner || owner.dead) continue;
+      live++;
+      // Skid marks don't carry a scale; they are written with unit scale.
+      const scale = owner.scale ?? 1;
+      const r = scale * geometryRadius;
+      if (owner.pos.x - r < minX) minX = owner.pos.x - r;
+      if (owner.pos.x + r > maxX) maxX = owner.pos.x + r;
+      if (owner.pos.y - r < minY) minY = owner.pos.y - r;
+      if (owner.pos.y + r > maxY) maxY = owner.pos.y + r;
+      if (owner.pos.z - r < minZ) minZ = owner.pos.z - r;
+      if (owner.pos.z + r > maxZ) maxZ = owner.pos.z + r;
+    }
+
+    if (live === 0) {
+      this.boundingSphere.center.set(0, 0, 0);
+      this.boundingSphere.radius = 0;
+      this.mesh.visible = false;
+      return;
+    }
+
+    const cx = (minX + maxX) * 0.5;
+    const cy = (minY + maxY) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+    this.boundingSphere.center.set(cx, cy, cz);
+    this.boundingSphere.radius = Math.max(
+      maxX - cx,
+      cx - minX,
+      maxY - cy,
+      cy - minY,
+      maxZ - cz,
+      cz - minZ,
+      0
+    );
+    this.mesh.visible = true;
   }
 
   acquire(owner) {
@@ -308,5 +362,10 @@ export class ParticleFX {
         this.skidPool.write(sm.slot, sm.pos, Math.max(0.01, sm.ttl / 0.9), sm.yaw);
       }
     }
+
+    // Keep instanced pools cullable using their live-instance bounds.
+    this.boxPool.refreshBoundingSphere();
+    this.smokePool.refreshBoundingSphere();
+    this.skidPool.refreshBoundingSphere();
   }
 }
