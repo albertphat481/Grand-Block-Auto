@@ -251,7 +251,7 @@ function buildBumperGeometry() {
  * sculpted alloy spokes, 36-seg drilled brake rotor disc, and Brembo brake caliper.
  */
 function getWheelGeometries() {
-  return getCachedGeo('wheel_parts_hipoly_v3', () => {
+  return getCachedGeo('wheel_parts_hipoly_v4', () => {
     const tireProfile = [
       new THREE.Vector2(0.22, -0.135),
       new THREE.Vector2(0.31, -0.15),
@@ -262,7 +262,7 @@ function getWheelGeometries() {
       new THREE.Vector2(0.31, 0.15),
       new THREE.Vector2(0.22, 0.135),
     ];
-    const tire = new THREE.LatheGeometry(tireProfile, 48);
+    const tire = new THREE.LatheGeometry(tireProfile, 64);
     tire.rotateZ(Math.PI / 2);
 
     const rimProfile = [
@@ -273,15 +273,15 @@ function getWheelGeometries() {
       new THREE.Vector2(0.205, 0.122),
       new THREE.Vector2(0.235, 0.13),
     ];
-    const rim = new THREE.LatheGeometry(rimProfile, 40);
+    const rim = new THREE.LatheGeometry(rimProfile, 56);
     rim.rotateZ(Math.PI / 2);
 
-    const hub = new THREE.CylinderGeometry(0.065, 0.075, 0.22, 28);
+    const hub = new THREE.CylinderGeometry(0.065, 0.075, 0.22, 36);
     hub.rotateZ(Math.PI / 2);
 
     const spoke = new THREE.BoxGeometry(0.19, 0.21, 0.04);
     const thinSpoke = new THREE.BoxGeometry(0.19, 0.215, 0.022);
-    const rotor = new THREE.CylinderGeometry(0.18, 0.18, 0.035, 36);
+    const rotor = new THREE.CylinderGeometry(0.18, 0.18, 0.035, 48);
     rotor.rotateZ(Math.PI / 2);
     const caliper = new THREE.BoxGeometry(0.08, 0.14, 0.095);
 

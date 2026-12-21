@@ -32,7 +32,7 @@ export function getHumanoidGeometries() {
       new THREE.Vector2(0.13, 0.305),
       new THREE.Vector2(0.08, 0.31),
     ];
-    const torso = new THREE.LatheGeometry(torsoProfile, 36);
+    const torso = new THREE.LatheGeometry(torsoProfile, 48);
 
     // Open-front inner tee shirt insert
     const innerTee = new THREE.CylinderGeometry(0.106, 0.095, 0.50, 24);
@@ -54,8 +54,8 @@ export function getHumanoidGeometries() {
     const buckle = new THREE.BoxGeometry(0.075, 0.055, 0.042);
 
     // Neck & high-poly sculpted cranium + nose + ears + brow
-    const neck = new THREE.CylinderGeometry(0.068, 0.084, 0.125, 24);
-    const head = new THREE.SphereGeometry(0.148, 32, 24);
+    const neck = new THREE.CylinderGeometry(0.068, 0.084, 0.125, 32);
+    const head = new THREE.SphereGeometry(0.148, 48, 36);
     const nose = new THREE.ConeGeometry(0.024, 0.052, 12);
     nose.rotateX(Math.PI / 2.2);
     const ear = new THREE.SphereGeometry(0.028, 12, 10);
@@ -95,7 +95,7 @@ export function getHumanoidGeometries() {
     copBadge.rotateX(Math.PI / 2);
 
     // Sculpted high-poly arm (deltoid -> bicep -> elbow -> forearm -> cuff -> hand + thumb)
-    const shoulder = new THREE.SphereGeometry(0.094, 24, 18);
+    const shoulder = new THREE.SphereGeometry(0.094, 32, 24);
     const sleeveProfile = [
       new THREE.Vector2(0.052, -0.42),
       new THREE.Vector2(0.058, -0.35),
@@ -104,9 +104,9 @@ export function getHumanoidGeometries() {
       new THREE.Vector2(0.082, -0.09),
       new THREE.Vector2(0.086, 0.0),
     ];
-    const sleeve = new THREE.LatheGeometry(sleeveProfile, 24);
-    const hand = new THREE.SphereGeometry(0.056, 18, 14);
-    const thumb = new THREE.CapsuleGeometry(0.016, 0.032, 6, 10);
+    const sleeve = new THREE.LatheGeometry(sleeveProfile, 32);
+    const hand = new THREE.SphereGeometry(0.056, 24, 18);
+    const thumb = new THREE.CapsuleGeometry(0.016, 0.032, 8, 14);
 
     // Sculpted high-poly leg (thigh -> knee -> calf -> ankle -> sole + boot upper)
     const legProfile = [
@@ -117,9 +117,9 @@ export function getHumanoidGeometries() {
       new THREE.Vector2(0.104, -0.15),
       new THREE.Vector2(0.108, 0.0),
     ];
-    const leg = new THREE.LatheGeometry(legProfile, 24);
+    const leg = new THREE.LatheGeometry(legProfile, 32);
     const pocket = new THREE.BoxGeometry(0.036, 0.13, 0.11);
-    const boot = new THREE.CapsuleGeometry(0.066, 0.11, 10, 18);
+    const boot = new THREE.CapsuleGeometry(0.066, 0.11, 14, 24);
     boot.rotateX(Math.PI / 2);
     const bootSole = new THREE.BoxGeometry(0.13, 0.032, 0.23);
 

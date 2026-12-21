@@ -55,7 +55,8 @@ export class AICar {
 
     this.isBlocked = false;
     this.rayCheckTimer = Math.random() * 0.05;
-    this.cruiseSpeed = 8.8 + Math.random() * 3.5;
+    this.cruiseSpeed = 10.2 + Math.random() * 5.2;
+    this.laneJitter = (Math.random() - 0.5) * 0.65;
     this.sensorDistances = [LOOKAHEAD_DIST, LOOKAHEAD_DIST, LOOKAHEAD_DIST];
     this.avoidSide = 0;
     this.avoidClearTimer = 0;
