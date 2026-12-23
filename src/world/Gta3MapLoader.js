@@ -383,6 +383,21 @@ function createColCollisionBody(model, instance, root, material) {
   return body.shapes.length > 0 ? body : null;
 }
 
+function collectUsedTextures(root, out = new Set()) {
+  root.traverse((object) => {
+    if (!object.isMesh) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of materials) {
+      if (!material) continue;
+      for (const key of Object.keys(material)) {
+        const value = material[key];
+        if (value && value.isTexture) out.add(value);
+      }
+    }
+  });
+  return out;
+}
+
 export class Gta3MapLoader {
   /**
    * @param {THREE.Scene} scene
@@ -1443,6 +1458,19 @@ export class Gta3MapLoader {
       this.mapBodies = nextBodies;
       this.worldRoot = nextRoot;
       this.streamCenter = { x: centerX, z: centerZ };
+
+      // The old root is disposed and the new one live, so the only texture
+      // users left are the new region: release every other bundle. Doing this
+      // after the swap avoids ever rendering with a texture that was just
+      // freed while the previous root was still attached.
+      const evictedTextures = this.assets.evictTexturesNotUsed(
+        collectUsedTextures(nextRoot)
+      );
+      if (evictedTextures > 0) {
+        console.info(
+          `[assets] evicted ${evictedTextures} unused TXD bundle(s) after streaming`
+        );
+      }
     } catch (error) {
       for (const body of nextBodies) this.world.removeBody(body);
       this._disposeGroup(nextRoot);

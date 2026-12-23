@@ -12,6 +12,12 @@ export class AssetManager {
     this.txdImg = new ImgArchive(`${gameBaseUrl}/models/txd.dir`, `${gameBaseUrl}/models/txd.img`);
     this.txdCache = new Map();     // txdNameLower -> Promise<Map<texNameLower, TexBundle>>
     this.dffCache = new Map();     // dffNameLower -> Promise<ParsedDff>
+    // Resolved TXD bundles, kept separate from the promise cache so the map
+    // loader can release bundles (and their GPU/CPU textures) that are no
+    // longer referenced by the streamed region instead of retaining every
+    // texture ever loaded forever.
+    this.txdBundles = new Map();  // txdNameLower -> Map<texNameLower, TexBundle>
+    this.txdPending = new Set();  // txdNameLower with an in-flight getTxd
     this.genericTextures = new Map();
     this.maxAnisotropy = 8;
   }
@@ -60,6 +66,7 @@ export class AssetManager {
     const bundle = {
       map: tex,
       hasAlpha: texData.hasAlpha,
+      _normalMap: null,
       get hasTransparentPixels() {
         if (hasTransparentPixels === null) {
           hasTransparentPixels = textureHasTransparentPixels(texData.rgba);
@@ -78,6 +85,7 @@ export class AssetManager {
           );
           normalMap.flipY = true;
           normalMap.anisotropy = this.maxAnisotropy;
+          bundle._normalMap = normalMap;
         }
         return normalMap;
       },
@@ -90,22 +98,30 @@ export class AssetManager {
     const key = txdName.toLowerCase();
     if (this.txdCache.has(key)) return this.txdCache.get(key);
 
+    this.txdPending.add(key);
     const promise = (async () => {
-      const filename = `${key}.txd`;
-      let buf = await this.txdImg.getFile(filename);
-      if (!buf) buf = await this.gta3Img.getFile(filename);
-      if (!buf) return new Map();
-
       try {
-        const parsed = parseTxd(buf);
-        const out = new Map();
-        for (const [texKey, texData] of parsed) {
-          out.set(texKey, this._createThreeTexBundle(texData));
+        const filename = `${key}.txd`;
+        let buf = await this.txdImg.getFile(filename);
+        if (!buf) buf = await this.gta3Img.getFile(filename);
+        if (!buf) return new Map();
+
+        try {
+          const parsed = parseTxd(buf);
+          const out = new Map();
+          for (const [texKey, texData] of parsed) {
+            out.set(texKey, this._createThreeTexBundle(texData));
+          }
+          // Keep the resolved bundles so evictTexturesNotUsed() can release
+          // textures once no streamed model references them.
+          this.txdBundles.set(key, out);
+          return out;
+        } catch (e) {
+          console.warn(`Failed to parse TXD ${filename}:`, e);
+          return new Map();
         }
-        return out;
-      } catch (e) {
-        console.warn(`Failed to parse TXD ${filename}:`, e);
-        return new Map();
+      } finally {
+        this.txdPending.delete(key);
       }
     })();
 
@@ -130,6 +146,43 @@ export class AssetManager {
 
     this.dffCache.set(key, promise);
     return promise;
+  }
+
+  /**
+   * Releases TXD bundles whose textures are not referenced by `usedTextures`.
+   * Call this after building/replacing the streamed map root so textures of
+   * regions the player left can be freed instead of accumulating forever.
+   * @param {Set<import('three').Texture>} usedTextures
+   * @returns {number} number of evicted TXD bundles
+   */
+  evictTexturesNotUsed(usedTextures) {
+    let evicted = 0;
+    for (const [key, bundles] of this.txdBundles) {
+      // A build may still be awaiting this TXD; leave it untouched.
+      if (this.txdPending.has(key)) continue;
+
+      let used = false;
+      for (const bundle of bundles.values()) {
+        if (usedTextures.has(bundle.map)) { used = true; break; }
+        if (bundle._normalMap && usedTextures.has(bundle._normalMap)) {
+          used = true;
+          break;
+        }
+      }
+      if (used) continue;
+
+      for (const bundle of bundles.values()) {
+        bundle.map?.dispose?.();
+        if (bundle._normalMap) {
+          bundle._normalMap.dispose?.();
+          bundle._normalMap = null;
+        }
+      }
+      this.txdBundles.delete(key);
+      this.txdCache.delete(key);
+      evicted++;
+    }
+    return evicted;
   }
 
   _computeFrameWorldMatrices(frames) {
