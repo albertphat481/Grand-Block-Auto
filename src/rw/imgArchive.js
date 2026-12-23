@@ -2,6 +2,29 @@ import { BinaryReader } from './binaryReader.js';
 
 const SECTOR_SIZE = 2048;
 
+// Multiple IMG archives (gta3/txd) fall back to the same loose manifest.
+// Share the in-flight request so initializing every archive cannot download
+// and parse the manifest more than once per page load.
+const looseManifestPromises = new Map(); // url -> Promise<Record<string, string>>
+
+function fetchLooseManifest(url) {
+  const pending = looseManifestPromises.get(url);
+  if (pending) return pending;
+  const promise = fetch(url)
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error(`Failed to load loose asset manifest (${response.status})`);
+      }
+      return response.json();
+    })
+    .catch((error) => {
+      looseManifestPromises.delete(url);
+      throw error;
+    });
+  looseManifestPromises.set(url, promise);
+  return promise;
+}
+
 /**
  * Reads GTA III IMG v1 archives (paired .dir + .img) using HTTP Range requests.
  */
@@ -56,11 +79,7 @@ export class ImgArchive {
   async _loadManifest() {
     if (this.manifest) return;
     try {
-      const response = await fetch('/game/models/loose_manifest.json');
-      if (!response.ok) {
-        throw new Error(`Failed to load loose asset manifest (${response.status})`);
-      }
-      this.manifest = await response.json();
+      this.manifest = await fetchLooseManifest('/game/models/loose_manifest.json');
     } catch (error) {
       console.warn('Loose GTA III asset fallback is unavailable:', error);
       this.manifest = {};
