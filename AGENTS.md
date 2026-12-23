@@ -135,6 +135,14 @@ copy is enhanced shadows/lighting only; don't promise real RT.
 - Performance (mobile/browser): reuse geometries/materials like
   neighbouring code, avoid per-frame allocations in update loops, respect
   quality settings (auto/high/medium/low) for new effects.
+- Culling: Three.js provides per-object frustum and backface culling via
+  material `side`. Keep static merges spatially chunked — GTA III regions use
+  `mergeStaticMeshes(root, { chunkSize: 320 })` so merged volumes stay local
+  and remain cullable. Do not re-merge a whole stream into one bounding
+  volume. `OcclusionCuller` (src/world/OcclusionCuller.js) is a conservative
+  CPU AABB culler for dynamic cars/pedestrians and GTA III chunks; register
+  new cullable roots with `addEntry(object, localBox)` and expose occluder
+  volumes when adding static geometry. `?no-occlusion` disables the CPU pass.
 - Large single files (`src/main.js`, `src/style.css`) — use search, don't
   guess line numbers.
 

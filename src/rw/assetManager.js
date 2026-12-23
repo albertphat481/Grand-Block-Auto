@@ -3,6 +3,7 @@ import { ImgArchive } from './imgArchive.js';
 import { parseTxd } from './txdParser.js';
 import { parseDff } from './dffParser.js';
 import { subdivideGeometry, generateNormalMap } from './meshEnhancer.js';
+import { analyzeMaterialWinding, materialNeedsDoubleSide, textureHasTransparentPixels } from './materialWinding.js';
 
 export class AssetManager {
   constructor(gameBaseUrl = '/game') {
@@ -55,9 +56,16 @@ export class AssetManager {
     tex.needsUpdate = true;
 
     let normalMap = null;
+    let hasTransparentPixels = null;
     const bundle = {
       map: tex,
       hasAlpha: texData.hasAlpha,
+      get hasTransparentPixels() {
+        if (hasTransparentPixels === null) {
+          hasTransparentPixels = textureHasTransparentPixels(texData.rgba);
+        }
+        return hasTransparentPixels;
+      },
     };
     Object.defineProperty(bundle, 'normalMap', {
       get: () => {
@@ -219,12 +227,32 @@ export class AssetManager {
           color: [255, 255, 255, 255],
           textureName: null,
         };
+        const winding = analyzeMaterialWinding(
+          geomData.positions,
+          geomData.normals,
+          geomData.groups,
+          matIdx
+        );
+        const texKey = rwMat.textureName ? rwMat.textureName.toLowerCase() : null;
+        const texBundle = texKey ? txdMap.get(texKey) : null;
+        // Opaque, consistently wound geometry gets FrontSide and GPU
+        // backface culling. Transparent cutouts and inverted-winding groups
+        // keep DoubleSide so they cannot develop holes.
+        const forceDoubleSide = texBundle
+          ? materialNeedsDoubleSide({
+              hasTransparentPixels: texBundle.hasTransparentPixels === true,
+              hasNormals: winding.hasNormals,
+              invertedTriangles: winding.invertedTriangles,
+              triangleCount: winding.triangleCount,
+            })
+          : false;
         matList.push(
           this._buildThreeMaterial(rwMat, txdMap, {
             useNormalMaps,
             isVehicle,
             hasVertexColors: !!geomData.colors,
             vehicleColor,
+            forceDoubleSide,
           })
         );
         matSlot++;
@@ -259,6 +287,7 @@ export class AssetManager {
   }
 
   _buildThreeMaterial(rwMat, txdMap, opts) {
+    const forceDoubleSide = opts.forceDoubleSide === true;
     const texKey = rwMat.textureName ? rwMat.textureName.toLowerCase() : null;
     let texBundle = texKey ? txdMap.get(texKey) : null;
     if (!texBundle && texKey) {
@@ -294,8 +323,11 @@ export class AssetManager {
           matParams.normalMap = texBundle.normalMap;
           matParams.normalScale = new THREE.Vector2(0.65, 0.65);
         }
-        if (texBundle.hasAlpha) {
+        const textureHasAlpha = texBundle.hasTransparentPixels === true;
+        if (textureHasAlpha) {
           matParams.alphaTest = 0.45;
+        }
+        if (textureHasAlpha || forceDoubleSide) {
           matParams.side = THREE.DoubleSide;
         }
       }
@@ -326,8 +358,11 @@ export class AssetManager {
         matParams.normalMap = texBundle.normalMap;
         matParams.normalScale = new THREE.Vector2(0.85, 0.85);
       }
-      if (texBundle.hasAlpha) {
+      const textureHasAlpha = texBundle.hasTransparentPixels === true;
+      if (textureHasAlpha) {
         matParams.alphaTest = 0.45;
+      }
+      if (textureHasAlpha || forceDoubleSide) {
         matParams.side = THREE.DoubleSide;
       }
     }

@@ -13,6 +13,21 @@ const OPTIONAL_ROAD_IPLS = [
   'DATA/MAPS/SUBROADS/subroads.ipl',
 ];
 const MAX_STREAM_GROUND_DISTANCE = 48;
+const MAP_MERGE_CHUNK_SIZE = 320;
+
+// Buildings are usable occluders for the CPU occlusion culler. Roads, ground,
+// water and breakable props are intentionally excluded so culling can never
+// hide a car/ped that is visually above or in front of them.
+export function isMapOccluder(modelName) {
+  const key = modelName.toLowerCase();
+  if (!/(building|house|apartment|tower|block|warehouse|factory|shop|store|church|hospital|police|firestation)/.test(key)) {
+    return false;
+  }
+  if (/(land|sea|water|road|ground|sidewalk|pavement|walkway|bridge|tunnel|tunl|ramp|track|rail|lamp|traffic|sign|tree|grass|dirt|sand|plane|decal|car|vehicle|ambulance|boat|heli|bike)/.test(key)) {
+    return false;
+  }
+  return true;
+}
 
 function createVerticalSurfaceBody(object, center, material) {
   object.updateWorldMatrix(true, true);
@@ -394,6 +409,12 @@ export class Gta3MapLoader {
     this.streamRadius = 260;
     this.streamRefreshDistance = 95;
     this.mapScale = mapScale;
+    // Merged per-chunk render entries for the occlusion culler, plus the
+    // solid building volumes used as occluders. Both are replaced whenever
+    // a map region is streamed.
+    this.mapChunks = [];
+    this.occluders = [];
+    this.occluderVersion = 0;
     this.worldRoot = new THREE.Group();
     this.worldRoot.rotation.x = -Math.PI / 2;
     this.worldRoot.scale.set(mapScale, mapScale, 1);
@@ -1166,6 +1187,8 @@ export class Gta3MapLoader {
       new THREE.Box3(scalePoint(-56, -5, -33), scalePoint(-36, 30, -13)),
       new THREE.Box3(scalePoint(30, -5, -6), scalePoint(52, 30, 18)),
     ];
+    const occluders = [];
+    const templateBoxes = new Map();
 
     try {
       let done = 0;
@@ -1234,6 +1257,22 @@ export class Gta3MapLoader {
                 obj.receiveShadow = true;
               }
             });
+
+            if (isMapOccluder(key)) {
+              let templateBox = templateBoxes.get(key);
+              if (!templateBox) {
+                templateBox = new THREE.Box3().setFromObject(template);
+                templateBoxes.set(key, templateBox);
+              }
+              if (!templateBox.isEmpty()) {
+                const worldBox = templateBox.clone().applyMatrix4(clone.matrixWorld);
+                const size = worldBox.getSize(new THREE.Vector3());
+                if (size.x <= 300 && size.y <= 120 && size.z <= 300) {
+                  worldBox.expandByScalar(0.25);
+                  occluders.push(worldBox);
+                }
+              }
+            }
 
             if (isWater) continue;
 
@@ -1387,8 +1426,14 @@ export class Gta3MapLoader {
       }
 
       // Collapse per-instance clones into one mesh per material/shadow
-      // group before the region goes live (draw-call reduction).
-      mergeStaticMeshes(nextRoot);
+      // group per spatial chunk before the region goes live (draw-call
+      // reduction while keeping frustum/occlusion culling volumes local).
+      const mergeResult = mergeStaticMeshes(nextRoot, {
+        chunkSize: MAP_MERGE_CHUNK_SIZE,
+      });
+      this.mapChunks = mergeResult.chunks;
+      this.occluders = occluders;
+      this.occluderVersion++;
 
       this.scene.add(nextRoot);
       const oldRoot = this.worldRoot;
@@ -1403,6 +1448,16 @@ export class Gta3MapLoader {
       this._disposeGroup(nextRoot);
       throw error;
     }
+  }
+
+  /** Occluder AABBs (world space) for the CPU occlusion culler. */
+  getOccluders() {
+    return this.occluders;
+  }
+
+  /** Cullable per-chunk render groups with root-local Box3 volumes. */
+  getChunkEntries() {
+    return this.mapChunks;
   }
 
   _disposeGroup(group) {

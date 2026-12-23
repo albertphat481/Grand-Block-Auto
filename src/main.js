@@ -20,6 +20,7 @@ import { OnlineManager } from './net/OnlineManager.js';
 import { t, setLanguage, getSavedLanguage } from './i18n.js';
 import { keymap, bindKeymapPanel } from './input/KeymapManager.js';
 import { ActivityDirector } from './world/ActivityDirector.js';
+import { OcclusionCuller } from './world/OcclusionCuller.js';
 
 function mapWorldPosition(x, y, z) {
   return new THREE.Vector3(
@@ -521,6 +522,21 @@ const camera = new THREE.PerspectiveCamera(
   380
 );
 
+// CPU occlusion culling for dynamic vehicles/pedestrians and the merged GTA
+// III chunks. Static frustum culling still handles all remaining objects.
+const occlusionCuller = new OcclusionCuller({
+  // ?no-occlusion is a troubleshooting escape hatch for culling artifacts.
+  enabled: !new URLSearchParams(window.location.search).has('no-occlusion'),
+});
+const CAR_CULL_BOX = new THREE.Box3(
+  new THREE.Vector3(-3.2, -1.0, -3.0),
+  new THREE.Vector3(3.2, 3.0, 3.0)
+);
+const NPC_CULL_BOX = new THREE.Box3(
+  new THREE.Vector3(-0.6, 0, -0.5),
+  new THREE.Vector3(0.6, 2.0, 0.5)
+);
+
 // Ocean plane surrounding the 3 islands of Liberty City
 const oceanMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(4000, 4000),
@@ -999,6 +1015,7 @@ for (const car of [...cars, ...aiCars.map((ai) => ai.car)]) {
       soundEngine.playImpact(impact);
     }
   };
+  occlusionCuller.addEntry(car.mesh, CAR_CULL_BOX);
 }
 
 // Attach visible LCPD/SWAT officers inside AI Police & SWAT vehicles
@@ -1533,6 +1550,7 @@ const reportMapProgress = (message) => {
         })
       );
     }
+    for (const npc of npcs) occlusionCuller.addEntry(npc.mesh, NPC_CULL_BOX);
 
     if (bootMapMode === 'block') {
       // Spawn at the open four-way avenue intersection, not beside a block face.
@@ -1678,6 +1696,7 @@ function maintainCityPedestrians(dt, focusPosition) {
     );
     if (npc.removed || (!npc.isDead && distance > 150)) {
       npc.remove();
+      occlusionCuller.removeEntry(npc.mesh);
       npcs.splice(i, 1);
     }
   }
@@ -1745,6 +1764,7 @@ function maintainCityPedestrians(dt, focusPosition) {
         },
       });
       npcs.push(npc);
+      occlusionCuller.addEntry(npc.mesh, NPC_CULL_BOX);
     } finally {
       pedestrianSpawnInProgress = false;
     }
@@ -3029,6 +3049,29 @@ function renderCapped(now) {
   return true;
 }
 
+let lastCullMapVersion = -1;
+let lastCullOccluderSignature = '';
+
+function updateCullingState() {
+  const mapVersion = gta3Loader.occluderVersion;
+  if (mapVersion !== lastCullMapVersion) {
+    // New streamed region: swap chunk culling volumes (old ones are removed
+    // with the old root) and refresh occluders.
+    occlusionCuller.setChunks(gta3Loader.getChunkEntries());
+    lastCullMapVersion = mapVersion;
+  }
+  const signature = `${mapVersion}:${cityBuilder.occluderVersion}`;
+  if (signature !== lastCullOccluderSignature) {
+    const gtaBoxes = gta3Loader.getOccluders();
+    // The GTA III region replaces the procedural city, so prefer its
+    // building boxes when available; otherwise fall back to the fallback city.
+    occlusionCuller.setOccluders(
+      gtaBoxes.length > 0 ? gtaBoxes : cityBuilder.getOccluders()
+    );
+    lastCullOccluderSignature = signature;
+  }
+}
+
 // Opt-in frame section profiler (?prof in URL): logs average ms per
 // section plus renderer draw calls/triangles every 120 frames to console.
 const frameProfiler = new FrameProfiler(
@@ -3057,6 +3100,9 @@ function animate() {
     if (graphicsQuality === 'medium' && Math.floor(clock.elapsedTime * 30) !== Math.floor((clock.elapsedTime - rawDt) * 30)) {
     renderer.shadowMap.needsUpdate = true;
   }
+  updateCullingState();
+  occlusionCuller.setActiveVehicle(activeVehicle);
+  occlusionCuller.setPaused(true);
   renderCapped(fpsNow);
     return;
   }
@@ -3386,6 +3432,7 @@ function animate() {
     const npc = npcs[i];
     npc.update(dt, _npcThreatsBuf, player.body.position, npcs, world);
     if (npc.removed) {
+      occlusionCuller.removeEntry(npc.mesh);
       npcs.splice(i, 1);
     }
   }
@@ -3782,6 +3829,10 @@ function animate() {
   if (graphicsQuality === 'medium' && Math.floor(clock.elapsedTime * 30) !== Math.floor((clock.elapsedTime - rawDt) * 30)) {
     renderer.shadowMap.needsUpdate = true;
   }
+  updateCullingState();
+  occlusionCuller.setActiveVehicle(activeVehicle);
+  occlusionCuller.setPaused(false);
+  occlusionCuller.update(camera, rawDt);
   profMark('gameplayUi');
   const rendered = renderCapped(fpsNow);
   if (rendered) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
-import { Gta3MapLoader } from '../src/world/Gta3MapLoader.js';
+import { Gta3MapLoader, isMapOccluder } from '../src/world/Gta3MapLoader.js';
 
 test('findRoadNear returns the nearest indexed road inside the distance band', () => {
   const loader = new Gta3MapLoader({ add() {} }, {}, {});
@@ -118,6 +118,109 @@ test('builds map roads from the same transformed COL triangles as collision', ()
   assert.ok(Math.abs(roads[0].maxX - 17.6) < 1e-5);
   assert.ok(Math.abs(roads[0].minZ - 14.4) < 1e-5);
   assert.ok(Math.abs(roads[0].maxZ - 25.6) < 1e-5);
+});
+
+test('occluder filter accepts buildings and rejects vehicles/props', () => {
+  assert.equal(isMapOccluder('building_a'), true);
+  assert.equal(isMapOccluder('warehouse1z'), true);
+  assert.equal(isMapOccluder('policecar'), false);
+  assert.equal(isMapOccluder('ambulance'), false);
+  assert.equal(isMapOccluder('road_tile'), false);
+  assert.equal(isMapOccluder('trafficlight1'), false);
+  assert.equal(isMapOccluder('tree1'), false);
+  assert.equal(isMapOccluder('bridge'), false);
+});
+
+test('streams per-chunk merge entries and building occluders', async () => {
+  const scene = new THREE.Scene();
+  const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -20, 0) });
+  const loader = new Gta3MapLoader(scene, world, new CANNON.Material());
+  loader.worldRoot.position.z = 20;
+  loader.worldRoot.updateMatrixWorld(true);
+
+  // GTA III models use +Z as up; the map root rotates -90° about X to Y-up.
+  const templateFor = (name) => {
+    const group = new THREE.Group();
+    if (name === 'building_a') {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(10, 10, 20),
+        new THREE.MeshBasicMaterial({ color: 0xff0000 })
+      );
+      mesh.position.z = 10;
+      group.add(mesh);
+    } else {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(20, 20, 0.5),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      mesh.position.z = -0.25;
+      group.add(mesh);
+    }
+    return group;
+  };
+
+  loader.assets.getDff = async () => ({});
+  loader.assets.getTxd = async () => new Map();
+  loader.assets.buildModel = async (name) => templateFor(name);
+
+  loader.allInstances = [
+    {
+      modelName: 'road_a',
+      worldX: 0,
+      worldZ: 20,
+      pos: [0, 0, 0],
+      scale: [1, 1, 1],
+      quat: [0, 0, 0, 1],
+    },
+    {
+      modelName: 'building_a',
+      worldX: 0,
+      worldZ: 0,
+      pos: [0, 0, 0],
+      scale: [1, 1, 1],
+      quat: [0, 0, 0, 1],
+    },
+    {
+      modelName: 'building_a',
+      worldX: 20,
+      worldZ: 0,
+      pos: [20, 0, 0],
+      scale: [1, 1, 1],
+      quat: [0, 0, 0, 1],
+    },
+  ];
+  loader.modelDb.set('road_a', { modelName: 'road_a', txdName: 'generic' });
+  loader.modelDb.set('building_a', { modelName: 'building_a', txdName: 'generic' });
+  loader.collisionModels.set('road_a', {
+    vertices: new Float32Array([
+      0, 0, 0,
+      20, 0, 0,
+      20, 20, 0,
+      0, 20, 0,
+    ]),
+    faces: [0, 1, 2, 0, 2, 3],
+    boxes: [],
+    spheres: [],
+  });
+  loader._buildGroundIndex();
+
+  await loader._loadRegion(0, 20);
+
+  assert.ok(loader.occluderVersion > 0, 'region load should bump occluder version');
+  assert.ok(loader.getOccluders().length >= 1, 'building should contribute an occluder');
+  const buildingOccluder = loader
+    .getOccluders()
+    .find((box) => box.getSize(new THREE.Vector3()).y > 10);
+  assert.ok(buildingOccluder, 'expected a tall building occluder');
+  assert.ok(
+    buildingOccluder.containsPoint(buildingOccluder.getCenter(new THREE.Vector3())),
+    'building occluder should contain its own volume'
+  );
+  assert.ok(loader.getChunkEntries().length >= 1, 'region should expose cullable chunks');
+  for (const entry of loader.getChunkEntries()) {
+    assert.ok(entry.object.isGroup);
+    assert.ok(entry.localBox.isEmpty() === false);
+  }
 });
 
 test('uses COL collision triangles when the render mesh is too small', async () => {
