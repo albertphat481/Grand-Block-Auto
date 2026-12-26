@@ -1979,8 +1979,8 @@ body {
 .pc-profile-summary { margin-top:9px;color:#f2efe5;font:700 13px 'Roboto Mono',monospace; }
 .pc-profile-specs { display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px;color:#9aaba9;font:9px 'Roboto Mono',monospace; }
 .pc-profile-recommendation { margin-top:9px;color:#a9d8c2;font-size:10px; }
-#fps-counter { position:absolute;right:24px;bottom:68px;display:flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid rgba(210,225,220,.18);border-radius:3px;background:rgba(8,14,18,.52);color:#d7e4df;font:700 9px 'Roboto Mono',monospace;letter-spacing:.06em;pointer-events:none;backdrop-filter:blur(6px); }
-@media(max-width:720px){.lobby-logo{width:min(100%,240px);max-height:140px}.lobby-card{grid-template-rows:auto auto auto auto auto auto auto auto;grid-template-areas:"brand" "title" "status" "profile" "mode" "settings" "online" "play" "foot"}.pc-profile{margin-top:12px}#fps-counter{right:12px;bottom:90px;font-size:8px}}
+#fps-counter { position:absolute;right:24px;bottom:112px;display:flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid rgba(210,225,220,.18);border-radius:3px;background:rgba(8,14,18,.52);color:#d7e4df;font:700 9px 'Roboto Mono',monospace;letter-spacing:.06em;pointer-events:none;backdrop-filter:blur(6px); }
+@media(max-width:720px){.lobby-logo{width:min(100%,240px);max-height:140px}.lobby-card{grid-template-rows:auto auto auto auto auto auto auto auto;grid-template-areas:"brand" "title" "status" "profile" "mode" "settings" "online" "play" "foot"}.pc-profile{margin-top:12px}#fps-counter{right:12px;bottom:128px;font-size:8px}}
 
 .lobby-card::before {
   content: "";

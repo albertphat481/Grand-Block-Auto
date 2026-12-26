@@ -3060,13 +3060,13 @@ function updateCullingState() {
     occlusionCuller.setChunks(gta3Loader.getChunkEntries());
     lastCullMapVersion = mapVersion;
   }
-  const signature = `${mapVersion}:${cityBuilder.occluderVersion}`;
+  const signature = `${mapVersion}:${city.occluderVersion}`;
   if (signature !== lastCullOccluderSignature) {
     const gtaBoxes = gta3Loader.getOccluders();
     // The GTA III region replaces the procedural city, so prefer its
     // building boxes when available; otherwise fall back to the fallback city.
     occlusionCuller.setOccluders(
-      gtaBoxes.length > 0 ? gtaBoxes : cityBuilder.getOccluders()
+      gtaBoxes.length > 0 ? gtaBoxes : city.getOccluders()
     );
     lastCullOccluderSignature = signature;
   }
