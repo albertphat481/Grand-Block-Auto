@@ -1938,6 +1938,13 @@ function fireTank47mm(tank) {
 
   const muzzlePos = tank.getCannonMuzzleWorldPosition(new THREE.Vector3());
   const dir = tank.getCannonForwardDirection(new THREE.Vector3());
+  // Aim toward camera look direction when inside the tank so shots follow the crosshair
+  if (activeVehicle === tank) {
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir);
+    camDir.y = Math.max(-0.12, Math.min(0.35, camDir.y + 0.025));
+    dir.copy(camDir.normalize());
+  }
 
   // Fiery 47mm muzzle blast
   const flash = new THREE.Mesh(flashGeoShell, muzzleFlashMat);
@@ -1968,6 +1975,13 @@ function fireTankMg(tank) {
 
   const muzzlePos = tank.getCannonMuzzleWorldPosition(new THREE.Vector3());
   const dir = tank.getCannonForwardDirection(new THREE.Vector3());
+  // Aim toward camera look direction when inside the tank so shots follow the crosshair
+  if (activeVehicle === tank) {
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir);
+    camDir.y = Math.max(-0.12, Math.min(0.35, camDir.y + 0.025));
+    dir.copy(camDir.normalize());
+  }
   dir.x += (Math.random() - 0.5) * 0.022;
   dir.y += (Math.random() - 0.5) * 0.018;
   dir.z += (Math.random() - 0.5) * 0.022;
@@ -2337,9 +2351,10 @@ function enterVehicle(car) {
 
 function exitVehicle(force = false) {
   if (!activeVehicle) return;
-  if (!force && activeVehicle.speed >= EXIT_MAX_SPEED) return;
-
   const car = activeVehicle;
+  const bailingOut = !force && car.speed >= EXIT_MAX_SPEED;
+  const carVelX = car.body.velocity.x;
+  const carVelZ = car.body.velocity.z;
   const leftVec = new CANNON.Vec3(-1, 0, 0);
   car.body.quaternion.vmult(leftVec, leftVec);
 
@@ -2366,7 +2381,16 @@ function exitVehicle(force = false) {
   }
 
   player.body.position.set(exitX, car.body.position.y + 0.65, exitZ);
-  player.body.velocity.set(0, 0, 0);
+  if (bailingOut) {
+    // High-speed bail-out: inherit partial vehicle momentum + hop + proportional damage
+    player.body.velocity.set(carVelX * 0.55 + leftVec.x * 2.2, 2.8, carVelZ * 0.55 + leftVec.z * 2.2);
+    const bailDmg = Math.min(35, Math.max(5, Math.round((car.speed - EXIT_MAX_SPEED) * 1.6)));
+    player.health = Math.max(1, player.health - bailDmg);
+    fx.spawnSmoke(new THREE.Vector3(exitX, car.body.position.y + 0.4, exitZ));
+    showBanner('NHẢY KHỎI XE!', `-${bailDmg} MÁU`, 1.4);
+  } else {
+    player.body.velocity.set(0, 0, 0);
+  }
   world.addBody(player.body);
   player.mesh.visible = true;
   player.mesh.position.set(
@@ -2554,12 +2578,16 @@ window.addEventListener('mousedown', (e) => {
   if (e.target !== renderer.domElement) return;
   if (e.button === 2 && !activeVehicle && player.weapon !== 'fist') {
     player.isAiming = true;
-  } else if (e.button === 0 && activeVehicle && activeVehicle.isTank && !isWasted) {
+  } else if (e.button === 0 && activeVehicle && !isWasted) {
     mouseFireHeld = true;
-    if (activeVehicle.isMgTank) {
-      fireTankMg(activeVehicle);
-    } else {
-      fireTank47mm(activeVehicle);
+    if (activeVehicle.isTank) {
+      if (activeVehicle.isMgTank) {
+        fireTankMg(activeVehicle);
+      } else {
+        fireTank47mm(activeVehicle);
+      }
+    } else if (player.weapon !== 'fist') {
+      fireWeapon();
     }
   } else if (e.button === 0 && !activeVehicle) {
     mouseFireHeld = true;
@@ -2906,10 +2934,14 @@ renderer.domElement.addEventListener('click', () => {
     if (activeVehicle && !isWasted) exitVehicle();
   });
   bindHoldButton('btn-drive-fire', () => {
-    if (activeVehicle && activeVehicle.isTank && !isWasted) {
+    if (activeVehicle && !isWasted) {
       mouseFireHeld = true;
-      if (activeVehicle.isMgTank) fireTankMg(activeVehicle);
-      else fireTank47mm(activeVehicle);
+      if (activeVehicle.isTank) {
+        if (activeVehicle.isMgTank) fireTankMg(activeVehicle);
+        else fireTank47mm(activeVehicle);
+      } else if (player.weapon !== 'fist') {
+        fireWeapon();
+      }
     }
   }, () => { mouseFireHeld = false; });
 

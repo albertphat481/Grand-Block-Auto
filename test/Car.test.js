@@ -204,15 +204,15 @@ test('new real-world vehicle classes (DODGE CHARGER R/T, FORD F-150 RAPTOR, PIER
   assert.equal(charger.health, 100);
   assert.equal(raptor.health, 145);
   assert.equal(firetruck.health, 220);
-  assert.equal(swat.health, 260);
+  assert.equal(swat.health, 180);
   assert.equal(swat.isBulletproof, true);
 
-  // Small arms bounce off SWAT BearCat armor
+  // Small arms deal reduced (30%) damage to nerfed SWAT BearCat armor
   swat.takeDamage(35);
-  assert.equal(swat.health, 260);
+  assert.equal(swat.health, 169);
   // Armor-piercing hit damages it normally
   swat.takeDamage(100, null, { armorPiercing: true });
-  assert.equal(swat.health, 160);
+  assert.equal(swat.health, 69);
 });
 
 test('LAMBORGHINI URUS and FERRARI 430 instantiate with 178 km/h supercar tuning', () => {

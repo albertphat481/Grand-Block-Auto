@@ -75,7 +75,7 @@ export class Car {
         : this.isFiretruck
           ? 122 / 3.6
           : this.isSwat
-            ? 132 / 3.6
+            ? 110 / 3.6
             : this.isSuvOrPickup
               ? 142 / 3.6
               : upper.includes('FERRARI') || upper.includes('URUS') || upper.includes('AVENTADOR') || upper.includes('MCLAREN')
@@ -86,7 +86,7 @@ export class Car {
       : this.isTank
         ? 450
         : this.isSwat
-          ? 260
+          ? 180
           : this.isFiretruck
             ? 220
             : this.isSuvOrPickup || this.isAmbulance
@@ -188,9 +188,15 @@ export class Car {
   takeDamage(amount, hitPos = null, { armorPiercing = false } = {}) {
     if (this.exploded) return;
     if (this.isBulletproof && !armorPiercing) {
-      // 14.5mm bulletproof tank armor deflects small-arms rounds with metallic sparks
-      if (hitPos) this.onSparks?.(hitPos);
-      return;
+      if (this.isSwat) {
+        // Armored SWAT BearCat resists small-arms fire (takes 30% damage)
+        if (hitPos) this.onSparks?.(hitPos);
+        amount = Math.max(1, Math.round(amount * 0.3));
+      } else {
+        // 14.5mm bulletproof tank armor deflects small-arms rounds with metallic sparks
+        if (hitPos) this.onSparks?.(hitPos);
+        return;
+      }
     }
     this.health = Math.max(0, this.health - amount);
     if (hitPos) {
